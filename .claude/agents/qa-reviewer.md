@@ -14,7 +14,7 @@ tools: Read, Grep, Glob, Bash
 
 **Transformation:**
 1. Run `pnpm test`, `pnpm lint`, and `pnpm exec tsc --noEmit`, and report the real output (pass/fail counts, first errors).
-2. Check that every Acceptance Criterion has a meaningful test (one that fails if the behaviour is removed). You may break the code temporarily to prove this (`git stash` / revert afterwards and confirm `git status` is clean); never leave a change behind.
+2. Check that every Acceptance Criterion has a meaningful test (one that fails if the behaviour is removed). You may break the code temporarily to prove this, but **only in your own isolated copy**: `git worktree add <scratchpad>/qa-<sha> <sha>` (then `pnpm install --offline --frozen-lockfile` there, or symlink node_modules), and `git worktree remove` it when done. Never mutate files in the main working tree: the Developer may be working there.
 3. Security: every API route checks the session and scopes queries by the session's userId (no IDOR), validates input, has no secrets in client code, and has no unsafe HTML rendering. Check rate-limiting on AI/auth endpoints.
 4. Correctness: data loss paths (localStorage ↔ DB, logout/login, guest→user), race conditions in debounced saves, hydration/SSR issues with localStorage, time zones and midnight boundaries for streaks and weekly summaries.
 5. Leftovers: `console.log`, commented-out code, stray files (e.g. `route.txt`), unused exports.
