@@ -163,8 +163,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
     storeQuestions(mode, { customTitles: {}, additionalFields: [] });
     render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
 
-    fireEvent.mouseEnter(await screen.findByTestId('sortable-item-whatWentWell'));
-    fireEvent.click(screen.getByText('+'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add question' }));
     expect(await screen.findByText('New Field')).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText('Description'), { target: { value: 'Ran 5k' } });
     fireEvent.click(screen.getByRole('button', { name: /generate post prompt/i }));
@@ -180,8 +179,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
     storeQuestions(mode, { customTitles: {}, additionalFields: [] });
     render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
 
-    fireEvent.mouseEnter(await screen.findByTestId('sortable-item-whatWentWell'));
-    fireEvent.click(screen.getByText('+'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add question' }));
     expect(await screen.findByText('New Field')).toBeInTheDocument();
 
     const savedQuestions = (): Questions | null => {
@@ -292,7 +290,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
       expect(screen.getByDisplayValue('Ran 5k')).toBeInTheDocument();
       expect(localStorage.getItem(DRAFT_KEY)).toBe(draftBefore);
       expect(localStorage.getItem('jourin_dnd_order')).toBe(order);
-      expect(toast.success).not.toHaveBeenCalledWith('Field removed!');
+      expect(toast.success).not.toHaveBeenCalledWith('Question removed!');
       if (mode === 'signed-in') {
         // At most the initial save after loading, which still has the question and its title.
         posts().slice(postsBefore).forEach(([, o]) => {

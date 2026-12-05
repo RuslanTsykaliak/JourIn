@@ -33,30 +33,9 @@ const TestJournalingForm = ({ initialJournalEntries = {} }) => {
 };
 
 describe('JournalingForm', () => {
-  it('shows a plus button on hover when the textarea is empty', () => {
+  it('adds a title and description field when Add question is clicked', () => {
     render(<TestJournalingForm />);
-    const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
-    fireEvent.mouseEnter(whatWentWellTextarea.parentElement!);
-    const addButton = screen.getByText('+');
-    expect(addButton).toBeInTheDocument();
-    fireEvent.mouseLeave(whatWentWellTextarea.parentElement!);
-    expect(addButton).not.toBeInTheDocument();
-  });
-
-  it('does not show the plus button on hover when the textarea has content', () => {
-    render(<TestJournalingForm initialJournalEntries={{ whatWentWell: 'Today was a good day' }} />);
-    const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
-    fireEvent.mouseEnter(whatWentWellTextarea.parentElement!);
-    const addButton = screen.queryByText('+');
-    expect(addButton).not.toBeInTheDocument();
-  });
-
-  it('adds a title and description field when the plus button is clicked', () => {
-    render(<TestJournalingForm />);
-    const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
-    fireEvent.mouseEnter(whatWentWellTextarea.parentElement!);
-    const addButton = screen.getByText('+');
-    fireEvent.click(addButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Add question' }));
     const newFieldTitle = screen.getByText('New Field');
     const descriptionTextarea = screen.getByPlaceholderText('Description');
     expect(newFieldTitle).toBeInTheDocument();
@@ -65,12 +44,9 @@ describe('JournalingForm', () => {
 
   it('removes the title and description field when the minus button is clicked', () => {
     render(<TestJournalingForm />);
-    const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
-    
+
     // Add a field
-    fireEvent.mouseEnter(whatWentWellTextarea.parentElement!);
-    const addButton = screen.getByText('+');
-    fireEvent.click(addButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Add question' }));
 
     // Check that the field is there
     const newFieldTitle = screen.getByText('New Field');

@@ -40,11 +40,8 @@ const TestJournalingForm = ({ initialJournalEntries = {} }) => {
 describe('DEV_JournalingForm', () => {
   it('the remove button stays visible while I type in the question', () => {
     render(<TestJournalingForm />);
-    const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
-
     // Add a custom field
-    fireEvent.mouseEnter(whatWentWellTextarea.closest('[data-testid^="sortable-item-"]')!);
-    fireEvent.click(screen.getByText('+'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add question' }));
 
     const newFieldTextarea = screen.getByPlaceholderText('Description');
     fireEvent.change(newFieldTextarea, { target: { value: 'Some text' } });
@@ -57,9 +54,7 @@ describe('DEV_JournalingForm', () => {
 
   it('names the remove button "Remove question" when the title was cleared', () => {
     render(<TestJournalingForm />);
-    const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
-    fireEvent.mouseEnter(whatWentWellTextarea.closest('[data-testid^="sortable-item-"]')!);
-    fireEvent.click(screen.getByText('+'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add question' }));
 
     fireEvent.doubleClick(screen.getByText('New Field'));
     const titleInput = screen.getByDisplayValue('New Field');

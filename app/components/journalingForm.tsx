@@ -35,7 +35,6 @@ function SortableTextareaItem({
   onJournalEntriesChange,
   onCustomTitleChange,
   handleRemoveField,
-  handleAddField,
   isRemovable
 }: {
   item: SortableItem;
@@ -43,7 +42,6 @@ function SortableTextareaItem({
   onJournalEntriesChange: (entries: JournalEntries) => void;
   onCustomTitleChange: (key: string, value: string) => void;
   handleRemoveField: (fieldName: string) => void;
-  handleAddField: () => void;
   isRemovable: boolean;
 }) {
   const {
@@ -60,9 +58,7 @@ function SortableTextareaItem({
     transition,
   };
 
-  const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
-  const hasContent = journalEntries[item.id] && typeof journalEntries[item.id] === 'string' && (journalEntries[item.id] as string).length > 0;
 
   const handleChange = (e: ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -82,8 +78,6 @@ function SortableTextareaItem({
       {...attributes}
       className="mb-4"
       data-testid={`sortable-item-${item.id}`}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
     >
       <div className="relative">
         <label {...dragListeners} htmlFor={item.id} className={`block min-h-11 text-sm font-medium text-gray-300 text-center ${isRemovable ? 'px-12' : ''} ${!isFocused ? 'cursor-grab' : ''}`}>
@@ -108,15 +102,6 @@ function SortableTextareaItem({
             onBlur={isDragging ? undefined : () => setIsFocused(false)}
           />
         </div>
-        {isHovered && !hasContent && !isRemovable && (
-          <button
-            type="button"
-            onClick={handleAddField}
-            className="absolute top-0 right-0 mt-1 mr-1 w-6 h-6 bg-gray-600 rounded-full text-white hover:bg-gray-500 flex items-center justify-center"
-          >
-            +
-          </button>
-        )}
         {/* Outside the <label> that carries the drag listeners, so Enter/Space here never start a drag. */}
         {isRemovable && (
           <button
@@ -187,7 +172,8 @@ export default function JournalingForm({
     // Store the default title, so a never-renamed question has a real title everywhere (and syncs).
     onCustomTitleChange(`${newFieldName}_title`, NEW_QUESTION_TITLE);
     onJournalEntriesChange({ ...journalEntries, [`${newFieldName}_title`]: NEW_QUESTION_TITLE });
-    showReward("New field added!");
+    focusAfterRenderRef.current = newFieldName;
+    showReward("Question added!");
   };
 
   const handleRemoveField = (fieldName: string) => {
@@ -201,7 +187,7 @@ export default function JournalingForm({
     delete newEntries[`${fieldName}_title`];
     onJournalEntriesChange(newEntries);
     onFieldRemoved?.(fieldName);
-    showReward("Field removed!");
+    showReward("Question removed!");
 
     const savedOrderJSON = localStorage.getItem('jourin_dnd_order');
     if (savedOrderJSON) {
@@ -274,10 +260,18 @@ export default function JournalingForm({
                   }
                 }}
                 handleRemoveField={handleRemoveField}
-                handleAddField={handleAddField}
                 isRemovable={!defaultFieldIds.includes(item.id)}
               />
             ))}
+            {/* Always visible, right after the last question. */}
+            <button
+              type="button"
+              id={ADD_QUESTION_ID}
+              onClick={handleAddField}
+              className="w-full min-h-11 inline-flex items-center justify-center gap-2 rounded-md border-2 border-dashed border-gray-400 px-4 py-2 text-base xs:text-lg sm:text-xl font-medium text-gray-100 hover:border-indigo-400 hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-800"
+            >
+              <span aria-hidden="true">+</span> Add question
+            </button>
           </form>
           {/* End */}
         </div>
