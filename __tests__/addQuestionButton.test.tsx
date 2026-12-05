@@ -120,6 +120,30 @@ describe.each<Mode>(['guest', 'signed-in'])('Add question (%s)', mode => {
     expect(savedQuestions(mode)!.customTitles[`${newId}_title`]).toBe('New Field');
   });
 
+  it('the Add question and remove buttons never submit the form', async () => {
+    jest.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<PromptInputSection onPromptGenerated={jest.fn()} />);
+    const remove = await screen.findByRole('button', { name: 'Remove question "Exercise?"' });
+    const add = screen.getByRole('button', { name: 'Add question' });
+    // Both buttons sit inside the questions <form>; a submit would reload the page and lose pending saves.
+    expect(remove).toHaveAttribute('type', 'button');
+    expect(add).toHaveAttribute('type', 'button');
+
+    const form = add.closest('form')!;
+    expect(remove.closest('form')).toBe(form);
+    const onSubmit = jest.fn((event: Event) => event.preventDefault());
+    form.addEventListener('submit', onSubmit);
+    try {
+      fireEvent.click(remove);
+      fireEvent.click(add);
+      await act(async () => {});
+      expect(onSubmit).not.toHaveBeenCalled();
+    } finally {
+      form.removeEventListener('submit', onSubmit);
+      (window.confirm as jest.Mock).mockRestore();
+    }
+  });
+
   it('clicking Add question twice adds two questions and focuses the second', async () => {
     const user = userEvent.setup();
     render(<PromptInputSection onPromptGenerated={jest.fn()} />);
