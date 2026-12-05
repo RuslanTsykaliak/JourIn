@@ -151,6 +151,37 @@ describe('clearSubmittedAnswers', () => {
     expect(afterSave('Shipped the fix ')).toBe('');
   });
 
+  // US028: keep the new text on its own only when it starts a new word.
+  const afterSaveOf = (submitted: string, current: string) =>
+    afterSave(current, { ...emptyAnswers(), whatWentWell: submitted });
+
+  it('text continuing the last word keeps the whole field', () => {
+    expect(afterSaveOf('fix', 'fixes')).toBe('fixes');
+  });
+
+  it('text starting a new word keeps only the new part', () => {
+    expect(afterSaveOf('Shipped the fix', 'Shipped the fix and tests')).toBe('and tests');
+  });
+
+  it('text after submitted punctuation keeps only the new part', () => {
+    expect(afterSaveOf('Shipped the fix.', 'Shipped the fix.Also tests')).toBe('Also tests');
+  });
+
+  it('treats an apostrophe or a hyphen as part of the word', () => {
+    expect(afterSaveOf('don', "don't")).toBe("don't");
+    expect(afterSaveOf('don', 'don’t')).toBe('don’t');
+    expect(afterSaveOf('well', 'well-being')).toBe('well-being');
+  });
+
+  it('keeps the added text on its own when the submitted text ends with a space', () => {
+    expect(afterSaveOf('Shipped the fix ', 'Shipped the fix and tests')).toBe('and tests');
+  });
+
+  it('keeps the whole field when a number or accented word continues', () => {
+    expect(afterSaveOf('Ran 5', 'Ran 5k')).toBe('Ran 5k');
+    expect(afterSaveOf('caf', 'café')).toBe('café');
+  });
+
   it('keeps text typed into a field that was empty at submit', () => {
     const submitted = { ...emptyAnswers(), whatWentWell: 'A' };
     expect(clearSubmittedAnswers({ ...submitted, nextStep: 'new' }, submitted).nextStep).toBe('new');

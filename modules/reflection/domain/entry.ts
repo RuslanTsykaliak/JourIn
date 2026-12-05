@@ -101,16 +101,24 @@ export function entryTitles(answers: JournalEntries, customTitles: CustomTitles,
   return titles;
 }
 
+// Letters, digits and combining marks, plus apostrophes and hyphens ("don't", "well-being").
+const ENDS_WITH_WORD_CHAR = /[\p{L}\p{N}\p{M}'’-]$/u;
+const STARTS_WITH_WORD_CHAR = /^[\p{L}\p{N}\p{M}'’-]/u;
+
 /**
  * What a field keeps after its submitted text was saved:
  * - unchanged → nothing;
- * - text only appended → just the added text, without leading spaces/new lines;
+ * - text appended that starts a new word (after a space, new line or punctuation) → just the added
+ *   text, without leading spaces/new lines;
+ * - text appended that continues the last submitted word ("fix" → "fixes") → the whole current text;
  * - empty at submit, or any other change → the whole current text (never lose writing).
  */
 function remainingText(current: string, submitted: string | undefined): string {
   if (current === submitted) return '';
   if (submitted && current.startsWith(submitted)) {
-    return current.slice(submitted.length).trimStart();
+    const added = current.slice(submitted.length);
+    if (ENDS_WITH_WORD_CHAR.test(submitted) && STARTS_WITH_WORD_CHAR.test(added)) return current;
+    return added.trimStart();
   }
   return current;
 }
