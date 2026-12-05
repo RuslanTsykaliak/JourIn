@@ -110,13 +110,17 @@ export function entryTitles(answers: JournalEntries, customTitles: CustomTitles,
 // Letters, digits and combining marks, plus apostrophes and hyphens ("don't", "well-being").
 const ENDS_WITH_WORD_CHAR = /[\p{L}\p{N}\p{M}'’-]$/u;
 const STARTS_WITH_WORD_CHAR = /^[\p{L}\p{N}\p{M}'’-]/u;
+// A number cut at its decimal point or comma ("v1." → "v1.2", "3," → "3,50").
+const ENDS_WITH_NUMBER_AND_SEPARATOR = /\p{N}[.,]$/u;
+const STARTS_WITH_DIGIT = /^\p{N}/u;
 
 /**
  * What a field keeps after its submitted text was saved:
  * - unchanged → nothing;
  * - text appended that starts a new word (after a space, new line or punctuation) → just the added
  *   text, without leading spaces/new lines;
- * - text appended that continues the last submitted word ("fix" → "fixes") → the whole current text;
+ * - text appended that continues the last submitted word ("fix" → "fixes") or number ("v1." → "v1.2")
+ *   → the whole current text;
  * - empty at submit, or any other change → the whole current text (never lose writing).
  */
 function remainingText(current: string, submitted: string | undefined): string {
@@ -124,6 +128,7 @@ function remainingText(current: string, submitted: string | undefined): string {
   if (submitted && current.startsWith(submitted)) {
     const added = current.slice(submitted.length);
     if (ENDS_WITH_WORD_CHAR.test(submitted) && STARTS_WITH_WORD_CHAR.test(added)) return current;
+    if (ENDS_WITH_NUMBER_AND_SEPARATOR.test(submitted) && STARTS_WITH_DIGIT.test(added)) return current;
     return added.trimStart();
   }
   return current;

@@ -185,6 +185,23 @@ describe('clearSubmittedAnswers', () => {
     expect(afterSaveOf('well', 'well-being')).toBe('well-being');
   });
 
+  it('keeps the whole field when a decomposed accent continues the last word', () => {
+    // "e" followed by U+0301 COMBINING ACUTE ACCENT, as some keyboards type "é".
+    expect(afterSaveOf('cafe', 'cafe\u0301 ok')).toBe('cafe\u0301 ok');
+  });
+
+  it('keeps the whole field when a number continues after a decimal point or comma', () => {
+    expect(afterSaveOf('Released v1.', 'Released v1.2')).toBe('Released v1.2');
+    expect(afterSaveOf('Ran 3.', 'Ran 3.5 km')).toBe('Ran 3.5 km');
+    expect(afterSaveOf('Paid 3,', 'Paid 3,50')).toBe('Paid 3,50');
+  });
+
+  it('keeps only the new part when a word, not a number, follows a number and a period', () => {
+    expect(afterSaveOf('Ran 3.', 'Ran 3.Then rested')).toBe('Then rested');
+    expect(afterSaveOf('Ran 3.', 'Ran 3. Then rested')).toBe('Then rested');
+    expect(afterSaveOf('Shipped the fix.', 'Shipped the fix.2 more')).toBe('2 more');
+  });
+
   it('keeps the added text on its own when the submitted text ends with a space', () => {
     expect(afterSaveOf('Shipped the fix ', 'Shipped the fix and tests')).toBe('and tests');
   });
