@@ -105,10 +105,7 @@ describe('UploadHistoryButton', () => {
 
     render(<UploadHistoryButton />);
     
-    const uploadButton = screen.getByRole('button', { name: /upload history/i });
     const hiddenInput = screen.getByLabelText(/upload history file/i) as HTMLInputElement;
-    
-    if (!hiddenInput) return;
     
     // Create a mock file
     const file = new File(['# Test Content'], 'test.md', { type: 'text/markdown' });
@@ -135,10 +132,7 @@ describe('UploadHistoryButton', () => {
 
     render(<UploadHistoryButton />);
     
-    const uploadButton = screen.getByRole('button', { name: /upload history/i });
     const hiddenInput = screen.getByLabelText(/upload history file/i) as HTMLInputElement;
-    
-    if (!hiddenInput) return;
     
     // Create a mock file
     const file = new File(['# Test Content'], 'test.md', { type: 'text/markdown' });
@@ -170,10 +164,7 @@ describe('UploadHistoryButton', () => {
   test('file input accepts only markdown files', () => {
     render(<UploadHistoryButton />);
     
-    const uploadButton = screen.getByRole('button', { name: /upload history/i });
     const hiddenInput = screen.getByLabelText(/upload history file/i) as HTMLInputElement;
-    
-    if (!hiddenInput) return;
     
     expect(hiddenInput).toHaveAttribute('accept', '.md,.markdown');
   });

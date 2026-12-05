@@ -30,17 +30,19 @@ __tests__/               # Jest suites
 ## Storage rule (dual storage)
 - **Guest:** everything is in `localStorage` (`jourin_*` keys).
 - **Signed in:** data that is synced goes through `app/api/*` → Prisma. Today that covers entries, custom titles and additional fields (US016). Draft text and goals are still localStorage-only (known gap).
-- Guest → account migration on login does **not** exist yet (known data-loss bug).
+- Guest → account migration on login does **not** exist yet (Sprint 3).
+- An entry is saved through `useJournal().submitEntry`; the draft is cleared only after the save succeeds.
 - Read localStorage only after hydration (in `useEffect`) to avoid SSR mismatches. Use one stable debounce per save, not one per render.
 
 ## Rules for API routes
 - Every user-owned query is scoped by the session user's **id** taken from the server session, never from the request body or by email.
-- Validate input and rate-limit AI and auth endpoints. Known issues: the regex in `app/lib/input-validation.ts` rejects normal text such as "reason=…", and the in-memory rate limiter in `app/lib/security.ts` does not work across serverless instances.
+- Validate request structure with zod and rate-limit AI and auth endpoints. Never filter user text by keywords: it is always rendered escaped. Known issue: the in-memory rate limiter in `app/lib/security.ts` shares one counter per IP and does not work across serverless instances (Sprint 2).
 - Never return `error.message` or other internal details to the client.
 - No secrets in client code. Never read, print or commit `.env*`.
 
 ## Known state (2026-12-04 review)
-- Baseline: 12 of 31 Jest suites fail, mostly from one harness error in `__tests__/test-utils.tsx`. Fix this before adding features.
+- Since Sprint 1 the baseline is green: `pnpm test`, `pnpm lint` and `pnpm exec tsc --noEmit` must stay green on every branch. Route handler tests use `/** @jest-environment node */` and real `Request` objects.
+- `modules/reflection/` is the first DDD module: domain rules (`domain/entry.ts`), the `JournalRepository` port with local and HTTP adapters, the `submitEntry` use case and the `useJournal` hook. New journal logic goes there, not into components.
 - "Prompt" means two different things in the code: the reflection question the user answers, and the text sent to the LLM. In new code, say **Reflection Question** for the first and **Post Prompt** for the second.
 - Full findings and the planned DDD migration path are in `reviews/` in the founder's notes.
 
@@ -48,7 +50,7 @@ __tests__/               # Jest suites
 ```zsh
 pnpm dev                 # http://localhost:3000
 pnpm test                # Jest
-pnpm exec eslint app     # `pnpm lint` is broken: `next lint` was removed in Next 16; script should become `eslint .`
+pnpm lint                # eslint . (generated files are ignored)
 pnpm exec tsc --noEmit
 pnpm prisma generate     # also runs on postinstall
 ```

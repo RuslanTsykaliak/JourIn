@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { JournalEntryWithTimestamp, JournalCoreFields, JournalEntryForDisplay, defaultTitles } from '../types';
-import { generatePromptTextDB } from '../utils/generatePromptTextDB';
+import { JournalEntries, JournalEntryWithTimestamp, JournalCoreFields, JournalEntryForDisplay, defaultTitles } from '../types';
+import { generatePromptText } from '../utils/generatePromptText';
 
 interface JournalEntryItemProps {
   entry: JournalEntryWithTimestamp;
@@ -49,8 +49,14 @@ const JournalEntryItemDB: React.FC<JournalEntryItemProps> = ({ entry }) => {
   };
 
   const copyPastEntryPromptToClipboard = async () => {
-    const promptToCopy = generatePromptTextDB(entry, displayEntry.customTitles || {}, displayEntry.promptTemplate);
     try {
+      // Build the prompt from exactly the answers shown, each with the title shown above it.
+      const answers: JournalEntries = { whatWentWell: '', whatILearned: '', whatWouldDoDifferently: '', nextStep: '' };
+      getAllDisplayFields().forEach(({ key, value, title }) => {
+        answers[key] = value;
+        answers[`${key}_title`] = title;
+      });
+      const promptToCopy = generatePromptText(answers, {}, displayEntry.promptTemplate);
       await navigator.clipboard.writeText(promptToCopy);
       setCopyPastEntryPromptSuccess(displayEntry.timestamp);
       setTimeout(() => setCopyPastEntryPromptSuccess(null), 2000);

@@ -77,41 +77,46 @@ export default function Home() {
       return result; // Nothing else happens until the entry is safely stored.
     }
 
-    setGeneratedPrompt(prompt);
-    setCopyPromptSuccess('');
+    // The entry is stored. Nothing below may turn that into a "not saved" error, or a retry would duplicate it.
+    try {
+      setGeneratedPrompt(prompt);
+      setCopyPromptSuccess('');
 
-    let newStreak = 0;
-    let lastPostDate: string | null = null;
+      let newStreak = 0;
+      let lastPostDate: string | null = null;
 
-    if (status === 'authenticated') {
-      try {
-        const response = await fetch('/api/streak', { method: 'POST' });
-        if (response.ok) {
-          const data = await response.json();
-          newStreak = data.streak;
-          lastPostDate = new Date().toISOString().split('T')[0]; // Today
-        } else {
-          console.error('Failed to update streak for authenticated user.');
+      if (status === 'authenticated') {
+        try {
+          const response = await fetch('/api/streak', { method: 'POST' });
+          if (response.ok) {
+            const data = await response.json();
+            newStreak = data.streak;
+            lastPostDate = new Date().toISOString().split('T')[0]; // Today
+          } else {
+            console.error('Failed to update streak for authenticated user.');
+          }
+        } catch (error) {
+          console.error('Error updating streak:', error);
         }
-      } catch (error) {
-        console.error('Error updating streak:', error);
+      } else {
+        await updateStreak(); // For guest users
+        const data = getStreakData();
+        newStreak = data.currentStreak;
+        lastPostDate = data.lastPostDate;
       }
-    } else {
-      await updateStreak(); // For guest users
-      const data = getStreakData();
-      newStreak = data.currentStreak;
-      lastPostDate = data.lastPostDate;
-    }
 
-    setCurrentStreak(newStreak);
-    window.dispatchEvent(new Event('streakUpdated'));
+      setCurrentStreak(newStreak);
+      window.dispatchEvent(new Event('streakUpdated'));
 
-    if (MILESTONES.includes(newStreak)) {
-      const lastShownMilestone = localStorage.getItem('jourin_last_shown_milestone');
-      if (lastShownMilestone !== `${newStreak}-${lastPostDate}`) {
-        setShowRewardPopup(true);
-        localStorage.setItem('jourin_last_shown_milestone', `${newStreak}-${lastPostDate}`);
+      if (MILESTONES.includes(newStreak)) {
+        const lastShownMilestone = localStorage.getItem('jourin_last_shown_milestone');
+        if (lastShownMilestone !== `${newStreak}-${lastPostDate}`) {
+          setShowRewardPopup(true);
+          localStorage.setItem('jourin_last_shown_milestone', `${newStreak}-${lastPostDate}`);
+        }
       }
+    } catch (error) {
+      console.error('Entry saved, but updating the prompt or streak failed:', error);
     }
     return result;
   };
@@ -144,6 +149,11 @@ export default function Home() {
             onCopy={copyGeneratedPromptToClipboard}
             copySuccess={copyPromptSuccess}
           />
+        )}
+        {journal.loadError && (
+          <p role="alert" className="rounded-md bg-red-900/60 p-3 text-base xs:text-lg text-red-100">
+            {journal.loadError}
+          </p>
         )}
         <JournalHistorySection entries={journal.entries} />
       </div>

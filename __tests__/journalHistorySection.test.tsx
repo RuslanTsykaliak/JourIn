@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from './test-utils'; // Use custom
 import JournalHistorySection from '../app/components/journalHistorySection';
 import '@testing-library/jest-dom';
 import { JournalEntryWithTimestamp, defaultTitles } from '../app/types';
-import { getStartOfWeek, getEndOfWeek, generateWeeklySummary as utilGenerateWeeklySummary } from '../app/utils/weeklySummaryUtils';
+import { generateWeeklySummary as utilGenerateWeeklySummary } from '../app/utils/weeklySummaryUtils';
 
 // Mock the generatePromptText function
 jest.mock('../app/utils/generatePromptText', () => ({

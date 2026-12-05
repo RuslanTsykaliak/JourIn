@@ -50,10 +50,10 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
   const submittingRef = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [generatePostError, setGeneratePostError] = useState<string | null>(null);
-  // Set when the signed-in user's questions couldn't be loaded. While set, questions are never
-  // saved to the server, so the defaults shown on screen can't overwrite the real ones.
+  // Questions are saved to the server only after they were loaded from it successfully, so the
+  // defaults (or guest questions) on screen can never overwrite a signed-in user's real questions.
   const [questionsLoadFailed, setQuestionsLoadFailed] = useState(false);
-  const questionsLoadFailedRef = useRef(false);
+  const questionsReadyRef = useRef(false);
 
   // --- Data Source: Load on Mount ---
   useEffect(() => {
@@ -63,7 +63,8 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
     const loadData = async () => {
       let titlesForSeed: CustomTitles = {};
       if (status === 'authenticated') {
-        // Load from database for authenticated users
+        // Load from database for authenticated users. Block server saves until this succeeds.
+        questionsReadyRef.current = false;
         let loaded = false;
         try {
           const response = await fetch('/api/custom-titles');
@@ -82,7 +83,7 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
         } catch (error) {
           console.error('Failed to load custom titles from database:', error);
         }
-        questionsLoadFailedRef.current = !loaded;
+        questionsReadyRef.current = loaded;
         setQuestionsLoadFailed(!loaded);
       } else {
         // Load from localStorage for guest users
@@ -179,7 +180,7 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
     () =>
       debounce(async () => {
         const { titles, fields, status: currentStatus } = dbSaveRef.current;
-        if (currentStatus !== 'authenticated' || questionsLoadFailedRef.current) {
+        if (currentStatus !== 'authenticated' || !questionsReadyRef.current) {
           return;
         }
         try {
@@ -381,9 +382,9 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
     return <div>Loading...</div>;
   }
 
-  const isGenerationDisabled = Object.values(journalEntries).every(
-    (value) => typeof value === 'string' && value.trim() === ''
-  );
+  // Disabled until something is answered; titles of extra questions don't count as answers.
+  const currentValidation = validateEntry(journalEntries, customTitles);
+  const isGenerationDisabled = !currentValidation.ok && currentValidation.reason === 'empty';
 
   return (
     <>

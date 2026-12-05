@@ -63,6 +63,7 @@ describe('POST /api/register', () => {
     const res = await POST(registerRequest({ name: 'Test User', email: 'test@example.com', password: STRONG_PASSWORD }));
 
     expect(res.status).toBe(200);
+    expect(mockFindUnique).toHaveBeenCalledWith({ where: { email: 'test@example.com' } });
     expect(mockHash).toHaveBeenCalledWith(STRONG_PASSWORD, 12);
     expect(mockCreate).toHaveBeenCalledWith({
       data: {
@@ -83,6 +84,7 @@ describe('POST /api/register', () => {
     const res = await POST(registerRequest({ name: 'Test User', email: 'existing@example.com', password: STRONG_PASSWORD }));
 
     expect(res.status).toBe(400);
+    expect(mockFindUnique).toHaveBeenCalledWith({ where: { email: 'existing@example.com' } });
     expect(await res.json()).toEqual({ message: 'Email already exists' });
     expect(mockCreate).not.toHaveBeenCalled();
     expect(mockHash).not.toHaveBeenCalled();

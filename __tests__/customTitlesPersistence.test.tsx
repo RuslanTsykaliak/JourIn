@@ -102,5 +102,23 @@ describe('Custom question titles for signed-in users', () => {
     expect(titlePosts(fetchMock)).toHaveLength(0);
   });
 
+  it('never sends guest or default questions while the server questions are still loading', async () => {
+    // Session switches to signed-in in place (e.g. login in another tab) while the server is slow.
+    (useSession as jest.Mock).mockReturnValue({ data: null, status: 'unauthenticated' });
+    localStorage.setItem('jourin_custom_titles', JSON.stringify({ whatWentWell: 'Guest Title:' }));
+    const fetchMock = serverReturns(() => new Promise(() => {})); // GET never resolves
+    const { rerender } = render(<PromptInputSection onPromptGenerated={saved()} />);
+    expect(await screen.findByText('Guest Title:')).toBeInTheDocument();
+
+    (useSession as jest.Mock).mockReturnValue({ data: { user: { id: 'user-1' } }, status: 'authenticated' });
+    rerender(<PromptInputSection onPromptGenerated={saved()} />);
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 700));
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/custom-titles');
+    expect(titlePosts(fetchMock)).toHaveLength(0);
+  });
+
   it.todo('imports guest-created questions at login without overwriting server questions (Sprint 3, decision 5)');
 });

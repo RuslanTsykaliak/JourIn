@@ -11,9 +11,7 @@ jest.mock('next-auth/next', () => ({ getServerSession: jest.fn() }));
 jest.mock('@/app/lib/prisma', () => ({ journalEntry: { findMany: jest.fn() } }));
 
 // Imported after the mocks so the route's Groq client is the mock.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { POST } = require('@/app/api/generate/db/route');
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const prisma = require('@/app/lib/prisma');
 
 function post(body: unknown) {

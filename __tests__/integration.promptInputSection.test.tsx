@@ -133,7 +133,7 @@ describe('PromptInputSection', () => {
 
     await waitFor(() => {
       expect(handlePromptGenerated).toHaveBeenCalledTimes(1);
-      const [prompt, entry, customTitles] = handlePromptGenerated.mock.calls[0];
+      const [prompt, entry] = handlePromptGenerated.mock.calls[0];
       expect(prompt).toContain('What went well today?: Today was a great day!');
       expect(prompt).not.toContain('customField_0:');
       expect(entry.whatWentWell).toBe('Today was a great day!');

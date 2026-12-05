@@ -3,6 +3,8 @@ import { NextRequest } from 'next/server';
 import { POST } from '@/app/api/journal/route';
 import prisma from '@/app/lib/prisma';
 import { getServerSession } from 'next-auth';
+import { toServer } from '@/modules/reflection/adapters/httpJournalRepository';
+import { DEFAULT_QUESTION_TITLES, emptyAnswers, entryTitles } from '@/modules/reflection/domain/entry';
 
 jest.mock('@/app/auth/lib/auth', () => ({ authOptions: {} }));
 jest.mock('next-auth', () => ({ getServerSession: jest.fn() }));
@@ -73,5 +75,28 @@ describe('POST /api/journal', () => {
     const res = await POST(post({ whatWentWell: 'x' }));
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: 'Could not save the entry' });
+  });
+
+  it('accepts exactly what the app sends for a full entry', async () => {
+    const answers = {
+      ...emptyAnswers(),
+      whatWentWell: 'Shipped it',
+      timeJournaling: '9:00am - 10:00am focus',
+      customField_1733300000000_k3j9x2abc: 'Ran 5k',
+      customField_1733300000000_k3j9x2abc_title: 'Exercise?',
+    };
+    const payload = toServer({
+      ...answers,
+      userGoal: 'Find a job',
+      timestamp: 1733300000000,
+      customTitles: entryTitles(answers, DEFAULT_QUESTION_TITLES),
+    });
+
+    const res = await POST(post(payload));
+
+    expect(res.status).toBe(201);
+    const { data } = mockCreate.mock.calls[0][0];
+    expect(data.dynamicFields).toEqual({ customField_1733300000000_k3j9x2abc: 'Ran 5k' });
+    expect(data.timeJournaling).toBe('9:00am - 10:00am focus');
   });
 });

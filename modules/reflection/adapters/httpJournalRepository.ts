@@ -17,7 +17,7 @@ function fromServer(entry: ServerEntry): JournalEntryWithTimestamp {
 }
 
 /** Custom-question titles at the top level are also copied into customTitles, as the server expects. */
-function toServer(entry: JournalEntryWithTimestamp): JournalEntryWithTimestamp {
+export function toServer(entry: JournalEntryWithTimestamp): JournalEntryWithTimestamp {
   const customTitles = { ...(entry.customTitles || {}) };
   for (const key of Object.keys(entry)) {
     if (key.startsWith('customField_') && key.endsWith('_title') && typeof entry[key] === 'string') {

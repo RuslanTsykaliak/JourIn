@@ -18,16 +18,28 @@ export function useJournal() {
   }, [status]);
 
   const [entries, setEntries] = useState<JournalEntryWithTimestamp[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!repository) return;
+    // A different source (guest vs account): never show one's entries under the other.
+    setEntries([]);
+    setLoadError(null);
     let cancelled = false;
     repository
       .list()
       .then(list => {
-        if (!cancelled) setEntries(list);
+        if (cancelled) return;
+        // Keep entries saved while the list was loading (they may not be in it yet).
+        setEntries(savedMeanwhile => [
+          ...savedMeanwhile.filter(added => !list.some(stored => stored.timestamp === added.timestamp)),
+          ...list,
+        ]);
       })
-      .catch(error => console.error('Failed to load journal entries:', error));
+      .catch(error => {
+        console.error('Failed to load journal entries:', error);
+        if (!cancelled) setLoadError('Your past entries could not be loaded. Reload the page to try again.');
+      });
     return () => {
       cancelled = true;
     };
@@ -47,5 +59,5 @@ export function useJournal() {
     [repository]
   );
 
-  return { entries, submitEntry };
+  return { entries, loadError, submitEntry };
 }
