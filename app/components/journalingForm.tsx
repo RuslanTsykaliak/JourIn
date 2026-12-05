@@ -17,7 +17,7 @@ interface JournalingFormProps {
   additionalFields: string[];
   setAdditionalFields: React.Dispatch<React.SetStateAction<string[]>>;
   /** Called after a question was removed, so the caller can save the change right away. */
-  onFieldRemoved?: (entries: JournalEntries) => void;
+  onFieldRemoved?: (fieldName: string) => void;
 }
 
 interface SortableItem {
@@ -187,7 +187,7 @@ export default function JournalingForm({
     delete newEntries[fieldName];
     delete newEntries[`${fieldName}_title`];
     onJournalEntriesChange(newEntries);
-    onFieldRemoved?.(newEntries);
+    onFieldRemoved?.(fieldName);
     showReward("Field removed!");
 
     const savedOrderJSON = localStorage.getItem('jourin_dnd_order');

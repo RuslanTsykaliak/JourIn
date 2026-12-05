@@ -285,8 +285,19 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
     debouncedSaveDraft(entries);
   };
 
-  const handleFieldRemoved = () => {
+  /**
+   * Save a removed question right away, as one save: drop its title in the same render as the
+   * question list, so the immediate server save never carries the orphan title.
+   */
+  const handleFieldRemoved = (fieldName: string) => {
     debouncedSaveDraft.flush();
+    setCustomTitles(prevTitles => {
+      const titleKey = `${fieldName}_title`;
+      if (!(titleKey in prevTitles)) return prevTitles;
+      const next = { ...prevTitles };
+      delete next[titleKey];
+      return next;
+    });
     flushQuestionsRef.current = true;
   };
 

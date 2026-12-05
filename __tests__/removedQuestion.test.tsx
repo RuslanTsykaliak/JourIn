@@ -1,6 +1,6 @@
 // US023: a removed question never blocks submit or leaks into an entry, for guests and signed-in users.
 import React from 'react';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react';
 import PromptInputSection from '../app/components/promptInputSection';
 import '@testing-library/jest-dom';
 import { useSession } from 'next-auth/react';
@@ -56,8 +56,15 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
     alertSpy = jest.spyOn(window, 'alert').mockImplementation(() => {});
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     alertSpy.mockRestore();
+    if (mode === 'signed-in') {
+      // The component's 500 ms server save outlives unmount; let it fire now so it can't reach the next test's fetch mock.
+      cleanup();
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 600));
+      });
+    }
   });
 
   const submit = async () => {
@@ -132,8 +139,17 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
     const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) as string);
     expect(draft).not.toHaveProperty('customField_1_title');
     if (mode === 'signed-in') {
-      expect(posts().length).toBeGreaterThan(postsBefore);
-      expect(JSON.parse(posts()[posts().length - 1][1]!.body as string).additionalFields).toEqual([]);
+      expect(posts()).toHaveLength(postsBefore + 1);
+      const saved = JSON.parse(posts()[postsBefore][1]!.body as string);
+      expect(saved.additionalFields).toEqual([]);
+      expect(saved.customTitles).not.toHaveProperty('customField_1_title');
+      // One remove is one save: no second save follows once the debounce time has passed.
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 700));
+      });
+      expect(posts()).toHaveLength(postsBefore + 1);
+    } else {
+      expect(JSON.parse(localStorage.getItem('jourin_custom_titles') as string)).not.toHaveProperty('customField_1_title');
     }
 
     render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
@@ -156,6 +172,29 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
     const [prompt, , titles] = onPromptGenerated.mock.calls[0];
     expect(prompt).toContain('New Field: Ran 5k');
     expect(Object.values(titles)).toContain('New Field');
+  });
+
+  it("a new question's default title is saved with the questions", async () => {
+    storeQuestions(mode, { customTitles: {}, additionalFields: [] });
+    render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
+
+    fireEvent.mouseEnter(await screen.findByTestId('sortable-item-whatWentWell'));
+    fireEvent.click(screen.getByText('+'));
+    expect(await screen.findByText('New Field')).toBeInTheDocument();
+
+    const savedQuestions = (): Questions | null => {
+      if (mode === 'guest') {
+        return {
+          customTitles: JSON.parse(localStorage.getItem('jourin_custom_titles') as string),
+          additionalFields: JSON.parse(localStorage.getItem('jourin_additional_fields') as string),
+        };
+      }
+      const posts = ((global.fetch as jest.Mock).mock.calls as [string, RequestInit?][]).filter(([, o]) => o?.method === 'POST');
+      return posts.length ? JSON.parse(posts[posts.length - 1][1]!.body as string) : null;
+    };
+    await waitFor(() => expect(savedQuestions()?.additionalFields).toHaveLength(1), { timeout: 2000 });
+    const { customTitles, additionalFields } = savedQuestions()!;
+    expect(customTitles[`${additionalFields[0]}_title`]).toBe('New Field');
   });
 
   it('a question whose title was cleared still asks for a title', async () => {
@@ -182,7 +221,8 @@ describe('Removed questions when the question list could not be loaded (signed-i
     global.fetch = jest.fn(() => Promise.reject(new TypeError('Failed to fetch'))) as unknown as typeof fetch;
     storeDraft({ ...emptyAnswers(), customField_1: 'Not on screen, but not lost', customField_1_title: 'Exercise?' });
 
-    render(<PromptInputSection onPromptGenerated={jest.fn()} />);
+    const onPromptGenerated = jest.fn().mockResolvedValue({ ok: true, entry: {} });
+    render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
     expect(await screen.findByRole('alert')).toHaveTextContent(/couldn.t load your questions/i);
     fireEvent.change(await screen.findByPlaceholderText(WENT_WELL), { target: { value: 'typing' } });
 
@@ -190,6 +230,17 @@ describe('Removed questions when the question list could not be loaded (signed-i
       () => expect(JSON.parse(localStorage.getItem(DRAFT_KEY) as string).whatWentWell).toBe('typing'),
       { timeout: 2000 }
     );
+    expect(JSON.parse(localStorage.getItem(DRAFT_KEY) as string).customField_1).toBe('Not on screen, but not lost');
+
+    // Submitting saves only what is on screen; the hidden answer stays in the draft.
+    fireEvent.click(screen.getByRole('button', { name: /generate post prompt/i }));
+    await waitFor(() => expect(onPromptGenerated).toHaveBeenCalledTimes(1));
+    const [prompt, entry, titles] = onPromptGenerated.mock.calls[0];
+    expect(prompt).toContain('typing');
+    expect(prompt).not.toContain('Not on screen, but not lost');
+    expect(entry).not.toHaveProperty('customField_1');
+    expect(titles).not.toHaveProperty('customField_1');
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(DRAFT_KEY) as string).whatWentWell).toBe(''));
     expect(JSON.parse(localStorage.getItem(DRAFT_KEY) as string).customField_1).toBe('Not on screen, but not lost');
   });
 });
