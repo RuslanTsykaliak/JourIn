@@ -116,7 +116,7 @@ function SortableTextareaItem({
         {isHovered && isRemovable && !isFocused && (
           <button
             type="button"
-            aria-label={`Remove question "${item.title}"`}
+            aria-label={item.title.trim() ? `Remove question "${item.title}"` : 'Remove question'}
             onClick={() => handleRemoveField(item.id)}
             className="absolute top-0 right-0 mt-1 mr-1 w-6 h-6 bg-red-600 rounded-full text-white hover:bg-red-500 flex items-center justify-center"
           >

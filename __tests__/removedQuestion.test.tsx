@@ -4,12 +4,15 @@ import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-libra
 import PromptInputSection from '../app/components/promptInputSection';
 import '@testing-library/jest-dom';
 import { useSession } from 'next-auth/react';
+import { toast } from 'sonner';
 import type { CustomTitles, JournalEntries } from '../app/types';
 import { emptyAnswers } from '@/modules/reflection/domain/entry';
 
 jest.mock('next-auth/react', () => ({
   useSession: jest.fn(),
 }));
+
+jest.mock('sonner', () => ({ toast: { success: jest.fn() } }));
 
 const WENT_WELL = 'Reflect on your achievements and positive experiences...';
 const DRAFT_KEY = 'jourin_current_draft';
@@ -273,8 +276,12 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
       setupQuestion('Ran 5k');
       render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
       expect(await screen.findByDisplayValue('Ran 5k')).toBeInTheDocument();
+      const order = JSON.stringify(['customField_1', 'whatWentWell', 'whatILearned', 'whatWouldDoDifferently', 'nextStep']);
+      localStorage.setItem('jourin_dnd_order', order);
       const draftBefore = localStorage.getItem(DRAFT_KEY);
       const postsBefore = posts().length;
+      (toast.success as jest.Mock).mockClear();
+      const guestTitlesBefore = localStorage.getItem('jourin_custom_titles');
 
       fireEvent.click(await removeButton());
       await act(async () => {
@@ -285,14 +292,18 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
       expect(screen.getByText('Exercise?')).toBeInTheDocument();
       expect(screen.getByDisplayValue('Ran 5k')).toBeInTheDocument();
       expect(localStorage.getItem(DRAFT_KEY)).toBe(draftBefore);
-      expect(JSON.parse(localStorage.getItem('jourin_dnd_order') ?? '[]')).toEqual([]);
+      expect(localStorage.getItem('jourin_dnd_order')).toBe(order);
+      expect(toast.success).not.toHaveBeenCalledWith('Field removed!');
       if (mode === 'signed-in') {
-        // At most the initial save after loading, which still has the question.
+        // At most the initial save after loading, which still has the question and its title.
         posts().slice(postsBefore).forEach(([, o]) => {
-          expect(JSON.parse(o!.body as string).additionalFields).toEqual(['customField_1']);
+          const saved = JSON.parse(o!.body as string);
+          expect(saved.additionalFields).toEqual(['customField_1']);
+          expect(saved.customTitles.customField_1_title).toBe('Exercise?');
         });
       } else {
         expect(JSON.parse(localStorage.getItem('jourin_additional_fields') as string)).toEqual(['customField_1']);
+        expect(localStorage.getItem('jourin_custom_titles')).toBe(guestTitlesBefore);
       }
     });
 

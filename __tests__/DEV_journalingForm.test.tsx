@@ -59,6 +59,22 @@ describe('DEV_JournalingForm', () => {
     expect(screen.queryByRole('button', { name: /remove question/i })).not.toBeInTheDocument();
   });
 
+  it('names the remove button "Remove question" when the title was cleared', () => {
+    render(<TestJournalingForm />);
+    const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
+    fireEvent.mouseEnter(whatWentWellTextarea.closest('[data-testid^="sortable-item-"]')!);
+    fireEvent.click(screen.getByText('+'));
+
+    fireEvent.doubleClick(screen.getByText('New Field'));
+    const titleInput = screen.getByDisplayValue('New Field');
+    fireEvent.change(titleInput, { target: { value: '  ' } });
+    fireEvent.blur(titleInput);
+
+    const sortableItem = screen.getByPlaceholderText('Description').closest('[data-testid^="sortable-item-"]')!;
+    fireEvent.mouseEnter(sortableItem);
+    expect(screen.getByRole('button', { name: 'Remove question' })).toBeInTheDocument();
+  });
+
   it('allows editing of an editable title', () => {
     render(<TestJournalingForm />);
     const titleElement = screen.getByText('What went well today?');
