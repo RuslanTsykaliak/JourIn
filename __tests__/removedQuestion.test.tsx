@@ -304,6 +304,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
       } else {
         expect(JSON.parse(localStorage.getItem('jourin_additional_fields') as string)).toEqual(['customField_1']);
         expect(localStorage.getItem('jourin_custom_titles')).toBe(guestTitlesBefore);
+        expect(JSON.parse(localStorage.getItem('jourin_custom_titles') as string).customField_1_title).toBe('Exercise?');
       }
     });
 

@@ -152,7 +152,6 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
         setPromptTemplate(savedTemplate);
       }
 
-      fieldsLoadedRef.current = true;
       setHasHydrated(true);
     };
 
@@ -181,7 +180,6 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
   // Keep the latest titles/fields/status in a ref so the single debounced
   // request always sends the most recent state and pending saves are cancelled.
   const dbSaveRef = useRef({ titles: customTitles, fields: additionalFields, status });
-  const fieldsLoadedRef = useRef(false);
   useEffect(() => {
     dbSaveRef.current = { titles: customTitles, fields: additionalFields, status };
   });
@@ -255,23 +253,8 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
     }
   }, [additionalFields, saveAdditionalFields, hasHydrated, debouncedSaveToDatabase]);
 
-  // Remove orphaned custom field titles when their field is deleted
-  useEffect(() => {
-    if (!fieldsLoadedRef.current) {
-      return;
-    }
-    setCustomTitles(prevTitles => {
-      const next = { ...prevTitles };
-      let changed = false;
-      Object.keys(next).forEach(key => {
-        if (key.endsWith('_title') && !additionalFields.includes(key.slice(0, -'_title'.length))) {
-          delete next[key];
-          changed = true;
-        }
-      });
-      return changed ? next : prevTitles;
-    });
-  }, [additionalFields]);
+  // No load-time clean-up of question titles: loading must never change stored titles (US030).
+  // A removed question's title is dropped in handleFieldRemoved, in the same event as the remove.
 
   // --- Event Handlers ---
   // Latest answers, read after an awaited save to keep anything typed meanwhile.
