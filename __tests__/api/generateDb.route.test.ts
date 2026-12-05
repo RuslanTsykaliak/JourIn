@@ -14,10 +14,10 @@ jest.mock('@/app/lib/prisma', () => ({ journalEntry: { findMany: jest.fn() } }))
 const { POST } = require('@/app/api/generate/db/route');
 const prisma = require('@/app/lib/prisma');
 
-function post(body: unknown) {
+function post(body: unknown, ip = '10.2.0.1') {
   return new NextRequest('http://localhost/api/generate/db', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
     body: JSON.stringify(body),
   });
 }
@@ -80,5 +80,21 @@ describe('POST /api/generate/db', () => {
     const res = await POST(post({ entry: { whatWentWell: 'x' } }));
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: 'Failed to generate post' });
+  });
+
+  it('rejects input over the size cap without calling the AI', async () => {
+    const res = await POST(post({ entry: { whatWentWell: 'a'.repeat(15_000), whatILearned: 'b'.repeat(15_001) } }));
+    expect(res.status).toBe(413);
+    expect(mockCreateCompletion).not.toHaveBeenCalled();
+  });
+
+  it('rate-limits repeated calls from one address', async () => {
+    const ip = '10.2.9.9';
+    const statuses: number[] = [];
+    for (let i = 0; i < 101; i += 1) {
+      statuses.push((await POST(post({ entry: { whatWentWell: 'x' } }, ip))).status);
+    }
+    expect(statuses.slice(0, 100).every(status => status === 200)).toBe(true);
+    expect(statuses[100]).toBe(429);
   });
 });

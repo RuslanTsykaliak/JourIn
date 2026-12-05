@@ -37,6 +37,7 @@ describe('Saving a journal entry', () => {
 
   afterEach(() => {
     saveSpy.mockRestore();
+    (useSession as jest.Mock).mockReturnValue({ data: null, status: 'unauthenticated' });
   });
 
   test('should not create endless entries when "Generate Post Prompt" is clicked', async () => {
@@ -117,6 +118,5 @@ describe('Saving a journal entry', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/not saved \(Could not save the entry\)/);
     expect(textarea).toHaveValue('Signed-in entry');
     expect(fetchMock).not.toHaveBeenCalledWith('/api/streak', expect.objectContaining({ method: 'POST' }));
-    (useSession as jest.Mock).mockReturnValue({ data: null, status: 'unauthenticated' });
   });
 });
