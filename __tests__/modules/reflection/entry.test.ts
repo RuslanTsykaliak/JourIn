@@ -2,6 +2,7 @@ import {
   clearSubmittedAnswers,
   emptyAnswers,
   entryTitles,
+  hasAnswer,
   normalizeDraft,
   questionKeys,
   validateEntry,
@@ -52,6 +53,17 @@ describe('validateEntry', () => {
   it('accepts a new, never-renamed question once the draft is normalized', () => {
     const answers = normalizeDraft({ ...emptyAnswers(), customField_1: 'Ran 5k' }, ['customField_1']);
     expect(validateEntry(answers, DEFAULT_QUESTION_TITLES, ['customField_1'])).toEqual({ ok: true });
+  });
+});
+
+describe('hasAnswer', () => {
+  it('is true only for a non-blank answer', () => {
+    const answers = { ...emptyAnswers(), whatWentWell: 'x', nextStep: '  \n', customField_1: 'Ran' };
+    expect(hasAnswer(answers, 'whatWentWell')).toBe(true);
+    expect(hasAnswer(answers, 'customField_1')).toBe(true);
+    expect(hasAnswer(answers, 'nextStep')).toBe(false);
+    expect(hasAnswer(answers, 'whatILearned')).toBe(false);
+    expect(hasAnswer(answers, 'customField_missing')).toBe(false);
   });
 });
 

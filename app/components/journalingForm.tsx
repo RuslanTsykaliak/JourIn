@@ -3,7 +3,7 @@
 import React, { useState, useEffect, ChangeEvent } from "react";
 import { JournalEntries, CustomTitles } from "../types";
 import EditableTitle from './editableTitle';
-import { NEW_QUESTION_TITLE } from '@/modules/reflection/domain/entry';
+import { NEW_QUESTION_TITLE, hasAnswer } from '@/modules/reflection/domain/entry';
 import { useReward } from "../hooks/useReward";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
@@ -113,9 +113,10 @@ function SortableTextareaItem({
             +
           </button>
         )}
-        {isHovered && isRemovable && !hasContent && !isFocused && (
+        {isHovered && isRemovable && !isFocused && (
           <button
             type="button"
+            aria-label={`Remove question "${item.title}"`}
             onClick={() => handleRemoveField(item.id)}
             className="absolute top-0 right-0 mt-1 mr-1 w-6 h-6 bg-red-600 rounded-full text-white hover:bg-red-500 flex items-center justify-center"
           >
@@ -182,6 +183,8 @@ export default function JournalingForm({
   };
 
   const handleRemoveField = (fieldName: string) => {
+    // A question with an answer is removed only after the user confirms; nothing changes on cancel.
+    if (hasAnswer(journalEntries, fieldName) && !window.confirm('Delete this question and its answer?')) return;
     setAdditionalFields(additionalFields.filter(field => field !== fieldName));
     const newEntries = { ...journalEntries };
     delete newEntries[fieldName];

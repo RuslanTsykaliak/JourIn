@@ -29,6 +29,12 @@ export function emptyAnswers(): JournalEntries {
   return { whatWentWell: '', whatILearned: '', whatWouldDoDifferently: '', nextStep: '', timeJournaling: '' };
 }
 
+/** True when the question has a non-blank answer. */
+export function hasAnswer(answers: JournalEntries, key: string): boolean {
+  const value = answers[key];
+  return typeof value === 'string' && value.trim() !== '';
+}
+
 /** The questions on screen: the default questions, then the user's extra questions in order. */
 export function questionKeys(extraKeys: string[]): string[] {
   return [...DEFAULT_QUESTION_KEYS, ...extraKeys];

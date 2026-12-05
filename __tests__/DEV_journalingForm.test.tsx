@@ -38,32 +38,25 @@ const TestJournalingForm = ({ initialJournalEntries = {} }) => {
 };
 
 describe('DEV_JournalingForm', () => {
-  it('hides the remove button for a custom field when typing in it', () => {
-    const { container } = render(<TestJournalingForm />);
+  it('shows the remove button for a question with text, and hides it while typing', () => {
+    render(<TestJournalingForm />);
     const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
 
     // Add a custom field
     fireEvent.mouseEnter(whatWentWellTextarea.closest('[data-testid^="sortable-item-"]')!);
-    const addButton = screen.getByText('+');
-    fireEvent.click(addButton);
+    fireEvent.click(screen.getByText('+'));
 
     const newFieldTextarea = screen.getByPlaceholderText('Description');
     const sortableItem = newFieldTextarea.closest('[data-testid^="sortable-item-"]')!;
-
-    // The remove button should be visible on hover when the field is empty
-    fireEvent.mouseEnter(sortableItem);
-    let removeButton: HTMLElement | null = screen.getByText('-');
-    expect(removeButton).toBeInTheDocument();
-    fireEvent.mouseLeave(sortableItem);
-    expect(container.querySelector('button.bg-red-600')).not.toBeInTheDocument();
-
-    // Start typing in the textarea
     fireEvent.change(newFieldTextarea, { target: { value: 'Some text' } });
 
-    // The remove button should not be visible on hover anymore
+    // US029: a question with text can be removed too.
     fireEvent.mouseEnter(sortableItem);
-    removeButton = screen.queryByText('-');
-    expect(removeButton).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove question "New Field"' })).toBeInTheDocument();
+
+    // But not while the user is typing in it.
+    fireEvent.focus(newFieldTextarea);
+    expect(screen.queryByRole('button', { name: /remove question/i })).not.toBeInTheDocument();
   });
 
   it('allows editing of an editable title', () => {

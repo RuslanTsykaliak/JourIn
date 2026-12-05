@@ -58,13 +58,12 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
 
   afterEach(async () => {
     alertSpy.mockRestore();
-    if (mode === 'signed-in') {
-      // The component's 500 ms server save outlives unmount; let it fire now so it can't reach the next test's fetch mock.
-      cleanup();
-      await act(async () => {
-        await new Promise(resolve => setTimeout(resolve, 600));
-      });
-    }
+    // The component's 500 ms draft and server saves outlive unmount; let them fire now so they can't
+    // write into the next test's localStorage or fetch mock.
+    cleanup();
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 600));
+    });
   });
 
   const submit = async () => {
@@ -210,6 +209,143 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
       'One of your questions has no title. Double-click "Write your question" above your answer to name it.'
     );
     expect(onPromptGenerated).not.toHaveBeenCalled();
+  });
+
+  // US029: remove a question that has text, after a confirmation.
+  describe('removing a question that has text', () => {
+    const CONFIRM = 'Delete this question and its answer?';
+    let confirmSpy: jest.SpyInstance;
+    const posts = () =>
+      ((global.fetch as jest.Mock).mock.calls as [string, RequestInit?][]).filter(([, o]) => o?.method === 'POST');
+    const storedDraft = () => JSON.parse(localStorage.getItem(DRAFT_KEY) as string);
+
+    const setupQuestion = (answer: string) => {
+      storeQuestions(mode, { customTitles: { customField_1_title: 'Exercise?' }, additionalFields: ['customField_1'] });
+      storeDraft({ ...emptyAnswers(), customField_1: answer, customField_1_title: 'Exercise?' });
+    };
+    const removeButton = async () => {
+      fireEvent.mouseEnter(await screen.findByTestId('sortable-item-customField_1'));
+      return screen.getByRole('button', { name: 'Remove question "Exercise?"' });
+    };
+
+    afterEach(() => confirmSpy.mockRestore());
+
+    it('removing a question with text asks for confirmation and deletes it on confirm', async () => {
+      confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
+      setupQuestion('Ran 5k');
+      const first = render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
+      expect(await screen.findByDisplayValue('Ran 5k')).toBeInTheDocument();
+
+      const button = await removeButton();
+      const postsBefore = posts().length;
+      fireEvent.click(button);
+      await act(async () => {});
+
+      expect(confirmSpy).toHaveBeenCalledWith(CONFIRM);
+      expect(screen.queryByText('Exercise?')).not.toBeInTheDocument();
+      expect(screen.queryByDisplayValue('Ran 5k')).not.toBeInTheDocument();
+      expect(storedDraft()).not.toHaveProperty('customField_1');
+      expect(storedDraft()).not.toHaveProperty('customField_1_title');
+      if (mode === 'signed-in') {
+        expect(posts()).toHaveLength(postsBefore + 1);
+        const saved = JSON.parse(posts()[postsBefore][1]!.body as string);
+        expect(saved.additionalFields).toEqual([]);
+        expect(saved.customTitles).not.toHaveProperty('customField_1_title');
+      } else {
+        expect(JSON.parse(localStorage.getItem('jourin_additional_fields') as string)).toEqual([]);
+      }
+
+      // Reload: still gone, and never in the next entry or Post Prompt.
+      first.unmount();
+      render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
+      await submit();
+      await waitFor(() => expect(onPromptGenerated).toHaveBeenCalledTimes(1));
+      expect(screen.queryByText('Exercise?')).not.toBeInTheDocument();
+      const [prompt, entry, titles] = onPromptGenerated.mock.calls[0];
+      expect(prompt).not.toContain('Ran 5k');
+      expect(prompt).not.toContain('Exercise?');
+      expect(entry).not.toHaveProperty('customField_1');
+      expect(titles).not.toHaveProperty('customField_1_title');
+    });
+
+    it('cancelling the confirmation keeps the question and its answer', async () => {
+      confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false);
+      setupQuestion('Ran 5k');
+      render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
+      expect(await screen.findByDisplayValue('Ran 5k')).toBeInTheDocument();
+      const draftBefore = localStorage.getItem(DRAFT_KEY);
+      const postsBefore = posts().length;
+
+      fireEvent.click(await removeButton());
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 700)); // past every debounce
+      });
+
+      expect(confirmSpy).toHaveBeenCalledWith(CONFIRM);
+      expect(screen.getByText('Exercise?')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('Ran 5k')).toBeInTheDocument();
+      expect(localStorage.getItem(DRAFT_KEY)).toBe(draftBefore);
+      expect(JSON.parse(localStorage.getItem('jourin_dnd_order') ?? '[]')).toEqual([]);
+      if (mode === 'signed-in') {
+        // At most the initial save after loading, which still has the question.
+        posts().slice(postsBefore).forEach(([, o]) => {
+          expect(JSON.parse(o!.body as string).additionalFields).toEqual(['customField_1']);
+        });
+      } else {
+        expect(JSON.parse(localStorage.getItem('jourin_additional_fields') as string)).toEqual(['customField_1']);
+      }
+    });
+
+    it('removing an empty question needs no confirmation', async () => {
+      confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false);
+      setupQuestion('');
+      render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
+
+      fireEvent.click(await removeButton());
+      await act(async () => {});
+
+      expect(confirmSpy).not.toHaveBeenCalled();
+      expect(screen.queryByText('Exercise?')).not.toBeInTheDocument();
+      expect(storedDraft()).not.toHaveProperty('customField_1_title');
+    });
+
+    it('a question removed while the entry is saving does not come back', async () => {
+      confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
+      let resolveSave!: (value: { ok: boolean; entry: object }) => void;
+      onPromptGenerated.mockReturnValue(new Promise(r => (resolveSave = r)));
+      setupQuestion('Ran 5k');
+      render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
+      expect(await screen.findByDisplayValue('Ran 5k')).toBeInTheDocument();
+
+      await submit();
+      const button = screen.getByRole('button', { name: /generate post prompt/i });
+      expect(button).toBeDisabled();
+      fireEvent.click(await removeButton());
+      resolveSave({ ok: true, entry: {} });
+
+      // The save finished once the submitted answer was cleared.
+      await waitFor(() => expect(screen.getByPlaceholderText(WENT_WELL)).toHaveValue(''));
+      expect(screen.queryByText('Exercise?')).not.toBeInTheDocument();
+      expect(screen.queryByDisplayValue('Ran 5k')).not.toBeInTheDocument();
+      expect(storedDraft()).not.toHaveProperty('customField_1');
+    });
+
+    it('a double click on remove saves the question list once', async () => {
+      confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
+      setupQuestion('Ran 5k');
+      render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
+
+      const button = await removeButton();
+      const postsBefore = posts().length;
+      fireEvent.click(button);
+      fireEvent.click(button);
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 700));
+      });
+
+      expect(confirmSpy).toHaveBeenCalledTimes(1);
+      if (mode === 'signed-in') expect(posts()).toHaveLength(postsBefore + 1);
+    });
   });
 });
 
