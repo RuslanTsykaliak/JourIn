@@ -2,7 +2,6 @@ import type { JournalEntryWithTimestamp } from '@/app/types';
 import { SaveEntryError, type JournalRepository } from '../ports/JournalRepository';
 
 export const LOCAL_ENTRIES_KEY = 'jourin_past_entries';
-const MAX_LOCAL_ENTRIES = 100;
 
 /** Guest storage in the browser. */
 export const localJournalRepository: JournalRepository = {
@@ -21,7 +20,8 @@ export const localJournalRepository: JournalRepository = {
 
   async save(entry) {
     const existing = await this.list();
-    const updated: JournalEntryWithTimestamp[] = [entry, ...existing].slice(0, MAX_LOCAL_ENTRIES);
+    // Guests keep every entry; when the browser storage is full the save fails and nothing is dropped.
+    const updated: JournalEntryWithTimestamp[] = [entry, ...existing];
     try {
       localStorage.setItem(LOCAL_ENTRIES_KEY, JSON.stringify(updated));
     } catch {

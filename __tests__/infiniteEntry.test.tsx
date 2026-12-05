@@ -5,8 +5,7 @@ import { render, screen, fireEvent, waitFor } from './test-utils';
 import Home from '../app/page';
 import * as fireUp from '../app/lib/fireUp';
 import * as generatePromptText from '../app/utils/generatePromptText';
-import { localJournalRepository } from '@/modules/reflection/adapters/localJournalRepository';
-import { SaveEntryError } from '@/modules/reflection/ports/JournalRepository';
+import { localJournalRepository, LOCAL_ENTRIES_KEY } from '@/modules/reflection/adapters/localJournalRepository';
 import { useSession } from 'next-auth/react';
 
 jest.mock('../app/lib/fireUp');
@@ -68,16 +67,27 @@ describe('Saving a journal entry', () => {
     expect(JSON.parse(localStorage.getItem('jourin_current_draft') as string).whatWentWell).toBe('');
   });
 
-  test('an entry that fails to save stays on screen with an error', async () => {
-    saveSpy.mockRejectedValue(new SaveEntryError('Browser storage is full'));
-    render(<Home />);
+  test('a full browser storage keeps the entry on screen', async () => {
+    const history = JSON.stringify([{ timestamp: 1, whatWentWell: 'Older entry', whatILearned: '', whatWouldDoDifferently: '', nextStep: '' }]);
+    localStorage.setItem(LOCAL_ENTRIES_KEY, history);
+    const realSetItem = localStorage.setItem;
+    const setItemSpy = jest.spyOn(localStorage, 'setItem').mockImplementation((key: string, value: string) => {
+      if (key === LOCAL_ENTRIES_KEY) throw new Error('QuotaExceededError');
+      realSetItem(key, value);
+    });
+    try {
+      render(<Home />);
 
-    const textarea = await screen.findByPlaceholderText(PLACEHOLDER);
-    fireEvent.change(textarea, { target: { value: 'Do not lose me' } });
-    fireEvent.click(screen.getByRole('button', { name: /Generate Post Prompt/i }));
+      const textarea = await screen.findByPlaceholderText(PLACEHOLDER);
+      fireEvent.change(textarea, { target: { value: 'Do not lose me' } });
+      fireEvent.click(screen.getByRole('button', { name: /Generate Post Prompt/i }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/not saved \(Browser storage is full\)/);
-    expect(textarea).toHaveValue('Do not lose me');
+      expect(await screen.findByRole('alert')).toHaveTextContent(/not saved \(Browser storage is full\)/);
+      expect(textarea).toHaveValue('Do not lose me');
+      expect(localStorage.getItem(LOCAL_ENTRIES_KEY)).toBe(history);
+    } finally {
+      setItemSpy.mockRestore();
+    }
     expect(screen.queryByText('dummy prompt')).not.toBeInTheDocument();
     expect(fireUp.updateStreak).not.toHaveBeenCalled();
   });

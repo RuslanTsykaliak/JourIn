@@ -29,11 +29,29 @@ describe('localJournalRepository', () => {
   });
 
   it('rejects with SaveEntryError when the browser storage is full', async () => {
+    await localJournalRepository.save(entry('existing', 1));
+    const before = localStorage.getItem(LOCAL_ENTRIES_KEY);
     const setItem = jest.spyOn(localStorage, 'setItem').mockImplementation(() => {
       throw new Error('QuotaExceededError');
     });
-    await expect(localJournalRepository.save(entry('x'))).rejects.toBeInstanceOf(SaveEntryError);
-    setItem.mockRestore();
+    try {
+      await expect(localJournalRepository.save(entry('x'))).rejects.toBeInstanceOf(SaveEntryError);
+    } finally {
+      setItem.mockRestore();
+    }
+    expect(localStorage.getItem(LOCAL_ENTRIES_KEY)).toBe(before);
+  });
+
+  it('a guest with 100 entries keeps all of them after saving another', async () => {
+    const hundred = Array.from({ length: 100 }, (_, i) => entry(`entry ${100 - i}`, 100 - i)); // newest first
+    localStorage.setItem(LOCAL_ENTRIES_KEY, JSON.stringify(hundred));
+
+    await localJournalRepository.save(entry('entry 101', 101));
+
+    const history = await localJournalRepository.list();
+    expect(history).toHaveLength(101);
+    expect(history[0].whatWentWell).toBe('entry 101');
+    expect(history[100].whatWentWell).toBe('entry 1'); // the oldest entry is still there
   });
 });
 
