@@ -3,6 +3,7 @@
 import React, { useState, useEffect, ChangeEvent } from "react";
 import { JournalEntries, CustomTitles } from "../types";
 import EditableTitle from './editableTitle';
+import { NEW_QUESTION_TITLE } from '@/modules/reflection/domain/entry';
 import { useReward } from "../hooks/useReward";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
@@ -15,6 +16,8 @@ interface JournalingFormProps {
   onCustomTitleChange: (key: string, value: string) => void;
   additionalFields: string[];
   setAdditionalFields: React.Dispatch<React.SetStateAction<string[]>>;
+  /** Called after a question was removed, so the caller can save the change right away. */
+  onFieldRemoved?: (entries: JournalEntries) => void;
 }
 
 interface SortableItem {
@@ -131,6 +134,7 @@ export default function JournalingForm({
   onCustomTitleChange,
   additionalFields,
   setAdditionalFields,
+  onFieldRemoved,
 }: JournalingFormProps) {
   const { showReward } = useReward();
   const [items, setItems] = useState<SortableItem[]>([]);
@@ -145,7 +149,8 @@ export default function JournalingForm({
 
     const additionalItems: SortableItem[] = additionalFields.map(fieldName => ({
       id: fieldName,
-      title: (journalEntries[`${fieldName}_title`] as string) || 'New Field',
+      // `??` so a title cleared to '' shows the placeholder, matching what validation sees.
+      title: (journalEntries[`${fieldName}_title`] as string | undefined) ?? '',
       placeholder: 'Description'
     }));
 
@@ -170,6 +175,9 @@ export default function JournalingForm({
   const handleAddField = () => {
     const newFieldName = `customField_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     setAdditionalFields([...additionalFields, newFieldName]);
+    // Store the default title, so a never-renamed question has a real title everywhere (and syncs).
+    onCustomTitleChange(`${newFieldName}_title`, NEW_QUESTION_TITLE);
+    onJournalEntriesChange({ ...journalEntries, [`${newFieldName}_title`]: NEW_QUESTION_TITLE });
     showReward("New field added!");
   };
 
@@ -179,6 +187,7 @@ export default function JournalingForm({
     delete newEntries[fieldName];
     delete newEntries[`${fieldName}_title`];
     onJournalEntriesChange(newEntries);
+    onFieldRemoved?.(newEntries);
     showReward("Field removed!");
 
     const savedOrderJSON = localStorage.getItem('jourin_dnd_order');

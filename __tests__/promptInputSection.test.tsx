@@ -8,7 +8,7 @@ import '@testing-library/jest-dom';
 // Mock debounce to execute immediately
 jest.mock('../app/utils/debounce', () => ({
   debounce: (fn: (...args: unknown[]) => unknown) =>
-    Object.assign((...args: unknown[]) => fn(...args), { cancel: () => {} }),
+    Object.assign((...args: unknown[]) => fn(...args), { cancel: () => {}, flush: () => {} }),
 }));
 
 describe('PromptInputSection', () => {
@@ -58,7 +58,9 @@ describe('PromptInputSection', () => {
     fireEvent.click(generateButton);
 
     // Assert that alert was called
-    expect(alertSpy).toHaveBeenCalledWith('Please provide a title for the entry: "Test entry"');
+    expect(alertSpy).toHaveBeenCalledWith(
+      'One of your questions has no title. Double-click "Write your question" above your answer to name it.'
+    );
 
     // Assert that onPromptGenerated was not called
     expect(onPromptGenerated).not.toHaveBeenCalled();

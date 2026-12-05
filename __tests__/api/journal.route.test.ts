@@ -89,7 +89,7 @@ describe('POST /api/journal', () => {
       ...answers,
       userGoal: 'Find a job',
       timestamp: 1733300000000,
-      customTitles: entryTitles(answers, DEFAULT_QUESTION_TITLES),
+      customTitles: entryTitles(answers, DEFAULT_QUESTION_TITLES, ['customField_1733300000000_k3j9x2abc']),
     });
 
     const res = await POST(post(payload));

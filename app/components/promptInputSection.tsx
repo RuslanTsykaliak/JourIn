@@ -18,6 +18,7 @@ import {
   clearSubmittedAnswers,
   emptyAnswers,
   entryTitles,
+  normalizeDraft,
   validateEntry,
 } from '@/modules/reflection/domain/entry';
 import type { SubmitEntryResult } from '@/modules/reflection/application/submitEntry';
@@ -62,6 +63,8 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
     }
     const loadData = async () => {
       let titlesForSeed: CustomTitles = {};
+      // The question list on screen. Unknown when loading it failed: then the draft is not pruned.
+      let loadedAdditionalFields: string[] | null = null;
       if (status === 'authenticated') {
         // Load from database for authenticated users. Block server saves until this succeeds.
         questionsReadyRef.current = false;
@@ -78,6 +81,7 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
             if (data.additionalFields && data.additionalFields.length > 0) {
               setAdditionalFields(data.additionalFields);
             }
+            loadedAdditionalFields = Array.isArray(data.additionalFields) ? data.additionalFields : [];
             loaded = true;
           }
         } catch (error) {
@@ -99,10 +103,14 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
         }
 
         const savedAdditionalFields = localStorage.getItem('jourin_additional_fields');
+        loadedAdditionalFields = [];
         if (savedAdditionalFields) {
           try {
-            setAdditionalFields(JSON.parse(savedAdditionalFields));
+            const parsed = JSON.parse(savedAdditionalFields);
+            setAdditionalFields(parsed);
+            loadedAdditionalFields = Array.isArray(parsed) ? parsed : null;
           } catch (e) {
+            loadedAdditionalFields = null;
             console.error("Failed to parse saved additional fields from localStorage", e);
           }
         }
@@ -126,7 +134,9 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
           draftEntries[key] = titlesForSeed[key] as string;
         }
       });
-      setJournalEntries(draftEntries);
+      // Ignore anything left in the draft for a question that is no longer on screen
+      // (removed here or on another device). Never prune against a question list that failed to load.
+      setJournalEntries(loadedAdditionalFields ? normalizeDraft(draftEntries, loadedAdditionalFields) : draftEntries);
 
       const savedGoal = localStorage.getItem('jourin_user_goal');
       if (savedGoal) {
@@ -233,11 +243,17 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
     }
   }, [customTitles, saveCustomTitles, hasHydrated]);
 
+  // A removed question is saved right away, so a reload straight after removing it can't bring it back.
+  const flushQuestionsRef = useRef(false);
   useEffect(() => {
     if (hasHydrated) {
       saveAdditionalFields(additionalFields);
+      if (flushQuestionsRef.current) {
+        flushQuestionsRef.current = false;
+        debouncedSaveToDatabase.flush();
+      }
     }
-  }, [additionalFields, saveAdditionalFields, hasHydrated]);
+  }, [additionalFields, saveAdditionalFields, hasHydrated, debouncedSaveToDatabase]);
 
   // Remove orphaned custom field titles when their field is deleted
   useEffect(() => {
@@ -269,6 +285,11 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
     debouncedSaveDraft(entries);
   };
 
+  const handleFieldRemoved = () => {
+    debouncedSaveDraft.flush();
+    flushQuestionsRef.current = true;
+  };
+
   const handleGoalInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const newGoal = e.target.value;
     setUserGoal(newGoal);
@@ -293,15 +314,17 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
     if (submittingRef.current) return null; // ignore double clicks while a save is in flight
     setSubmitError(null);
 
-    const validation = validateEntry(journalEntries, customTitles);
+    // Only the questions on screen count; leftovers of removed questions are never validated or saved.
+    const answers = normalizeDraft(journalEntries, additionalFields);
+    const validation = validateEntry(answers, customTitles, additionalFields);
     if (!validation.ok) {
       if (validation.reason === 'missing-title') {
-        alert(`Please provide a title for the entry: "${validation.answer}"`);
+        alert('One of your questions has no title. Double-click "Write your question" above your answer to name it.');
       }
       return null;
     }
 
-    const entry: JournalEntries = { ...journalEntries, userGoal };
+    const entry: JournalEntries = { ...answers, userGoal };
     let prompt: string;
     try {
       prompt = generatePromptText(entry, customTitles, promptTemplate);
@@ -311,8 +334,8 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
       }
       return null;
     }
-    const titles = entryTitles(journalEntries, customTitles);
-    const submittedAnswers = journalEntries;
+    const titles = entryTitles(answers, customTitles, additionalFields);
+    const submittedAnswers = answers;
 
     submittingRef.current = true;
     setIsSubmitting(true);
@@ -383,7 +406,7 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
   }
 
   // Disabled until something is answered; titles of extra questions don't count as answers.
-  const currentValidation = validateEntry(journalEntries, customTitles);
+  const currentValidation = validateEntry(journalEntries, customTitles, additionalFields);
   const isGenerationDisabled = !currentValidation.ok && currentValidation.reason === 'empty';
 
   return (
@@ -405,6 +428,7 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
         onCustomTitleChange={handleCustomTitleChange}
         additionalFields={additionalFields}
         setAdditionalFields={setAdditionalFields}
+        onFieldRemoved={handleFieldRemoved}
       />
 
       <div className="mt-8">

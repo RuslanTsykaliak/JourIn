@@ -20,21 +20,52 @@ export const DEFAULT_QUESTION_TITLES: CustomTitles = {
 
 const isDefaultQuestion = (key: string) => (DEFAULT_QUESTION_KEYS as readonly string[]).includes(key);
 const isTitleKey = (key: string) => key.endsWith('_title');
+const titleKey = (key: string) => `${key}_title`;
+
+/** Title an extra question gets when it is added, until the user renames it. */
+export const NEW_QUESTION_TITLE = 'New Field';
 
 export function emptyAnswers(): JournalEntries {
   return { whatWentWell: '', whatILearned: '', whatWouldDoDifferently: '', nextStep: '', timeJournaling: '' };
 }
 
+/** The questions on screen: the default questions, then the user's extra questions in order. */
+export function questionKeys(extraKeys: string[]): string[] {
+  return [...DEFAULT_QUESTION_KEYS, ...extraKeys];
+}
+
+/**
+ * Keep only the answers (and extra-question titles) of the questions on screen. Anything left over from
+ * a removed question is dropped. An extra question with no stored title gets NEW_QUESTION_TITLE;
+ * a title the user cleared to '' stays '' so it still counts as missing.
+ */
+export function normalizeDraft(answers: JournalEntries, extraKeys: string[]): JournalEntries {
+  const next: JournalEntries = emptyAnswers();
+  for (const key of DEFAULT_QUESTION_KEYS) {
+    const value = answers[key];
+    if (typeof value === 'string') next[key] = value;
+  }
+  for (const key of extraKeys) {
+    const value = answers[key];
+    if (typeof value === 'string') next[key] = value;
+    const title = answers[titleKey(key)];
+    next[titleKey(key)] = typeof title === 'string' ? title : NEW_QUESTION_TITLE;
+  }
+  return next;
+}
+
 export type EntryValidation =
   | { ok: true }
   | { ok: false; reason: 'empty' }
-  | { ok: false; reason: 'missing-title'; answer: string };
+  | { ok: false; reason: 'missing-title'; answer: string; questionKey: string };
 
-/** Every answered question must have a title, and at least one question must be answered. */
-export function validateEntry(answers: JournalEntries, customTitles: CustomTitles): EntryValidation {
+/**
+ * Every answered question on screen must have a title, and at least one must be answered.
+ * Answers of questions that are not on screen are ignored.
+ */
+export function validateEntry(answers: JournalEntries, customTitles: CustomTitles, extraKeys: string[]): EntryValidation {
   let hasAnswer = false;
-  for (const key of Object.keys(answers)) {
-    if (isTitleKey(key)) continue;
+  for (const key of questionKeys(extraKeys)) {
     const value = answers[key];
     if (typeof value !== 'string' || value.trim() === '') continue;
     hasAnswer = true;
@@ -42,10 +73,10 @@ export function validateEntry(answers: JournalEntries, customTitles: CustomTitle
     // `??` (not `||`): a title the user cleared to '' must count as missing, not fall back to the default.
     const title = isDefaultQuestion(key)
       ? (customTitles[key] ?? DEFAULT_QUESTION_TITLES[key] ?? '')
-      : ((answers[`${key}_title`] as string | undefined) ?? '');
+      : ((answers[titleKey(key)] as string | undefined) ?? '');
 
     if (title.trim() === '') {
-      return { ok: false, reason: 'missing-title', answer: value };
+      return { ok: false, reason: 'missing-title', answer: value, questionKey: key };
     }
   }
   return hasAnswer ? { ok: true } : { ok: false, reason: 'empty' };
@@ -53,18 +84,19 @@ export function validateEntry(answers: JournalEntries, customTitles: CustomTitle
 
 /**
  * Titles stored with the entry: the current question titles plus each extra question's title and answer.
- * The history view reads extra questions from here, so the shape must stay as-is until the
- * Reflection Question model replaces it.
+ * Titles of questions that are not on screen are dropped. The history view reads extra questions from
+ * here, so the shape must stay as-is until the Reflection Question model replaces it.
  */
-export function entryTitles(answers: JournalEntries, customTitles: CustomTitles): CustomTitles {
-  const titles: CustomTitles = { ...customTitles };
-  for (const key of Object.keys(answers)) {
-    if (!isTitleKey(key)) continue;
-    titles[key] = answers[key] as string;
-    const baseKey = key.slice(0, -'_title'.length);
-    if (answers[baseKey]) {
-      titles[baseKey] = answers[baseKey] as string;
-    }
+export function entryTitles(answers: JournalEntries, customTitles: CustomTitles, extraKeys: string[]): CustomTitles {
+  const titles: CustomTitles = {};
+  for (const [key, value] of Object.entries(customTitles)) {
+    if (!isTitleKey(key)) titles[key] = value;
+  }
+  for (const key of extraKeys) {
+    const title = answers[titleKey(key)];
+    if (typeof title === 'string') titles[titleKey(key)] = title;
+    const value = answers[key];
+    if (typeof value === 'string' && value) titles[key] = value;
   }
   return titles;
 }
