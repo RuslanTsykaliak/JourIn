@@ -131,24 +131,42 @@ describe('PromptInputSection', () => {
       await waitFor(() => expect(onPromptGenerated).toHaveBeenCalledTimes(1));
     });
 
-    it('keeps text typed while the entry was saving', async () => {
+    it('text appended during a save keeps only the new part', async () => {
       const save = deferred();
       onPromptGenerated.mockReturnValue(save.promise);
       render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
 
       const wentWell = await screen.findByPlaceholderText('Reflect on your achievements and positive experiences...');
-      fireEvent.change(wentWell, { target: { value: 'Saved part' } });
+      fireEvent.change(wentWell, { target: { value: 'Shipped the fix' } });
       fireEvent.click(screen.getByRole('button', { name: /generate post prompt/i }));
 
       // The user keeps writing before the save finishes.
       const button = screen.getByRole('button', { name: /generate post prompt/i });
-      fireEvent.change(wentWell, { target: { value: 'Saved part, and more' } });
+      fireEvent.change(wentWell, { target: { value: 'Shipped the fix. Also wrote tests' } });
       expect(button).toBeDisabled();
       save.resolve({ ok: true, entry: {} });
 
-      // Once the save has finished (button enabled again), the newer text must still be there.
+      // Once the save has finished (button enabled again), only the newer text is left, on screen and in the draft.
       await waitFor(() => expect(button).not.toBeDisabled());
-      expect(wentWell).toHaveValue('Saved part, and more');
+      expect(wentWell).toHaveValue('. Also wrote tests');
+      expect(JSON.parse(localStorage.getItem('jourin_current_draft') as string).whatWentWell).toBe('. Also wrote tests');
+    });
+
+    it('text edited in the middle during a save is kept whole', async () => {
+      const save = deferred();
+      onPromptGenerated.mockReturnValue(save.promise);
+      render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
+
+      const wentWell = await screen.findByPlaceholderText('Reflect on your achievements and positive experiences...');
+      fireEvent.change(wentWell, { target: { value: 'Shipped the fix' } });
+      const button = screen.getByRole('button', { name: /generate post prompt/i });
+      fireEvent.click(button);
+      fireEvent.change(wentWell, { target: { value: 'Shipped the big fix' } });
+      save.resolve({ ok: true, entry: {} });
+
+      await waitFor(() => expect(button).not.toBeDisabled());
+      expect(wentWell).toHaveValue('Shipped the big fix');
+      expect(JSON.parse(localStorage.getItem('jourin_current_draft') as string).whatWentWell).toBe('Shipped the big fix');
     });
 
     it('Generate Post sends only the entry just written, after it is saved', async () => {

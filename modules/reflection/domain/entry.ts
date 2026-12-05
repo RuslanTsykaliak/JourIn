@@ -102,8 +102,22 @@ export function entryTitles(answers: JournalEntries, customTitles: CustomTitles,
 }
 
 /**
- * After a successful save, clear what was submitted but keep anything typed while the save was in flight.
- * Question titles always stay.
+ * What a field keeps after its submitted text was saved:
+ * - unchanged → nothing;
+ * - text only appended → just the added text, without leading spaces/new lines;
+ * - empty at submit, or any other change → the whole current text (never lose writing).
+ */
+function remainingText(current: string, submitted: string | undefined): string {
+  if (current === submitted) return '';
+  if (submitted && current.startsWith(submitted)) {
+    return current.slice(submitted.length).trimStart();
+  }
+  return current;
+}
+
+/**
+ * After a successful save, clear what was submitted but keep anything typed while the save was in flight
+ * (only the new part, when text was appended). Question titles always stay.
  */
 export function clearSubmittedAnswers(current: JournalEntries, submitted: JournalEntries): JournalEntries {
   const next: JournalEntries = { ...emptyAnswers() };
@@ -111,10 +125,17 @@ export function clearSubmittedAnswers(current: JournalEntries, submitted: Journa
     const value = current[key];
     if (isTitleKey(key)) {
       next[key] = value;
-    } else if (value !== submitted[key]) {
-      next[key] = value;
+      continue;
     }
-    // Otherwise the answer was submitted: default questions reset to '', extra questions drop the answer.
+    const submittedValue = submitted[key];
+    const remaining =
+      typeof value === 'string'
+        ? remainingText(value, typeof submittedValue === 'string' ? submittedValue : undefined)
+        : value === submittedValue
+          ? ''
+          : value;
+    // Nothing left: default questions reset to '', extra questions drop the answer.
+    if (remaining !== '') next[key] = remaining;
   }
   return next;
 }

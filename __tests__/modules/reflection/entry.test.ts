@@ -126,11 +126,46 @@ describe('clearSubmittedAnswers', () => {
     expect(cleared.customField_1_title).toBe('Q?');
   });
 
-  it('keeps text typed while the save was in flight', () => {
+  // US022: after a save, keep only the text typed after Submit.
+  const submittedFix = { ...emptyAnswers(), whatWentWell: 'Shipped the fix' };
+  const afterSave = (current: string, submitted = submittedFix) =>
+    clearSubmittedAnswers({ ...submitted, whatWentWell: current }, submitted).whatWentWell;
+
+  it('text appended during a save keeps only the new part', () => {
+    expect(afterSave('Shipped the fix. Also wrote tests')).toBe('. Also wrote tests');
+  });
+
+  it('text edited in the middle during a save is kept whole', () => {
+    expect(afterSave('Shipped the big fix')).toBe('Shipped the big fix');
+  });
+
+  it('an unchanged field is cleared after a save', () => {
+    expect(afterSave('Shipped the fix')).toBe('');
+  });
+
+  it('trims the leading spaces and new lines of the appended text', () => {
+    expect(afterSave('Shipped the fix\n\nnext')).toBe('next');
+  });
+
+  it('clears a field where only spaces were appended', () => {
+    expect(afterSave('Shipped the fix ')).toBe('');
+  });
+
+  it('keeps text typed into a field that was empty at submit', () => {
     const submitted = { ...emptyAnswers(), whatWentWell: 'A' };
-    const current = { ...submitted, whatWentWell: 'A and more', nextStep: 'new' };
+    expect(clearSubmittedAnswers({ ...submitted, nextStep: 'new' }, submitted).nextStep).toBe('new');
+  });
+
+  it('keeps the whole text when something was inserted before the submitted text', () => {
+    expect(afterSave('Today: Shipped the fix')).toBe('Today: Shipped the fix');
+  });
+
+  it('applies the same rule to extra questions and Time Journaling, and keeps titles', () => {
+    const submitted = { ...emptyAnswers(), timeJournaling: '9:00 focus', customField_1: 'Ran', customField_1_title: 'Q?' };
+    const current = { ...submitted, timeJournaling: '9:00 focus\n10:00 email', customField_1: 'Ran 5k' };
     const cleared = clearSubmittedAnswers(current, submitted);
-    expect(cleared.whatWentWell).toBe('A and more');
-    expect(cleared.nextStep).toBe('new');
+    expect(cleared.timeJournaling).toBe('10:00 email');
+    expect(cleared.customField_1).toBe('5k');
+    expect(cleared.customField_1_title).toBe('Q?');
   });
 });
