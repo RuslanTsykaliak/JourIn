@@ -38,7 +38,7 @@ const TestJournalingForm = ({ initialJournalEntries = {} }) => {
 };
 
 describe('DEV_JournalingForm', () => {
-  it('shows the remove button for a question with text, and hides it while typing', () => {
+  it('the remove button stays visible while I type in the question', () => {
     render(<TestJournalingForm />);
     const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
 
@@ -47,16 +47,12 @@ describe('DEV_JournalingForm', () => {
     fireEvent.click(screen.getByText('+'));
 
     const newFieldTextarea = screen.getByPlaceholderText('Description');
-    const sortableItem = newFieldTextarea.closest('[data-testid^="sortable-item-"]')!;
     fireEvent.change(newFieldTextarea, { target: { value: 'Some text' } });
 
-    // US029: a question with text can be removed too.
-    fireEvent.mouseEnter(sortableItem);
-    expect(screen.getByRole('button', { name: 'Remove question "New Field"' })).toBeInTheDocument();
-
-    // But not while the user is typing in it.
+    // US029/US031: a question with text can be removed, without hovering and while typing in it.
     fireEvent.focus(newFieldTextarea);
-    expect(screen.queryByRole('button', { name: /remove question/i })).not.toBeInTheDocument();
+    fireEvent.change(newFieldTextarea, { target: { value: 'Some more text' } });
+    expect(screen.getByRole('button', { name: 'Remove question "New Field"' })).toBeVisible();
   });
 
   it('names the remove button "Remove question" when the title was cleared', () => {
@@ -70,8 +66,6 @@ describe('DEV_JournalingForm', () => {
     fireEvent.change(titleInput, { target: { value: '  ' } });
     fireEvent.blur(titleInput);
 
-    const sortableItem = screen.getByPlaceholderText('Description').closest('[data-testid^="sortable-item-"]')!;
-    fireEvent.mouseEnter(sortableItem);
     expect(screen.getByRole('button', { name: 'Remove question' })).toBeInTheDocument();
   });
 

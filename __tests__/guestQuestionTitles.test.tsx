@@ -127,8 +127,7 @@ describe('Guest question titles', () => {
     });
 
     page();
-    fireEvent.mouseEnter(await screen.findByTestId('sortable-item-customField_1'));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove question "Exercise?"' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove question "Exercise?"' }));
     await act(async () => {});
 
     const { customField_1_title: _removed, ...rest } = titles; // eslint-disable-line @typescript-eslint/no-unused-vars

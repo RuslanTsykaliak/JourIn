@@ -1,6 +1,6 @@
 
 
-import React, { useState, useEffect, ChangeEvent } from "react";
+import React, { useState, useEffect, useRef, ChangeEvent } from "react";
 import { JournalEntries, CustomTitles } from "../types";
 import EditableTitle from './editableTitle';
 import { NEW_QUESTION_TITLE, hasAnswer } from '@/modules/reflection/domain/entry';
@@ -19,6 +19,9 @@ interface JournalingFormProps {
   /** Called after a question was removed, so the caller can save the change right away. */
   onFieldRemoved?: (fieldName: string) => void;
 }
+
+/** Id of the "Add question" button; focus goes there when no other question is left. */
+export const ADD_QUESTION_ID = 'add-question';
 
 interface SortableItem {
   id: string;
@@ -70,6 +73,7 @@ function SortableTextareaItem({
   };
 
   const dragListeners = isFocused ? {} : listeners;
+  const removeLabel = item.title.trim() ? `Remove question "${item.title}"` : 'Remove question';
 
   return (
     <div
@@ -82,7 +86,7 @@ function SortableTextareaItem({
       onMouseLeave={() => setIsHovered(false)}
     >
       <div className="relative">
-        <label {...dragListeners} htmlFor={item.id} className={`block text-sm font-medium text-gray-300 text-center ${!isFocused ? 'cursor-grab' : ''}`}>
+        <label {...dragListeners} htmlFor={item.id} className={`block min-h-11 text-sm font-medium text-gray-300 text-center ${isRemovable ? 'px-12' : ''} ${!isFocused ? 'cursor-grab' : ''}`}>
           <EditableTitle
             initialValue={item.title}
             onSave={(newValue) => onCustomTitleChange(item.id, newValue)}
@@ -113,12 +117,14 @@ function SortableTextareaItem({
             +
           </button>
         )}
-        {isHovered && isRemovable && !isFocused && (
+        {/* Outside the <label> that carries the drag listeners, so Enter/Space here never start a drag. */}
+        {isRemovable && (
           <button
             type="button"
-            aria-label={item.title.trim() ? `Remove question "${item.title}"` : 'Remove question'}
+            aria-label={removeLabel}
+            title={removeLabel}
             onClick={() => handleRemoveField(item.id)}
-            className="absolute top-0 right-0 mt-1 mr-1 w-6 h-6 bg-red-600 rounded-full text-white hover:bg-red-500 flex items-center justify-center"
+            className="absolute top-0 right-0 size-11 inline-flex items-center justify-center rounded-full border border-gray-400 text-gray-300 text-2xl leading-none hover:bg-red-600 hover:border-red-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-800"
           >
             -
           </button>
@@ -138,6 +144,8 @@ export default function JournalingForm({
   onFieldRemoved,
 }: JournalingFormProps) {
   const { showReward } = useReward();
+  // Answer field (or button) to focus once the list has re-rendered, e.g. after a remove.
+  const focusAfterRenderRef = useRef<string | null>(null);
   const [items, setItems] = useState<SortableItem[]>([]);
 
   useEffect(() => {
@@ -185,6 +193,8 @@ export default function JournalingForm({
   const handleRemoveField = (fieldName: string) => {
     // A question with an answer is removed only after the user confirms; nothing changes on cancel.
     if (hasAnswer(journalEntries, fieldName) && !window.confirm('Delete this question and its answer?')) return;
+    const index = items.findIndex(item => item.id === fieldName);
+    focusAfterRenderRef.current = items[index - 1]?.id ?? items[index + 1]?.id ?? ADD_QUESTION_ID;
     setAdditionalFields(additionalFields.filter(field => field !== fieldName));
     const newEntries = { ...journalEntries };
     delete newEntries[fieldName];
@@ -200,6 +210,16 @@ export default function JournalingForm({
       localStorage.setItem('jourin_dnd_order', JSON.stringify(newOrder));
     }
   };
+
+  useEffect(() => {
+    const id = focusAfterRenderRef.current;
+    if (!id) return;
+    const element = document.getElementById(id);
+    if (element) {
+      element.focus();
+      focusAfterRenderRef.current = null;
+    }
+  }, [items]);
 
   const sensors = useSensors(
     useSensor(PointerSensor),

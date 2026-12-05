@@ -130,9 +130,9 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
 
     const first = render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
     const posts = () => ((global.fetch as jest.Mock).mock.calls as [string, RequestInit?][]).filter(([, o]) => o?.method === 'POST');
-    fireEvent.mouseEnter(await screen.findByTestId('sortable-item-customField_1'));
+    const removeButton = await screen.findByRole('button', { name: 'Remove question "Exercise?"' });
     const postsBefore = posts().length; // a slow test run may already have sent the initial save
-    fireEvent.click(screen.getByText('-'));
+    fireEvent.click(removeButton);
     await act(async () => {}); // let the remove commit, but no debounce timer runs
 
     // Reload now: anything still waiting in a debounce timer would be lost.
@@ -227,8 +227,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
       storeDraft({ ...emptyAnswers(), customField_1: answer, customField_1_title: 'Exercise?' });
     };
     const removeButton = async () => {
-      fireEvent.mouseEnter(await screen.findByTestId('sortable-item-customField_1'));
-      return screen.getByRole('button', { name: 'Remove question "Exercise?"' });
+      return screen.findByRole('button', { name: 'Remove question "Exercise?"' });
     };
 
     afterEach(() => confirmSpy.mockRestore());

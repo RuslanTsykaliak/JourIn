@@ -78,10 +78,8 @@ describe('JournalingForm', () => {
     expect(newFieldTitle).toBeInTheDocument();
     expect(descriptionTextarea).toBeInTheDocument();
 
-    // Hover to show the remove button and click it
-    fireEvent.mouseEnter(newFieldTitle.parentElement!.parentElement!); // The wrapper div
-    const removeButton = screen.getByText('-');
-    fireEvent.click(removeButton);
+    // The remove button is always shown on an extra question
+    fireEvent.click(screen.getByRole('button', { name: 'Remove question "New Field"' }));
 
     // Check that the field is gone
     expect(newFieldTitle).not.toBeInTheDocument();
