@@ -112,6 +112,8 @@ describe('Guest question titles', () => {
       await waitPastDebounce();
 
       const posts = (fetchMock.mock.calls as [string, RequestInit?][]).filter(([, o]) => o?.method === 'POST');
+      // The save after loading must really happen, or this check would pass with nothing sent.
+      expect(posts.length).toBeGreaterThan(0);
       posts.forEach(([, o]) => {
         expect(JSON.parse(o!.body as string).customTitles).toEqual(stored);
       });
