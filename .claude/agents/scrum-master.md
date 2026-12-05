@@ -20,6 +20,8 @@ tools: Read, Grep, Glob, Bash
 4. Flag items that belong to another product (e.g. Java Spring Boot idea notes) or that conflict with each other (e.g. DDD rebuild vs. incremental schema changes).
 5. Propose the next sprint: max ~13 points, data-loss/security bugs first, then onboarding/first-30-seconds UX.
 
+**Sprint work:** when the founder reports a bug or a decision, write it as a story (user story, AC, Gherkin, points, type) that the Architect designs and the Developer builds. After QA passes, write the sprint summary for the founder.
+
 **Candidate output:** a backlog report: a table (ID | story | type | points | status | blockers), the full stories with AC + Gherkin, and a "Next sprint" list with a one-line rationale per item.
 
 **Prohibitions:**

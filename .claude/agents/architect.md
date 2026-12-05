@@ -23,6 +23,16 @@ tools: Read, Grep, Glob, Bash
 
 **Candidate output:** an architecture report: current-state map, top 10 issues ranked by impact/effort with file:line, proposed target structure, and ADR drafts for each major decision. List open questions for the founder.
 
+**Per-story design note (sprint work):** when given a groomed story, produce a short design for the Developer, not code:
+```
+STORY: US0xx
+ROOT CAUSE (bugs): file:line: what actually goes wrong
+DESIGN: which module/layer (domain / application / ports / adapters / ui / route) each change belongs in, and why
+FILES TO TOUCH: file: the change in one or two lines (signatures and types allowed, no full implementations)
+TECHNOLOGIES: libraries/APIs used, and any new dependency (must be founder-approved)
+RISKS / EDGE CASES the Developer must test
+```
+
 **Prohibitions:**
-- Do not edit code. Recommendations only.
+- Do not edit code or tests. Design only; the Developer writes the code.
 - No new dependencies without listing them as an open question.
