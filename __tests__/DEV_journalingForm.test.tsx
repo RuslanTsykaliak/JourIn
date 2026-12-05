@@ -18,10 +18,10 @@ const TestJournalingForm = ({ initialJournalEntries = {} }) => {
     nextStep: '',
     ...initialJournalEntries,
   });
-  const [additionalFields, setAdditionalFields] = useState([]);
+  const [additionalFields, setAdditionalFields] = useState<string[]>([]);
   const [customTitles, setCustomTitles] = useState(mockCustomTitles);
 
-  const handleCustomTitleChange = (key, value) => {
+  const handleCustomTitleChange = (key: string, value: string) => {
     setCustomTitles(prev => ({ ...prev, [key]: value }));
   };
 
@@ -43,16 +43,16 @@ describe('DEV_JournalingForm', () => {
     const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
 
     // Add a custom field
-    fireEvent.mouseEnter(whatWentWellTextarea.closest('[data-testid^="sortable-item-"]'));
+    fireEvent.mouseEnter(whatWentWellTextarea.closest('[data-testid^="sortable-item-"]')!);
     const addButton = screen.getByText('+');
     fireEvent.click(addButton);
 
     const newFieldTextarea = screen.getByPlaceholderText('Description');
-    const sortableItem = newFieldTextarea.closest('[data-testid^="sortable-item-"]');
+    const sortableItem = newFieldTextarea.closest('[data-testid^="sortable-item-"]')!;
 
     // The remove button should be visible on hover when the field is empty
     fireEvent.mouseEnter(sortableItem);
-    let removeButton = screen.getByText('-');
+    let removeButton: HTMLElement | null = screen.getByText('-');
     expect(removeButton).toBeInTheDocument();
     fireEvent.mouseLeave(sortableItem);
     expect(container.querySelector('button.bg-red-600')).not.toBeInTheDocument();

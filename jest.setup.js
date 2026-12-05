@@ -1,39 +1,44 @@
 import '@testing-library/jest-dom';
 
-// Mock localStorage
-const localStorageMock = (() => {
-  let store = {};
-  return {
-    getItem: (key) => store[key] || null,
-    setItem: (key, value) => {
-      store[key] = value.toString();
-    },
-    removeItem: (key) => {
-      delete store[key];
-    },
-    clear: () => {
-      store = {};
-    },
-  };
-})();
+// Browser-only setup. Route handler tests opt into `@jest-environment node`, where `window` doesn't exist.
+const isBrowser = typeof window !== 'undefined';
 
-Object.defineProperty(window, 'localStorage', {
-  value: localStorageMock,
-});
+if (isBrowser) {
+  // Mock localStorage
+  const localStorageMock = (() => {
+    let store = {};
+    return {
+      getItem: (key) => store[key] || null,
+      setItem: (key, value) => {
+        store[key] = value.toString();
+      },
+      removeItem: (key) => {
+        delete store[key];
+      },
+      clear: () => {
+        store = {};
+      },
+    };
+  })();
 
-// React 19 compatibility: Ensure DOM is properly set up
-Object.defineProperty(window, 'IS_REACT_ACT_ENVIRONMENT', {
-  writable: true,
-  value: true,
-});
+  Object.defineProperty(window, 'localStorage', {
+    value: localStorageMock,
+  });
 
-// Mock fetch
-beforeEach(() => {
-  global.fetch = jest.fn(() =>
-    Promise.resolve({
-      ok: true,
-      json: () => Promise.resolve({}),
-    })
-  );
-  localStorage.clear();
-});
+  // React 19 compatibility: Ensure DOM is properly set up
+  Object.defineProperty(window, 'IS_REACT_ACT_ENVIRONMENT', {
+    writable: true,
+    value: true,
+  });
+
+  // Mock fetch
+  beforeEach(() => {
+    global.fetch = jest.fn(() =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({}),
+      })
+    );
+    localStorage.clear();
+  });
+}

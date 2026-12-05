@@ -1,15 +1,15 @@
 // __tests__/infiniteEntry.test.tsx
+// Page-level tests for saving an entry (guest user, browser storage).
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from './test-utils'; // Use custom render
+import { render, screen, fireEvent, waitFor } from './test-utils';
 import Home from '../app/page';
 import * as fireUp from '../app/lib/fireUp';
 import * as generatePromptText from '../app/utils/generatePromptText';
-import * as useJournalEntriesStorage from '../app/hooks/useJournalEntriesStorage';
+import { localJournalRepository } from '@/modules/reflection/adapters/localJournalRepository';
+import { SaveEntryError } from '@/modules/reflection/ports/JournalRepository';
 
-// Mock necessary modules
 jest.mock('../app/lib/fireUp');
 jest.mock('../app/utils/generatePromptText');
-jest.mock('../app/hooks/useJournalEntriesStorage');
 
 jest.mock('next-auth/react', () => ({
   ...jest.requireActual('next-auth/react'),
@@ -20,59 +20,60 @@ jest.mock('next/navigation', () => ({
   useRouter: jest.fn(() => ({ push: jest.fn() })),
 }));
 
-describe('Infinite Entry Creation Bug', () => {
-  let addJournalEntryMock: jest.Mock;
+const PLACEHOLDER = 'Reflect on your achievements and positive experiences...';
+
+describe('Saving a journal entry', () => {
+  let saveSpy: jest.SpyInstance;
 
   beforeEach(() => {
-    // Clear localStorage before each test
     localStorage.clear();
-
-    // Reset all mocks
     jest.clearAllMocks();
-
-    // Mock useJournalEntriesStorage
-    addJournalEntryMock = jest.fn();
-    (useJournalEntriesStorage.useJournalEntriesStorage as jest.Mock).mockReturnValue({
-      pastEntries: [],
-      addJournalEntry: addJournalEntryMock,
-    });
-
-    // Mock fireUp functions
+    saveSpy = jest.spyOn(localJournalRepository, 'save');
     (fireUp.getStreakData as jest.Mock).mockReturnValue({ currentStreak: 0, lastPostDate: null });
     (fireUp.updateStreak as jest.Mock).mockImplementation(() => Promise.resolve());
-
-    // Mock generatePromptText
     (generatePromptText.generatePromptText as jest.Mock).mockReturnValue('dummy prompt');
+  });
+
+  afterEach(() => {
+    saveSpy.mockRestore();
   });
 
   test('should not create endless entries when "Generate Post Prompt" is clicked', async () => {
     render(<Home />);
 
-    const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
-    fireEvent.change(whatWentWellTextarea, { target: { value: 'Test entry' } });
+    const textarea = await screen.findByPlaceholderText(PLACEHOLDER);
+    fireEvent.change(textarea, { target: { value: 'Test entry' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generate Post Prompt/i }));
 
-    const generateButton = screen.getByRole('button', { name: /Generate Post Prompt/i });
+    await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+  });
 
-    // Click the button
-    fireEvent.click(generateButton);
+  test('a saved entry clears the draft and appears in the history', async () => {
+    render(<Home />);
 
-    // Wait for a short period to allow any potential loops to manifest
-    // We expect addJournalEntry to be called only once for a single click
-    await waitFor(() => {
-      // This assertion will fail if addJournalEntryMock is called more than once
-      // within a reasonable timeframe after a single click.
-      // Adjust the expected call count based on the exact intended behavior.
-      // If it should be called exactly once per click, then expect(1).
-      // If there's an initial call and then a loop, it will be > 1.
-      expect(addJournalEntryMock).toHaveBeenCalledTimes(1);
-    }, { timeout: 500 }); // Give it 500ms to see if more calls happen
+    const textarea = await screen.findByPlaceholderText(PLACEHOLDER);
+    fireEvent.change(textarea, { target: { value: 'Shipped the fix' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generate Post Prompt/i }));
 
-    // After the initial wait, we can wait a bit longer and assert that no *further* calls occur.
-    // This is a more robust way to check for "endless" entries.
-    // We'll use a custom matcher or a negative assertion.
-    // For simplicity, let's just check if it's still 1 after a longer wait.
-    // If it's an infinite loop, this will likely timeout or fail with > 1.
-    await new Promise(resolve => setTimeout(resolve, 1000)); // Wait for another second
-    expect(addJournalEntryMock).toHaveBeenCalledTimes(1); // Should still be 1 if no loop
+    await waitFor(() => expect(textarea).toHaveValue(''));
+    expect(screen.getByText('Shipped the fix')).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('jourin_past_entries') as string)[0].whatWentWell).toBe('Shipped the fix');
+    expect(JSON.parse(localStorage.getItem('jourin_current_draft') as string).whatWentWell).toBe('');
+  });
+
+  test('an entry that fails to save stays on screen with an error', async () => {
+    saveSpy.mockRejectedValue(new SaveEntryError('Browser storage is full'));
+    render(<Home />);
+
+    const textarea = await screen.findByPlaceholderText(PLACEHOLDER);
+    fireEvent.change(textarea, { target: { value: 'Do not lose me' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generate Post Prompt/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/not saved \(Browser storage is full\)/);
+    expect(textarea).toHaveValue('Do not lose me');
+    expect(screen.queryByText('dummy prompt')).not.toBeInTheDocument();
+    expect(fireUp.updateStreak).not.toHaveBeenCalled();
   });
 });

@@ -31,7 +31,7 @@ describe('UploadHistoryButton', () => {
   test('renders upload button when user is authenticated', () => {
     render(<UploadHistoryButton />);
     
-    const uploadButton = screen.getByLabelText(/upload history/i) || screen.getByText(/upload history/i);
+    const uploadButton = screen.getByRole('button', { name: /upload history/i });
     expect(uploadButton).toBeInTheDocument();
     expect(uploadButton).toHaveTextContent('Upload History');
   });
@@ -69,7 +69,7 @@ describe('UploadHistoryButton', () => {
     render(<UploadHistoryButton />);
     
     const uploadButton = screen.getByRole('button', { name: /upload history/i });
-    const hiddenInput = uploadButton?.querySelector('input[type="file"]') as HTMLInputElement;
+    const hiddenInput = screen.getByLabelText(/upload history file/i) as HTMLInputElement;
     
     // Create a mock file
     const file = new File(['# Test Content'], 'test.md', { type: 'text/markdown' });
@@ -106,7 +106,7 @@ describe('UploadHistoryButton', () => {
     render(<UploadHistoryButton />);
     
     const uploadButton = screen.getByRole('button', { name: /upload history/i });
-    const hiddenInput = uploadButton?.querySelector('input[type="file"]') as HTMLInputElement;
+    const hiddenInput = screen.getByLabelText(/upload history file/i) as HTMLInputElement;
     
     if (!hiddenInput) return;
     
@@ -119,7 +119,7 @@ describe('UploadHistoryButton', () => {
     await waitFor(() => {
       expect(fetch).toHaveBeenCalledWith('/api/upload', {
         method: 'POST',
-        body: expect.any(FormData),
+        body: expect.objectContaining({ append: expect.any(Function) }), // FormData is mocked at the top of this file
       });
     });
 
@@ -136,7 +136,7 @@ describe('UploadHistoryButton', () => {
     render(<UploadHistoryButton />);
     
     const uploadButton = screen.getByRole('button', { name: /upload history/i });
-    const hiddenInput = uploadButton?.querySelector('input[type="file"]') as HTMLInputElement;
+    const hiddenInput = screen.getByLabelText(/upload history file/i) as HTMLInputElement;
     
     if (!hiddenInput) return;
     
@@ -171,7 +171,7 @@ describe('UploadHistoryButton', () => {
     render(<UploadHistoryButton />);
     
     const uploadButton = screen.getByRole('button', { name: /upload history/i });
-    const hiddenInput = uploadButton?.querySelector('input[type="file"]') as HTMLInputElement;
+    const hiddenInput = screen.getByLabelText(/upload history file/i) as HTMLInputElement;
     
     if (!hiddenInput) return;
     
@@ -193,7 +193,7 @@ describe('UploadHistoryButton', () => {
     render(<UploadHistoryButton />);
     
     const uploadButton = screen.getByRole('button', { name: /upload history/i });
-    const hiddenInput = uploadButton.querySelector('input[type="file"]');
+    const hiddenInput = screen.getByLabelText(/upload history file/i);
     
     // Create a mock file
     const file = new File(['# Test Content'], 'test.md', { type: 'text/markdown' });

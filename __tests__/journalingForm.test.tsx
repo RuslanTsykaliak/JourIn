@@ -18,7 +18,7 @@ const TestJournalingForm = ({ initialJournalEntries = {} }) => {
     nextStep: '',
     ...initialJournalEntries,
   });
-  const [additionalFields, setAdditionalFields] = useState([]);
+  const [additionalFields, setAdditionalFields] = useState<string[]>([]);
 
   return (
     <JournalingForm
@@ -36,17 +36,17 @@ describe('JournalingForm', () => {
   it('shows a plus button on hover when the textarea is empty', () => {
     render(<TestJournalingForm />);
     const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
-    fireEvent.mouseEnter(whatWentWellTextarea.parentElement);
+    fireEvent.mouseEnter(whatWentWellTextarea.parentElement!);
     const addButton = screen.getByText('+');
     expect(addButton).toBeInTheDocument();
-    fireEvent.mouseLeave(whatWentWellTextarea.parentElement);
+    fireEvent.mouseLeave(whatWentWellTextarea.parentElement!);
     expect(addButton).not.toBeInTheDocument();
   });
 
   it('does not show the plus button on hover when the textarea has content', () => {
     render(<TestJournalingForm initialJournalEntries={{ whatWentWell: 'Today was a good day' }} />);
     const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
-    fireEvent.mouseEnter(whatWentWellTextarea.parentElement);
+    fireEvent.mouseEnter(whatWentWellTextarea.parentElement!);
     const addButton = screen.queryByText('+');
     expect(addButton).not.toBeInTheDocument();
   });
@@ -54,7 +54,7 @@ describe('JournalingForm', () => {
   it('adds a title and description field when the plus button is clicked', () => {
     render(<TestJournalingForm />);
     const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
-    fireEvent.mouseEnter(whatWentWellTextarea.parentElement);
+    fireEvent.mouseEnter(whatWentWellTextarea.parentElement!);
     const addButton = screen.getByText('+');
     fireEvent.click(addButton);
     const newFieldTitle = screen.getByText('New Field');
@@ -68,7 +68,7 @@ describe('JournalingForm', () => {
     const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
     
     // Add a field
-    fireEvent.mouseEnter(whatWentWellTextarea.parentElement);
+    fireEvent.mouseEnter(whatWentWellTextarea.parentElement!);
     const addButton = screen.getByText('+');
     fireEvent.click(addButton);
 
@@ -79,7 +79,7 @@ describe('JournalingForm', () => {
     expect(descriptionTextarea).toBeInTheDocument();
 
     // Hover to show the remove button and click it
-    fireEvent.mouseEnter(newFieldTitle.parentElement.parentElement); // The wrapper div
+    fireEvent.mouseEnter(newFieldTitle.parentElement!.parentElement!); // The wrapper div
     const removeButton = screen.getByText('-');
     fireEvent.click(removeButton);
 

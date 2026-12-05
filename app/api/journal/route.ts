@@ -5,6 +5,23 @@ import { NextRequest, NextResponse } from "next/server";
 import { JsonObject } from "@prisma/client/runtime/library";
 import { rateLimitMiddleware, securityHeadersMiddleware, logSecurityEvent, validateSession } from "@/app/lib/security";
 import { validateJSONInput } from "@/app/lib/input-validation";
+import { z } from "zod";
+
+const answerText = z.string().max(20_000);
+const fieldKey = z.string().regex(/^\w{1,64}$/);
+
+// Structure check only. Answers are plain text and are always rendered escaped, so ordinary
+// writing such as "reason = time" or "<script> tags" must be accepted.
+const journalEntryBody = z
+  .object({
+    whatWentWell: answerText.optional(),
+    whatILearned: answerText.optional(),
+    whatWouldDoDifferently: answerText.optional(),
+    nextStep: answerText.optional(),
+    timeJournaling: answerText.optional(),
+    customTitles: z.record(fieldKey, answerText).optional(),
+  })
+  .catchall(z.union([answerText, z.number()])); // timestamp, userGoal, customField_* answers and titles
 
 export async function GET(request: NextRequest) {
   // Apply rate limiting
@@ -45,17 +62,15 @@ export async function POST(req: NextRequest) {
     return securityHeadersMiddleware(session);
   }
 
-  const requestData = await req.json();
+  const requestData = await req.json().catch(() => null);
 
   // Validate input data
   const validation = validateJSONInput(requestData);
-  if (!validation.valid) {
-    logSecurityEvent('INVALID_JOURNAL_DATA', { 
-      error: validation.error,
-      dataSize: JSON.stringify(requestData).length 
-    }, req);
-    
-    const errorResponse = NextResponse.json({ error: validation.error }, { status: 400 });
+  const parsed = journalEntryBody.safeParse(requestData);
+  if (!validation.valid || !parsed.success) {
+    const error = validation.error || 'Invalid journal entry';
+    logSecurityEvent('INVALID_JOURNAL_DATA', { error }, req);
+    const errorResponse = NextResponse.json({ error }, { status: 400 });
     return securityHeadersMiddleware(errorResponse);
   }
 
@@ -67,7 +82,7 @@ export async function POST(req: NextRequest) {
 
   // Look for custom field titles and values in the request data
   Object.keys(requestData).forEach(key => {
-    if (key.startsWith('customField_')) {
+    if (key.startsWith('customField_') && typeof requestData[key] === 'string') {
       if (key.endsWith('_title')) {
         processedCustomTitles[key] = requestData[key];
       } else {
@@ -76,7 +91,9 @@ export async function POST(req: NextRequest) {
     }
   });
 
-  const newEntry = await prisma.journalEntry.create({
+  let newEntry;
+  try {
+    newEntry = await prisma.journalEntry.create({
     data: {
       whatWentWell,
       whatILearned,
@@ -87,7 +104,11 @@ export async function POST(req: NextRequest) {
       dynamicFields: dynamicFields as JsonObject,
       userId: session.user.id,
     },
-  });
+    });
+  } catch (error) {
+    console.error('Failed to save journal entry:', error);
+    return securityHeadersMiddleware(NextResponse.json({ error: 'Could not save the entry' }, { status: 500 }));
+  }
 
   const response = NextResponse.json(newEntry, { status: 201 });
   return securityHeadersMiddleware(response);

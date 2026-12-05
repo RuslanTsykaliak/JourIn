@@ -1,83 +1,53 @@
-
 // app/api/generate/db/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import Groq from 'groq-sdk';
-import { generatePromptTextDB } from '@/app/utils/generatePromptTextDB';
-import prisma from '@/app/lib/prisma';
+import { z } from 'zod';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/app/auth/lib/auth';
+import { generatePromptText } from '@/app/utils/generatePromptText';
 
 const groq = new Groq({
   apiKey: process.env.GROQ_API_KEY,
 });
 
+const fieldKey = z.string().regex(/^\w{1,64}$/, 'Invalid field name');
+
+// The post is built only from the entry the user just wrote, never from their history.
+const generatePostBody = z.object({
+  entry: z.record(fieldKey, z.string().max(20_000)).refine(fields => Object.keys(fields).length <= 100, 'Too many fields'),
+  customTitles: z.record(fieldKey, z.string().max(20_000)).optional(),
+  promptTemplate: z.string().max(20_000).optional(),
+});
+
 export async function POST(req: NextRequest) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const parsed = generatePostBody.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
+  }
+  const { entry, customTitles, promptTemplate } = parsed.data;
+
+  let prompt: string;
   try {
-    const session = await getServerSession(authOptions);
-
-    if (!session || !session.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const body = await req.json();
-    const { userGoal, promptTemplate } = body;
-
-    const journalEntries = await prisma.journalEntry.findMany({
-      where: {
-        userId: session.user.id,
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
-    });
-
-    if (!journalEntries || journalEntries.length === 0) {
-      return NextResponse.json({ error: 'No journal entries found' }, { status: 400 });
-    }
-
-    // We need to adapt the data for generatePromptTextDB
-    // It expects a single object with dynamicFields, not an array of entries.
-    // Let's combine the dynamic fields from all entries.
-    const combinedDynamicFields = journalEntries.reduce((acc, entry) => {
-      if (entry.dynamicFields) {
-        Object.assign(acc, entry.dynamicFields);
-      }
-      return acc;
-    }, {});
-
-    const customTitles = journalEntries.reduce((acc, entry) => {
-      if (entry.customTitles) {
-        Object.assign(acc, entry.customTitles);
-      }
-      return acc;
-    }, {});
-
-    const prompt = generatePromptTextDB(
-      {
-        dynamicFields: combinedDynamicFields, userGoal,
-        whatWentWell: '',
-        whatILearned: '',
-        whatWouldDoDifferently: '',
-        nextStep: ''
-      },
+    prompt = generatePromptText(
+      { whatWentWell: '', whatILearned: '', whatWouldDoDifferently: '', nextStep: '', ...entry },
       customTitles,
-      promptTemplate
+      promptTemplate || undefined
     );
+  } catch {
+    return NextResponse.json({ error: 'Please fill out at least one journal entry' }, { status: 400 });
+  }
 
+  try {
     const chatCompletion = await groq.chat.completions.create({
-      messages: [
-        {
-          role: 'user',
-          content: prompt,
-        },
-      ],
+      messages: [{ role: 'user', content: prompt }],
       model: 'llama-3.1-8b-instant',
     });
-
-    const generatedPost = chatCompletion.choices[0]?.message?.content || '';
-
-    return NextResponse.json({ post: generatedPost });
-
+    return NextResponse.json({ post: chatCompletion.choices[0]?.message?.content || '' });
   } catch (error) {
     console.error('Error generating post:', error);
     return NextResponse.json({ error: 'Failed to generate post' }, { status: 500 });

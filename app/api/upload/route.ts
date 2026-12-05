@@ -70,35 +70,6 @@ function parseMarkdownFile(content: string): { timestamp: number; fields: { titl
   return entries;
 }
 
-export async function GET() {
-  // Test the parser with sample content
-  const testContent = `# Journal Entry - 4/3/2026
-### What went well today
-I have get up early, read, follow my miracle morning routine.
-
-### What I learned today
-The importance of taking breaks.
-
----
-
-# Journal Entry - 4/4/2026
-### What went well today
-Another productive day.
-
-### What I learned today
-Think with the end in mind.
-
----`;
-
-  const entries = parseMarkdownFile(testContent);
-  
-  return NextResponse.json({
-    message: 'Parser test results',
-    entries: entries,
-    count: entries.length
-  });
-}
-
 export async function POST(request: NextRequest) {
   try {
     // Apply rate limiting

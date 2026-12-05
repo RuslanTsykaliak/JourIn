@@ -11,9 +11,25 @@ const compat = new FlatCompat({
 
 const eslintConfig = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
-  // Add this ignore pattern
+  // Generated and build output, not source.
   {
-    ignores: ["app/generated/prisma/**"],
+    ignores: [
+      "app/generated/prisma/**",
+      ".next/**",
+      ".swc/**",
+      "node_modules/**",
+      "coverage/**",
+      "public/**", // next-pwa service worker and workbox bundles
+      "next-env.d.ts",
+    ],
+  },
+  // Tests and tool configs use require() for jest mocks and CommonJS configs.
+  {
+    files: ["__tests__/**", "jest.config.js", "jest.setup.js", "tailwind.config.mjs"],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+      "@typescript-eslint/no-explicit-any": "off",
+    },
   },
 ];
 

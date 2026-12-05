@@ -49,7 +49,7 @@ describe('AuthForm Component - Registration Functionality', () => {
     await user.type(screen.getByLabelText(/password/i), 'Password123!');
 
     // Submit the form
-    const createAccountButton = screen.getByRole('button', { name: /register/i });
+    const createAccountButton = screen.getByRole('button', { name: /create account/i });
     await user.click(createAccountButton);
 
     await waitFor(() => {

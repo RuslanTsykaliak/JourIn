@@ -3,7 +3,6 @@ import { render, screen, fireEvent, waitFor } from './test-utils'; // Use custom
 import JournalHistorySection from '../app/components/journalHistorySection';
 import '@testing-library/jest-dom';
 import { JournalEntryWithTimestamp, defaultTitles } from '../app/types';
-import { useJournalEntriesStorage } from '../app/hooks/useJournalEntriesStorage';
 import { getStartOfWeek, getEndOfWeek, generateWeeklySummary as utilGenerateWeeklySummary } from '../app/utils/weeklySummaryUtils';
 
 // Mock the generatePromptText function
@@ -14,15 +13,6 @@ jest.mock('../app/utils/generatePromptText', () => ({
     }
     return `Default prompt for ${entry.whatWentWell}`;
   }),
-}));
-
-// Mock the useJournalEntriesStorage hook
-jest.mock('../app/hooks/useJournalEntriesStorage', () => ({
-  useJournalEntriesStorage: jest.fn(() => ({
-    pastEntries: [],
-    setPastEntries: jest.fn(),
-    addJournalEntry: jest.fn(), // Add this line
-  })),
 }));
 
 // Mock the weeklySummaryUtils
@@ -46,20 +36,18 @@ jest.mock('../app/utils/weeklySummaryUtils', () => ({
 }));
 
 
-// Mock the useDbJournalEntries hook
-jest.mock('../app/auth/useDbJournalEntries', () => ({
-  useDbJournalEntries: jest.fn(() => ({
-    pastEntries: [],
-    setPastEntries: jest.fn(),
-    addJournalEntry: jest.fn(),
-  })),
-}));
-
 // Mock next-auth/react for useSession
 jest.mock('next-auth/react', () => ({
   ...jest.requireActual('next-auth/react'),
   useSession: jest.fn(() => ({ data: null, status: 'unauthenticated' }))
 }));
+
+// Same format the entry heading and copy actions use.
+const formatEntryDate = (timestamp: number) =>
+  new Date(timestamp).toLocaleDateString('en-US', {
+    weekday: 'long', year: 'numeric', month: 'numeric', day: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  });
 
 const mockPastEntries: JournalEntryWithTimestamp[] = [
   {
@@ -110,29 +98,21 @@ describe('JournalHistorySection', () => {
     fetchSpy.mockRestore();
   });
 
-  it('should render past entries from localStorage', async () => {
-    (useJournalEntriesStorage as jest.Mock).mockReturnValue({
-      pastEntries: mockPastEntries,
-      setPastEntries: jest.fn(),
-    });
-    render(<JournalHistorySection newEntryToHistory={null} />);
+  it('should render past entries', async () => {
+    render(<JournalHistorySection entries={mockPastEntries} />);
 
     await waitFor(() => {
-      expect(screen.getAllByText(/Entry from/)[0]).toBeInTheDocument();
+      expect(screen.getAllByText(/^Journal Entry /)[0]).toBeInTheDocument();
     });
     expect(screen.getByText(/Learned about testing/)).toBeInTheDocument();
   });
 
   it('should copy a default prompt to the clipboard', async () => {
-    (useJournalEntriesStorage as jest.Mock).mockReturnValue({
-      pastEntries: mockPastEntries,
-      setPastEntries: jest.fn(),
-    });
-    render(<JournalHistorySection newEntryToHistory={null} />);
+    render(<JournalHistorySection entries={mockPastEntries} />);
 
     // Wait for entries to load first
     await waitFor(() => {
-      expect(screen.getAllByText(/Entry from/)[0]).toBeInTheDocument();
+      expect(screen.getAllByText(/^Journal Entry /)[0]).toBeInTheDocument();
     });
 
     const copyPromptButtons = screen.getAllByRole('button', { name: /copy prompt/i });
@@ -144,15 +124,11 @@ describe('JournalHistorySection', () => {
   });
 
   it('should copy a custom prompt to the clipboard', async () => {
-    (useJournalEntriesStorage as jest.Mock).mockReturnValue({
-      pastEntries: mockPastEntries,
-      setPastEntries: jest.fn(),
-    });
-    render(<JournalHistorySection newEntryToHistory={null} />);
+    render(<JournalHistorySection entries={mockPastEntries} />);
 
     // Wait for entries to load first
     await waitFor(() => {
-      expect(screen.getAllByText(/Entry from/)[0]).toBeInTheDocument();
+      expect(screen.getAllByText(/^Journal Entry /)[0]).toBeInTheDocument();
     });
 
     const copyPromptButtons = screen.getAllByRole('button', { name: /copy prompt/i });
@@ -161,18 +137,6 @@ describe('JournalHistorySection', () => {
     await waitFor(() => {
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith('Custom prompt: Used a custom prompt');
     });
-  });
-
-  it('should add a new entry to the history', () => {
-    const setPastEntriesMock = jest.fn();
-    const addJournalEntryMock = jest.fn();
-    (useJournalEntriesStorage as jest.Mock).mockReturnValue({
-      pastEntries: [], // Start with empty array
-      setPastEntries: setPastEntriesMock,
-      addJournalEntry: addJournalEntryMock, // Include addJournalEntry
-    });
-    render(<JournalHistorySection newEntryToHistory={mockPastEntries[0]} />);
-    expect(addJournalEntryMock).toHaveBeenCalledWith(mockPastEntries[0]);
   });
 
   it('should generate a weekly summary for entries within a selected week', async () => {
@@ -193,13 +157,8 @@ describe('JournalHistorySection', () => {
         whatWentWell: 'Friday entry' // Fixed: was empty string
       },
     ];
-    (useJournalEntriesStorage as jest.Mock).mockReturnValue({
-      pastEntries: weeklyEntries,
-      setPastEntries: jest.fn(),
-    });
     (utilGenerateWeeklySummary as jest.Mock).mockReturnValue('Mocked weekly summary content');
-
-    render(<JournalHistorySection newEntryToHistory={null} />);
+    render(<JournalHistorySection entries={weeklyEntries} />);
 
     // The component initializes to the current week. The test data is for a previous week.
     // We need to click the "Previous Week" button to navigate to the correct week.
@@ -223,14 +182,10 @@ describe('JournalHistorySection', () => {
   });
 
   it('should copy individual entry text to the clipboard', async () => {
-    (useJournalEntriesStorage as jest.Mock).mockReturnValue({
-      pastEntries: mockPastEntries,
-      setPastEntries: jest.fn(),
-    });
-    render(<JournalHistorySection newEntryToHistory={null} />);
+    render(<JournalHistorySection entries={mockPastEntries} />);
 
     await waitFor(() => {
-      expect(screen.getAllByText(/Entry from/)[0]).toBeInTheDocument();
+      expect(screen.getAllByText(/^Journal Entry /)[0]).toBeInTheDocument();
     });
 
     const copyTextButtons = screen.getAllByRole('button', { name: /copy text/i });
@@ -238,35 +193,16 @@ describe('JournalHistorySection', () => {
 
     await waitFor(() => {
       const entry = mockPastEntries[0];
-      const expectedText = `--- Journal Entry (${new Date(entry.timestamp).toLocaleString()}) ---\nWhat went well today:\n${entry.whatWentWell}`;
-      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(expectedText);
-    });
-  });
-
-  it('should copy individual entry text to the clipboard (from localStorage)', async () => {
-    localStorage.setItem('jourin_past_entries', JSON.stringify(mockPastEntries));
-    render(<JournalHistorySection newEntryToHistory={null} />);
-
-    await waitFor(() => {
-      expect(screen.getAllByText(/Entry from/)[0]).toBeInTheDocument();
-    });
-
-    const copyTextButtons = screen.getAllByRole('button', { name: /copy text/i });
-    fireEvent.click(copyTextButtons[0]);
-
-    await waitFor(() => {
-      const entry = mockPastEntries[0];
-      const expectedText = `--- Journal Entry (${new Date(entry.timestamp).toLocaleString()}) ---\nWhat went well today:\n${entry.whatWentWell}`;
+      const expectedText = `--- Journal Entry ${formatEntryDate(entry.timestamp)} ---\n${defaultTitles.whatWentWell}:\n${entry.whatWentWell}`;
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith(expectedText);
     });
   });
 
   it('should copy all history to the clipboard', async () => {
-    localStorage.setItem('jourin_past_entries', JSON.stringify(mockPastEntries));
-    render(<JournalHistorySection newEntryToHistory={null} />);
+    render(<JournalHistorySection entries={mockPastEntries} />);
 
     await waitFor(() => {
-      expect(screen.getAllByText(/Entry from/)[0]).toBeInTheDocument();
+      expect(screen.getAllByText(/^Journal Entry /)[0]).toBeInTheDocument();
     });
 
     const copyAllHistoryButton = screen.getByRole('button', { name: /copy all history/i });
@@ -294,7 +230,7 @@ describe('JournalHistorySection', () => {
           })
           .join('\n\n');
 
-        return `--- Journal Entry (${new Date(entry.timestamp).toLocaleString()}) ---\n${entryContent}`;
+        return `--- Journal Entry ${formatEntryDate(entry.timestamp)} ---\n${entryContent}`;
       }).join('\n\n');
 
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith(formattedHistory);
@@ -302,66 +238,54 @@ describe('JournalHistorySection', () => {
   });
 
   it('should show more entries when "Show More" is clicked', async () => {
-    const longMockEntries: JournalEntryWithTimestamp[] = Array.from({ length: 7 }, (_, i) => ({
+    const longMockEntries: JournalEntryWithTimestamp[] = Array.from({ length: 16 }, (_, i) => ({
       timestamp: 1678886400000 + i * 1000,
       whatWentWell: `Entry ${i + 1}`,
       whatILearned: '', whatWouldDoDifferently: '', nextStep: '', userGoal: '',
     }));
-    (useJournalEntriesStorage as jest.Mock).mockReturnValue({
-      pastEntries: longMockEntries,
-      setPastEntries: jest.fn(),
-      addJournalEntry: jest.fn(),
-    });
-    render(<JournalHistorySection newEntryToHistory={null} />);
+    render(<JournalHistorySection entries={longMockEntries} />);
 
     await waitFor(() => {
-      expect(screen.getAllByText(/Entry from/).length).toBe(5); // INITIAL_DISPLAY_COUNT
+      expect(screen.getAllByText(/^Journal Entry /).length).toBe(14); // INITIAL_DISPLAY_COUNT
     });
 
     const showMoreButton = screen.getByRole('button', { name: /show more/i });
     fireEvent.click(showMoreButton);
 
     await waitFor(() => {
-      expect(screen.getAllByText(/Entry from/).length).toBe(7); // All entries
+      expect(screen.getAllByText(/^Journal Entry /).length).toBe(16); // All entries
     });
   });
 
   it('should show less entries when "Show Less" is clicked', async () => {
-    const longMockEntries: JournalEntryWithTimestamp[] = Array.from({ length: 7 }, (_, i) => ({
+    const longMockEntries: JournalEntryWithTimestamp[] = Array.from({ length: 16 }, (_, i) => ({
       timestamp: 1678886400000 + i * 1000,
       whatWentWell: `Entry ${i + 1}`,
       whatILearned: '', whatWouldDoDifferently: '', nextStep: '', userGoal: '',
     }));
-    (useJournalEntriesStorage as jest.Mock).mockReturnValue({
-      pastEntries: longMockEntries,
-      setPastEntries: jest.fn(),
-      addJournalEntry: jest.fn(),
-    });
-    render(<JournalHistorySection newEntryToHistory={null} />);
+    render(<JournalHistorySection entries={longMockEntries} />);
 
     await waitFor(() => {
-      expect(screen.getAllByText(/Entry from/).length).toBe(5);
+      expect(screen.getAllByText(/^Journal Entry /).length).toBe(14);
     });
 
     const showMoreButton = screen.getByRole('button', { name: /show more/i });
     fireEvent.click(showMoreButton);
 
     await waitFor(() => {
-      expect(screen.getAllByText(/Entry from/).length).toBe(7);
+      expect(screen.getAllByText(/^Journal Entry /).length).toBe(16);
     });
 
     const showLessButton = screen.getByRole('button', { name: /show less/i });
     fireEvent.click(showLessButton);
 
     await waitFor(() => {
-      expect(screen.getAllByText(/Entry from/).length).toBe(5);
+      expect(screen.getAllByText(/^Journal Entry /).length).toBe(14);
     });
   });
 
   it('should navigate to the next week when "Next Week" is clicked', async () => {
-    // Ensure there are entries so the component renders the navigation buttons
-    localStorage.setItem('jourin_past_entries', JSON.stringify(mockPastEntries));
-    render(<JournalHistorySection newEntryToHistory={null} />);
+    render(<JournalHistorySection entries={mockPastEntries} />);
 
     const nextWeekButton = screen.getByRole('button', { name: /next week/i });
     fireEvent.click(nextWeekButton);
@@ -384,58 +308,6 @@ describe('JournalHistorySection', () => {
     });
   });
 
-  it('should explicitly save new entry to localStorage', async () => {
-    const addJournalEntryMock = jest.fn();
-    (useJournalEntriesStorage as jest.Mock).mockReturnValue({
-      pastEntries: mockPastEntries,
-      setPastEntries: jest.fn(),
-      addJournalEntry: addJournalEntryMock,
-    });
-    const newEntry: JournalEntryWithTimestamp = {
-      timestamp: 1678972800000,
-      whatWentWell: 'New entry added',
-      whatILearned: '', whatWouldDoDifferently: '', nextStep: '', userGoal: '',
-    };
-    render(<JournalHistorySection newEntryToHistory={newEntry} />);
-
-    await waitFor(() => {
-      expect(addJournalEntryMock).toHaveBeenCalledWith(newEntry);
-    });
-  });
-
-  it('should handle malformed JSON in localStorage gracefully', () => {
-    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => { }); // Suppress console error
-
-    // Manually set malformed JSON in localStorage before rendering
-    localStorage.setItem('jourin_past_entries', 'this is not valid json');
-
-    // Mock useJournalEntriesStorage to simulate the error and clearing
-    (useJournalEntriesStorage as jest.Mock).mockImplementation(() => {
-      // Simulate the behavior of the real hook when it encounters malformed JSON
-      // It would try to parse, fail, log an error, and then clear localStorage.
-      try {
-        JSON.parse(localStorage.getItem('jourin_past_entries') || '');
-      } catch (e) {
-        console.error("Failed to parse past entries from localStorage", e);
-        localStorage.removeItem('jourin_past_entries');
-      }
-      return {
-        pastEntries: [],
-        setPastEntries: jest.fn(),
-        addJournalEntry: jest.fn(),
-      };
-    });
-
-    render(<JournalHistorySection newEntryToHistory={null} />);
-
-    expect(localStorage.getItem('jourin_past_entries')).toBeNull();
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      "Failed to parse past entries from localStorage",
-      expect.any(Error)
-    );
-    consoleErrorSpy.mockRestore();
-  });
-
   it('should copy weekly summary to clipboard', async () => {
     const weeklyEntries: JournalEntryWithTimestamp[] = [
       {
@@ -444,12 +316,7 @@ describe('JournalHistorySection', () => {
         whatILearned: '', whatWouldDoDifferently: '', nextStep: '', userGoal: '',
       },
     ];
-    (useJournalEntriesStorage as jest.Mock).mockReturnValue({
-      pastEntries: weeklyEntries,
-      setPastEntries: jest.fn(),
-      addJournalEntry: jest.fn(),
-    });
-    render(<JournalHistorySection newEntryToHistory={null} />);
+    render(<JournalHistorySection entries={weeklyEntries} />);
 
     const previousWeekButton = screen.getByRole('button', { name: /previous week/i });
     fireEvent.click(previousWeekButton);
@@ -479,12 +346,7 @@ describe('JournalHistorySection', () => {
         whatILearned: '', whatWouldDoDifferently: '', nextStep: '', userGoal: '',
       },
     ];
-    (useJournalEntriesStorage as jest.Mock).mockReturnValue({
-      pastEntries: weeklyEntries,
-      setPastEntries: jest.fn(),
-      addJournalEntry: jest.fn(),
-    });
-    render(<JournalHistorySection newEntryToHistory={null} />);
+    render(<JournalHistorySection entries={weeklyEntries} />);
 
     const previousWeekButton = screen.getByRole('button', { name: /previous week/i });
     fireEvent.click(previousWeekButton);
@@ -518,17 +380,11 @@ describe('JournalHistorySection', () => {
       },
     };
 
-    (useJournalEntriesStorage as jest.Mock).mockReturnValue({
-      pastEntries: [mockEntryWithCustomTitle],
-      setPastEntries: jest.fn(),
-      addJournalEntry: jest.fn(),
-    });
-
-    render(<JournalHistorySection newEntryToHistory={null} />);
+    render(<JournalHistorySection entries={[mockEntryWithCustomTitle]} />);
 
     await waitFor(() => {
       // Check for the entry date to make sure it's rendered
-      expect(screen.getByText(/Entry from/)).toBeInTheDocument();
+      expect(screen.getByText(/^Journal Entry /)).toBeInTheDocument();
     });
 
     // Assert that the custom title is displayed

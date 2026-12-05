@@ -7,11 +7,8 @@ import '@testing-library/jest-dom';
 
 // Mock debounce to execute immediately
 jest.mock('../app/utils/debounce', () => ({
-  debounce: (fn: (...args: any[]) => any) => {
-    return (...args: any[]) => {
-      return fn(...args);
-    };
-  },
+  debounce: (fn: (...args: unknown[]) => unknown) =>
+    Object.assign((...args: unknown[]) => fn(...args), { cancel: () => {} }),
 }));
 
 describe('PromptInputSection', () => {
@@ -19,7 +16,7 @@ describe('PromptInputSection', () => {
   let alertSpy: jest.SpyInstance;
 
   beforeEach(() => {
-    onPromptGenerated = jest.fn();
+    onPromptGenerated = jest.fn().mockResolvedValue({ ok: true, entry: {} });
     alertSpy = jest.spyOn(window, 'alert').mockImplementation(() => {});
     localStorage.clear();
   });

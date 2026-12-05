@@ -9,11 +9,11 @@ describe('PromptInputSection with custom prompt template', () => {
   });
 
   it('should use a custom prompt template when provided', async () => {
-    const handlePromptGenerated = jest.fn();
+    const handlePromptGenerated = jest.fn().mockResolvedValue({ ok: true, entry: {} });
     render(<PromptInputSection onPromptGenerated={handlePromptGenerated} />);
 
     // Assume there is a button to open the prompt editor
-    const customizeButton = screen.getByRole('button', { name: /customize prompt/i });
+    const customizeButton = await screen.findByRole('button', { name: /customize prompt/i });
     fireEvent.click(customizeButton);
 
     const newTemplate = 'My custom template: {{whatWentWell}}';

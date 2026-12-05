@@ -30,10 +30,7 @@ describe('DownloadHistoryButton', () => {
     global.URL.createObjectURL = mockCreateObjectURL;
     global.URL.revokeObjectURL = mockRevokeObjectURL;
 
-    // Mock document methods
-    mockAppendChild = jest.fn();
-    mockRemoveChild = jest.fn();
-    
+    // Intercept only the download anchor; let React Testing Library create its own container normally.
     const mockElement = {
       style: { display: 'none' },
       href: '',
@@ -41,25 +38,24 @@ describe('DownloadHistoryButton', () => {
       click: jest.fn(),
       setAttribute: jest.fn(),
     };
-    
-    mockCreateElement = jest.fn(() => mockElement);
-    
-    // Store original methods
-    const originalCreateElement = document.createElement;
-    const originalAppendChild = document.body.appendChild;
-    const originalRemoveChild = document.body.removeChild;
-    
-    // Mock methods
-    document.createElement = mockCreateElement as any;
-    document.body.appendChild = mockAppendChild;
-    document.body.removeChild = mockRemoveChild;
-    
-    // Restore after each test
-    return () => {
-      document.createElement = originalCreateElement;
-      document.body.appendChild = originalAppendChild;
-      document.body.removeChild = originalRemoveChild;
-    };
+    const realCreateElement = document.createElement.bind(document);
+    const realAppendChild = document.body.appendChild.bind(document.body);
+    const realRemoveChild = document.body.removeChild.bind(document.body);
+
+    mockCreateElement = jest.fn((tag: string, options?: ElementCreationOptions) =>
+      tag === 'a' ? mockElement : realCreateElement(tag, options)
+    );
+    // A mock anchor from an earlier test can arrive here via the component's delayed cleanup, so pass through only real DOM nodes.
+    mockAppendChild = jest.fn((node: Node) => (node instanceof Node ? realAppendChild(node) : node));
+    mockRemoveChild = jest.fn((node: Node) => (node instanceof Node ? realRemoveChild(node) : node));
+
+    jest.spyOn(document, 'createElement').mockImplementation(mockCreateElement as unknown as typeof document.createElement);
+    jest.spyOn(document.body, 'appendChild').mockImplementation(mockAppendChild as unknown as typeof document.body.appendChild);
+    jest.spyOn(document.body, 'removeChild').mockImplementation(mockRemoveChild as unknown as typeof document.body.removeChild);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   test('renders download button when user is authenticated', () => {
@@ -315,7 +311,8 @@ describe('DownloadHistoryButton', () => {
       expect(fetch).toHaveBeenCalledWith('/api/export?format=markdown');
     });
 
-    const mockAnchor = mockCreateElement.mock.results[0].value;
+    const anchorIndex = mockCreateElement.mock.calls.findIndex(([tag]) => tag === 'a');
+    const mockAnchor = mockCreateElement.mock.results[anchorIndex].value;
     
     await waitFor(() => {
       expect(mockAnchor.download).toBe('journal-history.markdown');

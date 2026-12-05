@@ -9,10 +9,10 @@ describe('PromptInputSection save draft', () => {
   });
 
   it('should save journal entries to localStorage and restore them on reload', async () => {
-    const handlePromptGenerated = jest.fn();
+    const handlePromptGenerated = jest.fn().mockResolvedValue({ ok: true, entry: {} });
     const { rerender } = render(<PromptInputSection onPromptGenerated={handlePromptGenerated} />);
 
-    const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
+    const whatWentWellTextarea = await screen.findByPlaceholderText('Reflect on your achievements and positive experiences...');
     fireEvent.change(whatWentWellTextarea, { target: { value: 'I had a great day!' } });
 
     await waitFor(() => {

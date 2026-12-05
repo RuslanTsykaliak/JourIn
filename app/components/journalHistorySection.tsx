@@ -1,10 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
-import { useSession } from "next-auth/react";
+import React, { useState } from 'react';
 import { JournalEntryWithTimestamp, defaultTitles } from '../types';
-import { useJournalEntriesStorage } from '../hooks/useJournalEntriesStorage';
-import { useDbJournalEntries } from '../auth/useDbJournalEntries';
 import { getStartOfWeek, getEndOfWeek, generateWeeklySummary as generateWeeklySummaryUtil } from '../utils/weeklySummaryUtils';
 import DynamicJournalEntryItem from './DynamicJournalEntryItem';
 import { weeklyPromptTemplate } from '../lib/weeklyPromptTemplate';
@@ -12,12 +9,13 @@ import DownloadHistoryButton from './DownloadHistoryButton';
 import UploadHistoryButton from './UploadHistoryButton';
 
 interface JournalHistorySectionProps {
-  newEntryToHistory: JournalEntryWithTimestamp | null;
+  /** Newest first. Loading and saving live in useJournal; this section only displays. */
+  entries: JournalEntryWithTimestamp[];
 }
 
 const INITIAL_DISPLAY_COUNT = 14;
 
-export default function JournalHistorySection({ newEntryToHistory }: JournalHistorySectionProps) {
+export default function JournalHistorySection({ entries: pastEntries }: JournalHistorySectionProps) {
 
   const [copyHistorySuccess, setCopyHistorySuccess] = useState<string>('');
   const [displayCount, setDisplayCount] = useState(INITIAL_DISPLAY_COUNT);
@@ -26,17 +24,6 @@ export default function JournalHistorySection({ newEntryToHistory }: JournalHist
   const [showSummaryModal, setShowSummaryModal] = useState<boolean>(false);
   const [weeklySummaryText, setWeeklySummaryText] = useState<string>('');
   const [copySummarySuccess, setCopySummarySuccess] = useState<boolean>(false);
-
-  const { data: session } = useSession();
-
-  // Call hooks unconditionally
-  const { pastEntries: localPastEntries, addJournalEntry: addLocalJournalEntry } = useJournalEntriesStorage();
-  const { pastEntries: dbPastEntries, addJournalEntry: addDbJournalEntry } = useDbJournalEntries();
-
-  const pastEntries = session ? dbPastEntries : localPastEntries;
-  const addJournalEntry = session ? addDbJournalEntry : addLocalJournalEntry;
-
-
 
   const handlePreviousWeek = () => {
     const newDate = new Date(selectedWeekStart);
@@ -65,22 +52,6 @@ export default function JournalHistorySection({ newEntryToHistory }: JournalHist
   };
 
 
-
-  // Add new entry to history when received from parent
-  useEffect(() => {
-    if (newEntryToHistory) {
-      addJournalEntry(newEntryToHistory);
-    }
-  }, [newEntryToHistory, addJournalEntry]);
-  // useEffect(() => {
-  //   if (newEntryToHistory) {
-  //     if (session) {
-  //       addJournalEntry(newEntryToHistory);
-  //     } else {
-  //       addJournalEntry(newEntryToHistory);
-  //     }
-  //   }
-  // }, [newEntryToHistory, addJournalEntry, session]);
 
   const copyAllHistoryToClipboard = async () => {
     const formattedHistory = pastEntries.map(entry => {

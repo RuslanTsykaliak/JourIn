@@ -18,26 +18,18 @@ describe('PromptInputSection', () => {
 
   beforeEach(() => {
     mockFetch.mockClear();
-    // Mock a successful response for the generate API call
-    mockFetch.mockImplementation((url) => {
-      if (url === '/api/generate') {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ generatedText: 'Generated content' }),
-        });
-      }
-      return Promise.reject(new Error(`Unhandled fetch for ${url}`));
-    });
+    // Guests never call the server from this component.
+    mockFetch.mockImplementation((url) => Promise.reject(new Error(`Unhandled fetch for ${url}`)));
     // Default mock for useSession to be unauthenticated
     (useSession as jest.Mock).mockReturnValue({ data: null, status: 'unauthenticated' });
   });
 
   it('should allow users to edit journal entry titles via inline editing', async () => {
-    const handlePromptGenerated = jest.fn();
+    const handlePromptGenerated = jest.fn().mockResolvedValue({ ok: true, entry: {} });
     render(<PromptInputSection onPromptGenerated={handlePromptGenerated} />);
 
     // Initial titles should be present
-    expect(screen.getByText('What went well today?')).toBeInTheDocument();
+    expect(await screen.findByText('What went well today?')).toBeInTheDocument();
     expect(screen.getByText('What did I learn today?')).toBeInTheDocument();
     expect(screen.getByText('What would I do differently?')).toBeInTheDocument();
     expect(screen.getByText('What’s my next step?')).toBeInTheDocument();
@@ -86,17 +78,17 @@ describe('PromptInputSection', () => {
   });
 
   it('Generate Post button does not double journal entries', async () => {
-    const handlePromptGenerated = jest.fn();
+    const handlePromptGenerated = jest.fn().mockResolvedValue({ ok: true, entry: {} });
     render(<PromptInputSection onPromptGenerated={handlePromptGenerated} />);
     const user = userEvent.setup();
 
     // Find the initial number of textareas
-    const initialTextareas = screen.getAllByRole('textbox');
+    const initialTextareas = await screen.findAllByRole('textbox');
     expect(initialTextareas.length).toBeGreaterThan(0);
     const initialCount = initialTextareas.length;
 
-    // Type into one of the textareas
-    await user.type(initialTextareas[0], 'This is a test entry.');
+    // Type into the first reflection question (the Time Journaling box comes before it)
+    await user.type(screen.getByLabelText(/What went well today?/i), 'This is a test entry.');
 
     // Click the Generate Post button
     const generateButton = screen.getByRole('button', { name: /generate post/i });
@@ -129,11 +121,11 @@ describe('PromptInputSection', () => {
   it('should generate prompt correctly for non-auth user with only default entry and no custom fields', async () => {
     (useSession as jest.Mock).mockReturnValue({ data: null, status: 'unauthenticated' });
 
-    const handlePromptGenerated = jest.fn();
+    const handlePromptGenerated = jest.fn().mockResolvedValue({ ok: true, entry: {} });
     render(<PromptInputSection onPromptGenerated={handlePromptGenerated} />);
     const user = userEvent.setup();
 
-    const whatWentWellTextarea = screen.getByLabelText(/What went well today?/i);
+    const whatWentWellTextarea = await screen.findByLabelText(/What went well today?/i);
     await user.type(whatWentWellTextarea, 'Today was a great day!');
 
     const generateButton = screen.getByRole('button', { name: /generate post/i });

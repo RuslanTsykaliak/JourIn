@@ -13,31 +13,31 @@ import { JournalEntries, CustomTitles } from '../types';
 import { debounce } from '../utils/debounce';
 import { generatePromptText } from '../utils/generatePromptText';
 import { defaultPromptTemplate } from '../lib/promptTemplate';
+import {
+  DEFAULT_QUESTION_TITLES as DEFAULT_CUSTOM_TITLES,
+  clearSubmittedAnswers,
+  emptyAnswers,
+  entryTitles,
+  validateEntry,
+} from '@/modules/reflection/domain/entry';
+import type { SubmitEntryResult } from '@/modules/reflection/application/submitEntry';
 
 import GeneratePostPromptButtonDB from './generatePostPromptButtonDB';
 import GeneratedPostDisplayDB from './generatedPostDisplayDB';
 
-const DEFAULT_CUSTOM_TITLES: CustomTitles = {
-  whatWentWell: 'What went well today?',
-  whatILearned: 'What did I learn today?',
-  whatWouldDoDifferently: 'What would I do differently?',
-  nextStep: 'What’s my next step?',
-  timeJournaling: 'Time Journaling',
-};
-
 interface PromptInputSectionProps {
-  onPromptGenerated: (prompt: string, entry: JournalEntries, customTitles: CustomTitles) => void;
+  /** Saves the entry. The draft is cleared only when this resolves with ok. */
+  onPromptGenerated: (prompt: string, entry: JournalEntries, customTitles: CustomTitles) => Promise<SubmitEntryResult>;
+}
+
+interface SubmittedEntry {
+  entry: JournalEntries;
+  customTitles: CustomTitles;
 }
 
 export default function PromptInputSection({ onPromptGenerated }: PromptInputSectionProps) {
   const { status } = useSession();
-  const [journalEntries, setJournalEntries] = useState<JournalEntries>({
-    whatWentWell: '',
-    whatILearned: '',
-    whatWouldDoDifferently: '',
-    nextStep: '',
-    timeJournaling: '',
-  });
+  const [journalEntries, setJournalEntries] = useState<JournalEntries>(emptyAnswers);
 
   const [userGoal, setUserGoal] = useState<string>('');
   const [customTitles, setCustomTitles] = useState<CustomTitles>(DEFAULT_CUSTOM_TITLES);
@@ -46,13 +46,25 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
   const [hasHydrated, setHasHydrated] = useState(false);
   const [additionalFields, setAdditionalFields] = useState<string[]>([]);
   const [generatedPostDB, setGeneratedPostDB] = useState<string>("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [generatePostError, setGeneratePostError] = useState<string | null>(null);
+  // Set when the signed-in user's questions couldn't be loaded. While set, questions are never
+  // saved to the server, so the defaults shown on screen can't overwrite the real ones.
+  const [questionsLoadFailed, setQuestionsLoadFailed] = useState(false);
+  const questionsLoadFailedRef = useRef(false);
 
   // --- Data Source: Load on Mount ---
   useEffect(() => {
+    if (status === 'loading') {
+      return; // Wait until we know whether to read the server or the browser.
+    }
     const loadData = async () => {
       let titlesForSeed: CustomTitles = {};
       if (status === 'authenticated') {
         // Load from database for authenticated users
+        let loaded = false;
         try {
           const response = await fetch('/api/custom-titles');
           if (response.ok) {
@@ -65,10 +77,13 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
             if (data.additionalFields && data.additionalFields.length > 0) {
               setAdditionalFields(data.additionalFields);
             }
+            loaded = true;
           }
         } catch (error) {
           console.error('Failed to load custom titles from database:', error);
         }
+        questionsLoadFailedRef.current = !loaded;
+        setQuestionsLoadFailed(!loaded);
       } else {
         // Load from localStorage for guest users
         const savedCustomTitles = localStorage.getItem('jourin_custom_titles');
@@ -93,13 +108,7 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
       }
 
       // Load journal entries and goal from localStorage (always from localStorage)
-      let draftEntries: JournalEntries = {
-        whatWentWell: '',
-        whatILearned: '',
-        whatWouldDoDifferently: '',
-        nextStep: '',
-        timeJournaling: '',
-      };
+      let draftEntries: JournalEntries = emptyAnswers();
       const savedDraft = localStorage.getItem('jourin_current_draft');
       if (savedDraft) {
         try {
@@ -139,27 +148,23 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
     loadData();
   }, [status]);
 
-  // // Add back any additional fields that are still active and have content
-  // additionalFields.forEach(fieldName => {
-  //   if (journalEntries[fieldName] && (journalEntries[fieldName] as string).trim() !== '') {
-  //     newEntries[fieldName] = journalEntries[fieldName];
-  //     // Only add the title if the field itself has content
-  //     const titleKey = `${fieldName}_title`;
-  //     if (journalEntries[titleKey]) { // Check if title exists
-  //       newEntries[titleKey] = journalEntries[titleKey];
-  //     }
-  //   }
-  // });
-
-
   // --- Local Storage: Debounced Save ---
-  const debouncedSaveDraft = debounce((entries: JournalEntries) => {
-    localStorage.setItem('jourin_current_draft', JSON.stringify(entries));
-  }, 500);
+  // Created once so they really debounce, and so a pending draft write can be cancelled on submit.
+  const debouncedSaveDraft = useMemo(
+    () =>
+      debounce((entries: JournalEntries) => {
+        localStorage.setItem('jourin_current_draft', JSON.stringify(entries));
+      }, 500),
+    []
+  );
 
-  const debouncedSaveUserGoal = debounce((goal: string) => {
-    localStorage.setItem('jourin_user_goal', JSON.stringify(goal));
-  }, 500);
+  const debouncedSaveUserGoal = useMemo(
+    () =>
+      debounce((goal: string) => {
+        localStorage.setItem('jourin_user_goal', JSON.stringify(goal));
+      }, 500),
+    []
+  );
 
   // --- Database: Debounced Save for Authenticated Users ---
   // Keep the latest titles/fields/status in a ref so the single debounced
@@ -174,7 +179,7 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
     () =>
       debounce(async () => {
         const { titles, fields, status: currentStatus } = dbSaveRef.current;
-        if (currentStatus !== 'authenticated') {
+        if (currentStatus !== 'authenticated' || questionsLoadFailedRef.current) {
           return;
         }
         try {
@@ -252,6 +257,12 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
   }, [additionalFields]);
 
   // --- Event Handlers ---
+  // Latest answers, read after an awaited save to keep anything typed meanwhile.
+  const latestEntriesRef = useRef(journalEntries);
+  useEffect(() => {
+    latestEntriesRef.current = journalEntries;
+  });
+
   const handleJournalEntriesChange = (entries: JournalEntries) => {
     setJournalEntries(entries);
     debouncedSaveDraft(entries);
@@ -273,88 +284,71 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
     setIsEditorOpen(false);
   };
 
-  const handleGenerateClick = () => {
-    const defaultKeys = new Set(['whatWentWell', 'whatILearned', 'whatWouldDoDifferently', 'nextStep', 'timeJournaling']);
+  /**
+   * Validate, build the prompt, and save the entry. The draft is cleared only after the save succeeds;
+   * if it fails, the user's writing stays on screen with an error.
+   */
+  const submitCurrentEntry = async (): Promise<SubmittedEntry | null> => {
+    if (submittingRef.current) return null; // ignore double clicks while a save is in flight
+    setSubmitError(null);
 
-    for (const key in journalEntries) {
-      if (Object.prototype.hasOwnProperty.call(journalEntries, key)) {
-        const entryValue = journalEntries[key];
-
-        // Skip if the key is a title for an additional field (e.g., 'customField_0_title')
-        if (key.endsWith('_title')) {
-          continue;
-        }
-
-        // Get the title for the current entry
-        let entryTitle = '';
-        if (defaultKeys.has(key)) {
-          entryTitle = customTitles[key] || DEFAULT_CUSTOM_TITLES[key] || '';
-        } else {
-          // This is an additional field, its title is stored in journalEntries itself
-          entryTitle = (journalEntries[`${key}_title`] as string) || '';
-        }
-
-        if (typeof entryValue === 'string' && entryValue.trim() !== '' && entryTitle.trim() === '') {
-          alert(`Please provide a title for the entry: "${entryValue}"`);
-          return false;
-        }
+    const validation = validateEntry(journalEntries, customTitles);
+    if (!validation.ok) {
+      if (validation.reason === 'missing-title') {
+        alert(`Please provide a title for the entry: "${validation.answer}"`);
       }
+      return null;
     }
 
+    const entry: JournalEntries = { ...journalEntries, userGoal };
+    let prompt: string;
     try {
-      const prompt = generatePromptText(
-        { ...journalEntries, userGoal },
-        customTitles,
-        promptTemplate
-      );
-
-      // Create a comprehensive customTitles object
-      const allCustomTitles: CustomTitles = { ...customTitles };
-
-      // Add custom field titles to the customTitles object
-      for (const key in journalEntries) {
-        if (Object.prototype.hasOwnProperty.call(journalEntries, key) && key.endsWith('_title')) {
-          // Add the title field itself to customTitles
-          allCustomTitles[key] = journalEntries[key] as string;
-
-          // ALSO make sure the custom field value is in customTitles
-          const baseKey = key.replace(/_title$/, '');
-          if (journalEntries[baseKey]) {
-            allCustomTitles[baseKey] = journalEntries[baseKey] as string;
-          }
-        }
-      }
-
-      onPromptGenerated(prompt, { ...journalEntries, userGoal }, allCustomTitles);
-
-      const newEntries: JournalEntries = {
-        whatWentWell: '',
-        whatILearned: '',
-        whatWouldDoDifferently: '',
-        nextStep: '',
-        timeJournaling: '',
-      };
-
-      additionalFields.forEach(field => {
-        const titleKey = `${field}_title`;
-        if (journalEntries[titleKey]) {
-          newEntries[titleKey] = journalEntries[titleKey];
-        }
-      });
-
-      localStorage.setItem('jourin_current_draft', JSON.stringify(newEntries));
-      setJournalEntries(newEntries);
-      return true;
+      prompt = generatePromptText(entry, customTitles, promptTemplate);
     } catch (error) {
       if (error instanceof Error) {
         alert(error.message);
       }
-      return false;
+      return null;
     }
+    const titles = entryTitles(journalEntries, customTitles);
+    const submittedAnswers = journalEntries;
+
+    submittingRef.current = true;
+    setIsSubmitting(true);
+    let result: SubmitEntryResult;
+    try {
+      result = await onPromptGenerated(prompt, entry, titles);
+    } catch {
+      result = { ok: false, error: 'Something went wrong' };
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    }
+
+    if (!result?.ok) {
+      setSubmitError(
+        `Your entry was not saved${result?.error ? ` (${result.error})` : ''}. Your writing is still here, so you can try again.`
+      );
+      return null;
+    }
+
+    // Saved: clear what was submitted, but keep anything typed while the save was in flight.
+    debouncedSaveDraft.cancel();
+    const cleared = clearSubmittedAnswers(latestEntriesRef.current, submittedAnswers);
+    localStorage.setItem('jourin_current_draft', JSON.stringify(cleared));
+    setJournalEntries(cleared);
+    return { entry, customTitles: titles };
   };
 
+  const handleGenerateClick = async () => {
+    await submitCurrentEntry();
+  };
+
+  /** Generate Post uses only the entry just written, never the rest of the history. */
   const handleGeneratePostDB = async () => {
-    if (!handleGenerateClick()) {
+    setGeneratePostError(null);
+    const submitted = await submitCurrentEntry();
+    if (!submitted) {
       return;
     }
 
@@ -365,8 +359,9 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          userGoal: userGoal,
-          promptTemplate: promptTemplate,
+          entry: toStringFields(submitted.entry),
+          customTitles: submitted.customTitles,
+          promptTemplate,
         }),
       });
 
@@ -376,26 +371,9 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
 
       const { post } = await response.json();
       setGeneratedPostDB(post);
-
-      const newEntries: JournalEntries = {
-        whatWentWell: '',
-        whatILearned: '',
-        whatWouldDoDifferently: '',
-        nextStep: '',
-        timeJournaling: '',
-      };
-
-      additionalFields.forEach(field => {
-        const titleKey = `${field}_title`;
-        if (journalEntries[titleKey]) {
-          newEntries[titleKey] = journalEntries[titleKey];
-        }
-      });
-
-      localStorage.setItem('jourin_current_draft', JSON.stringify(newEntries));
-      setJournalEntries(newEntries);
     } catch (error) {
       console.error('Error generating post:', error);
+      setGeneratePostError('Your entry was saved, but the post could not be generated. Please try again later.');
     }
   };
 
@@ -409,6 +387,11 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
 
   return (
     <>
+      {questionsLoadFailed && (
+        <p role="alert" className="mb-4 rounded-md bg-yellow-900/60 p-3 text-base xs:text-lg text-yellow-100">
+          We couldn&apos;t load your questions from the server, so changes to questions won&apos;t be saved. Reload the page to try again.
+        </p>
+      )}
       <TimeJournalingSection
         value={journalEntries.timeJournaling || ''}
         onChange={(value) => handleJournalEntriesChange({ ...journalEntries, timeJournaling: value })}
@@ -440,9 +423,14 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
       </div>
 
       <div className="mt-6 xs:mt-7 sm:mt-8 flex flex-col items-center">
+        {submitError && (
+          <p role="alert" className="mb-3 w-full rounded-md bg-red-900/60 p-3 text-base xs:text-lg text-red-100">
+            {submitError}
+          </p>
+        )}
         <GeneratePostPromptButton
           onClick={handleGenerateClick}
-          disabled={isGenerationDisabled}
+          disabled={isGenerationDisabled || isSubmitting}
         />
         {status === 'unauthenticated' && (
           <a href="/auth" className="mt-3 xs:mt-4 sm:mt-5 w-full">
@@ -457,8 +445,13 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
           <div className="mt-3 xs:mt-4 sm:mt-5 w-full">
             <GeneratePostPromptButtonDB
               onClick={handleGeneratePostDB}
-              disabled={isGenerationDisabled}
+              disabled={isGenerationDisabled || isSubmitting}
             />
+            {generatePostError && (
+              <p role="alert" className="mt-2 text-base text-red-300">
+                {generatePostError}
+              </p>
+            )}
           </div>
         )}
         <button
@@ -480,4 +473,13 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
       )}
     </>
   );
+}
+
+/** Keep only string answers (plus the goal), which is what the post generator accepts. */
+function toStringFields(entry: JournalEntries): Record<string, string> {
+  const fields: Record<string, string> = {};
+  for (const [key, value] of Object.entries(entry)) {
+    if (typeof value === 'string') fields[key] = value;
+  }
+  return fields;
 }

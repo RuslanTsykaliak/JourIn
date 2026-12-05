@@ -24,12 +24,11 @@ export function validateFileUpload(file: File): { valid: boolean; error?: string
 }
 
 export async function sanitizeMarkdownContent(content: string): Promise<{ safe: boolean; content?: string; error?: string }> {
-  // Check for potentially dangerous content
+  // Check for embedded HTML/script blocks. Plain words like "javascript:", "profile:" or "x = y" are
+  // ordinary journal text and must pass; the text is never rendered as HTML.
   const dangerousPatterns = [
     /<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi,
     /<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi,
-    /javascript:/gi,
-    /on\w+\s*=/gi,
     /<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi,
     /<embed\b[^<]*(?:(?!<\/embed>)<[^<]*)*<\/embed>/gi,
     /<form\b[^<]*(?:(?!<\/form>)<[^<]*)*<\/form>/gi,
@@ -37,8 +36,6 @@ export async function sanitizeMarkdownContent(content: string): Promise<{ safe: 
     /<button\b[^<]*(?:(?!<\/button>)<[^<]*)*<\/button>/gi,
     /data:text\/html/gi,
     /vbscript:/gi,
-    /file:/gi,
-    /ftp:/gi,
   ];
 
   for (const pattern of dangerousPatterns) {
@@ -80,10 +77,8 @@ export function validateJSONInput(data: unknown): { valid: boolean; error?: stri
     return { valid: false, error: 'Data too large' };
   }
 
-  // Check for script injection attempts
-  if (/<script|javascript:|on\w+\s*=/i.test(dataString)) {
-    return { valid: false, error: 'Potentially dangerous content detected' };
-  }
+  // No keyword blocklist here: it rejected ordinary writing ("reason = time", "javascript: closures").
+  // User text is never rendered as HTML (React escapes it), so structure and size are what we check.
 
   return { valid: true };
 }

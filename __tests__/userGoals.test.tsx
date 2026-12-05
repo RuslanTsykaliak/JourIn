@@ -9,10 +9,10 @@ describe('PromptInputSection user goal', () => {
   });
 
   it('should save user goal to localStorage and restore it on reload', async () => {
-    const handlePromptGenerated = jest.fn();
+    const handlePromptGenerated = jest.fn().mockResolvedValue({ ok: true, entry: {} });
     const { rerender } = render(<PromptInputSection onPromptGenerated={handlePromptGenerated} />);
 
-    const goalInput = screen.getByPlaceholderText("What's your goal? (e.g., 'Find a full-stack position', 'Build a following for my tech blog')");
+    const goalInput = await screen.findByPlaceholderText("What's your goal? (e.g., 'Find a full-stack position', 'Build a following for my tech blog')");
     fireEvent.change(goalInput, { target: { value: 'My test goal' } });
 
     await waitFor(() => {

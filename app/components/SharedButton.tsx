@@ -7,13 +7,15 @@ interface SharedButtonProps {
   children?: React.ReactNode;
   onClick?: () => void;
   disabled?: boolean;
+  loadingText?: string;
 }
 
 export default function SharedButton({ 
   className = '', 
   children, 
   onClick, 
-  disabled = false 
+  disabled = false,
+  loadingText = 'Loading...',
 }: SharedButtonProps) {
   const [isLoading, setIsLoading] = useState(false);
 
@@ -32,6 +34,7 @@ export default function SharedButton({
 
   return (
     <button
+      type="button"
       onClick={handleClick}
       disabled={disabled || isLoading}
       className={`
@@ -58,10 +61,10 @@ export default function SharedButton({
             <path
               className="opacity-75"
               fill="currentColor"
-              d="M4 12a8 8 018-8V0C5.373 0 12-1.135 5.824 3.242 5.291A7.962 7.962 7.962 0 014 12H0c0 3.242 0 014 12-3.242 0 014 12H0c0 3.242 0 014 12h4zm2 5.291 0 014 12h4zm2 5.291 0 014 12h4zm2 5.291 0 014 12h4zm0 5.824 3.242 5.824 7.962 7.962 8 018 12H0c0 3.242 8 018 12h4zm0 5.824 3.242 8 018 12h4z"
+              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
             />
           </svg>
-          Loading...
+          {loadingText}
         </>
       ) : children}
     </button>

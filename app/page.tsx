@@ -9,13 +9,15 @@ import GeneratedPromptDisplay from './components/generatedPromptDisplay';
 import JournalHistorySection from './components/journalHistorySection';
 import RewardPopup from './components/rewardPopup';
 import { getStreakData, updateStreak } from './lib/fireUp';
-import { CustomTitles, JournalEntries, JournalEntryWithTimestamp } from './types';
+import { CustomTitles, JournalEntries } from './types';
+import { useJournal } from '@/modules/reflection/ui/useJournal';
+import type { SubmitEntryResult } from '@/modules/reflection/application/submitEntry';
 
 export default function Home() {
   const { status } = useSession();
   const [generatedPrompt, setGeneratedPrompt] = useState<string>('');
   const [copyPromptSuccess, setCopyPromptSuccess] = useState<string>('');
-  const [newEntryForHistory, setNewEntryForHistory] = useState<JournalEntryWithTimestamp | null>(null);
+  const journal = useJournal();
   const [showRewardPopup, setShowRewardPopup] = useState(false);
   const [currentStreak, setCurrentStreak] = useState(0);
 
@@ -65,10 +67,18 @@ export default function Home() {
     };
   }, [status, MILESTONES]);
 
-  const handlePromptGenerated = async (prompt: string, entry: JournalEntries, customTitles: CustomTitles) => {
+  const handlePromptGenerated = async (
+    prompt: string,
+    entry: JournalEntries,
+    customTitles: CustomTitles
+  ): Promise<SubmitEntryResult> => {
+    const result = await journal.submitEntry({ ...entry, timestamp: Date.now(), customTitles });
+    if (!result.ok) {
+      return result; // Nothing else happens until the entry is safely stored.
+    }
+
     setGeneratedPrompt(prompt);
     setCopyPromptSuccess('');
-    setNewEntryForHistory({ ...entry, timestamp: Date.now(), customTitles });
 
     let newStreak = 0;
     let lastPostDate: string | null = null;
@@ -103,7 +113,7 @@ export default function Home() {
         localStorage.setItem('jourin_last_shown_milestone', `${newStreak}-${lastPostDate}`);
       }
     }
-    // setNewEntryForHistory(null); // Reset after processing
+    return result;
   };
 
   const copyGeneratedPromptToClipboard = async () => {
@@ -135,7 +145,7 @@ export default function Home() {
             copySuccess={copyPromptSuccess}
           />
         )}
-        <JournalHistorySection newEntryToHistory={newEntryForHistory} /> {/* Commented out */}
+        <JournalHistorySection entries={journal.entries} />
       </div>
 
       {showRewardPopup && (

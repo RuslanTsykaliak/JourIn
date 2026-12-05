@@ -1,10 +1,13 @@
 // app/utils/debounce.ts
 
-// Use a generic type for the arguments of the function being debounced
-export const debounce = <Args extends unknown[]>(func: (...args: Args) => void, delay: number) => {
-  let timeout: NodeJS.Timeout;
-  return (...args: Args) => {
+export type Debounced<Args extends unknown[]> = ((...args: Args) => void) & { cancel: () => void };
+
+export const debounce = <Args extends unknown[]>(func: (...args: Args) => void, delay: number): Debounced<Args> => {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const debounced = (...args: Args) => {
     clearTimeout(timeout);
     timeout = setTimeout(() => func(...args), delay);
   };
+  debounced.cancel = () => clearTimeout(timeout);
+  return debounced;
 };
