@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useSession } from 'next-auth/react';
 import SharedButton from './SharedButton';
+import { browserTimeZone } from '@/modules/shared/ui/browserTimeZone';
 
 interface DownloadHistoryButtonProps {
   className?: string;
@@ -14,13 +15,15 @@ export default function DownloadHistoryButton({ className = '' }: DownloadHistor
   const [showDateRange, setShowDateRange] = useState(false);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [error, setError] = useState('');
 
   const handleDownload = async (format: 'markdown') => {
     if (!session?.user) return;
     
     setIsDownloading(true);
+    setError('');
     try {
-      let url = `/api/export?format=${format}`;
+      let url = `/api/export?format=${format}&tz=${encodeURIComponent(browserTimeZone())}`;
       if (fromDate) {
         url += `&fromDate=${fromDate}`;
       }
@@ -61,6 +64,7 @@ export default function DownloadHistoryButton({ className = '' }: DownloadHistor
       }, 100);
     } catch (error) {
       console.error('Download error:', error);
+      setError('Download failed. Please try again.');
     } finally {
       setIsDownloading(false);
     }
@@ -112,6 +116,11 @@ export default function DownloadHistoryButton({ className = '' }: DownloadHistor
             Clear
           </button>
         </div>
+      )}
+      {error && (
+        <p role="alert" className="w-full text-sm text-red-400">
+          {error}
+        </p>
       )}
     </div>
   );

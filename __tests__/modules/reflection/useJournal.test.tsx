@@ -38,6 +38,19 @@ describe('useJournal', () => {
     await waitFor(() => expect(result.current.entries.map(e => e.whatWentWell)).toEqual(['account entry']));
   });
 
+  it('reload() reads the history again, e.g. after an upload', async () => {
+    let serverEntries = [serverEntry('old', '2026-12-01T10:00:00.000Z')];
+    global.fetch = jest.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(serverEntries) })) as unknown as typeof fetch;
+    as('authenticated');
+    const { result } = renderHook(() => useJournal());
+    await waitFor(() => expect(result.current.entries.map(e => e.whatWentWell)).toEqual(['old']));
+
+    serverEntries = [serverEntry('uploaded', '2026-12-02T10:00:00.000Z'), ...serverEntries];
+    act(() => result.current.reload());
+
+    await waitFor(() => expect(result.current.entries.map(e => e.whatWentWell)).toEqual(['uploaded', 'old']));
+  });
+
   it('keeps an entry saved while the history is still loading', async () => {
     let finishList!: (value: unknown) => void;
     global.fetch = jest.fn((url: string, options?: RequestInit) => {

@@ -148,7 +148,7 @@ export default function Home() {
             {journal.loadError}
           </p>
         )}
-        <JournalHistorySection entries={journal.entries} />
+        <JournalHistorySection entries={journal.entries} onImported={journal.reload} />
       </div>
 
       {showRewardPopup && (

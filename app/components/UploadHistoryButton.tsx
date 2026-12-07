@@ -3,49 +3,63 @@
 import React, { useState } from 'react';
 import { useSession } from 'next-auth/react';
 import SharedButton from './SharedButton';
+import { browserTimeZone } from '@/modules/shared/ui/browserTimeZone';
+import { MAX_UPLOAD_BYTES, UPLOAD_TOO_LARGE_MESSAGE } from '@/modules/shared/domain/uploadLimit';
 
 interface UploadHistoryButtonProps {
   className?: string;
+  /** Called when the upload added entries, so the history can refresh in place. */
+  onImported?: () => void;
 }
 
-export default function UploadHistoryButton({ className = '' }: UploadHistoryButtonProps) {
+export default function UploadHistoryButton({ className = '', onImported }: UploadHistoryButtonProps) {
   const { data: session } = useSession();
   const [isUploading, setIsUploading] = useState(false);
+  const [status, setStatus] = useState('');
 
   if (!session) {
     return null;
   }
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const input = event.target;
+    const file = input.files?.[0];
     if (!file) return;
+    setStatus('');
+
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setStatus(UPLOAD_TOO_LARGE_MESSAGE);
+      input.value = '';
+      return;
+    }
 
     setIsUploading(true);
 
     try {
       const formData = new FormData();
       formData.append('file', file);
+      formData.append('tz', browserTimeZone());
 
       const response = await fetch('/api/upload', {
         method: 'POST',
         body: formData,
       });
+      const result = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        const result = await response.json();
-        console.error('Upload failed:', result);
-        throw new Error(`Upload failed: ${result.error || 'Unknown error'}`);
+        setStatus(typeof result?.error === 'string' ? result.error : 'Upload failed. Please try again.');
+        return;
       }
-      
-      // Trigger a page refresh to show new entries
-      // Use router reload instead of window.location.reload for better SSR compatibility
-      if (typeof window !== 'undefined') {
-        window.location.reload();
-      }
+
+      const { added = 0, skipped = 0, failed = 0 } = result as { added?: number; skipped?: number; failed?: number };
+      setStatus(`${added} ${added === 1 ? 'entry' : 'entries'} added, ${skipped} already there, ${failed} could not be read.`);
+      if (added > 0) onImported?.();
     } catch (error) {
       console.error('Upload error:', error);
+      setStatus('Upload failed. Please try again.');
     } finally {
       setIsUploading(false);
+      input.value = ''; // the same file can be chosen again
     }
   };
 
@@ -87,6 +101,11 @@ export default function UploadHistoryButton({ className = '' }: UploadHistoryBut
           </>
         ) : 'Upload History'}
       </SharedButton>
+      {status && (
+        <p role="status" className="mt-2 text-sm text-gray-300">
+          {status}
+        </p>
+      )}
     </div>
   );
 }

@@ -1,24 +1,40 @@
 /** @jest-environment node */
 import { NextRequest } from 'next/server';
 import { POST } from '@/app/api/upload/route';
+import { GET as EXPORT } from '@/app/api/export/route';
 import prisma from '@/app/lib/prisma';
 import { getServerSession } from 'next-auth';
 
 jest.mock('@/app/auth/lib/auth', () => ({ authOptions: {} }));
 jest.mock('next-auth', () => ({ getServerSession: jest.fn() }));
-jest.mock('@/app/lib/prisma', () => ({ journalEntry: { create: jest.fn() } }));
+jest.mock('@/app/lib/prisma', () => ({ journalEntry: { create: jest.fn(), findMany: jest.fn() } }));
 
 const mockCreate = prisma.journalEntry.create as jest.Mock;
+const mockFindMany = prisma.journalEntry.findMany as jest.Mock;
 let ip = 0;
 
-function upload(file?: File) {
+const TZ = 'America/New_York';
+
+type Row = Record<string, unknown> & { createdAt: Date; userId: string };
+/** In-memory journal table, so export → upload → upload can run end to end. */
+let table: Row[] = [];
+
+function upload(file?: File, tz: string | null = TZ) {
   ip += 1;
   const form = new FormData();
   if (file) form.append('file', file);
+  if (tz !== null) form.append('tz', tz);
   return new NextRequest('http://localhost/api/upload', {
     method: 'POST',
     headers: { 'x-forwarded-for': `10.3.0.${ip}` },
     body: form,
+  });
+}
+
+function exportRequest() {
+  ip += 1;
+  return new NextRequest(`http://localhost/api/export?tz=${encodeURIComponent(TZ)}`, {
+    headers: { 'x-forwarded-for': `10.3.0.${ip}` },
   });
 }
 
@@ -37,12 +53,44 @@ const twoEntries = [
   'and more',
 ].join('\n');
 
+const row = (createdAt: Date, fields: Record<string, unknown>): Row => ({
+  id: `e-${createdAt.getTime()}`,
+  userId: 'user-1',
+  createdAt,
+  updatedAt: createdAt,
+  whatWentWell: '',
+  whatILearned: '',
+  whatWouldDoDifferently: '',
+  nextStep: '',
+  timeJournaling: '',
+  customTitles: {},
+  dynamicFields: {},
+  ...fields,
+});
+
+/** The answer-bearing part of a row, for comparing before and after a round trip. */
+const content = ({ createdAt, whatWentWell, whatILearned, whatWouldDoDifferently, nextStep, timeJournaling, dynamicFields }: Row) => ({
+  createdAt, whatWentWell, whatILearned, whatWouldDoDifferently, nextStep, timeJournaling, dynamicFields,
+});
+
 describe('POST /api/upload', () => {
   beforeEach(() => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     jest.spyOn(console, 'error').mockImplementation(() => {});
     (getServerSession as jest.Mock).mockResolvedValue({ user: { id: 'user-1' } });
-    mockCreate.mockReset().mockImplementation(({ data }) => Promise.resolve({ id: 'e1', ...data }));
+    table = [];
+    mockCreate.mockReset().mockImplementation(({ data }) => {
+      const created = { id: `new-${table.length}`, updatedAt: data.createdAt, ...data };
+      table.push(created);
+      return Promise.resolve(created);
+    });
+    mockFindMany.mockReset().mockImplementation(({ where }) => {
+      const { gte, lte, lt } = where.createdAt ?? {};
+      const rows = table.filter(
+        r => r.userId === where.userId && (!gte || r.createdAt >= gte) && (!lte || r.createdAt <= lte) && (!lt || r.createdAt < lt)
+      );
+      return Promise.resolve([...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()));
+    });
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -51,10 +99,11 @@ describe('POST /api/upload', () => {
     const res = await POST(upload(md(twoEntries)));
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual(expect.objectContaining({ entriesCount: 2 }));
+    expect(await res.json()).toEqual({ added: 2, skipped: 0, failed: 0 });
     expect(mockCreate).toHaveBeenCalledTimes(2);
     const [first, second] = mockCreate.mock.calls.map(([arg]) => arg.data);
     expect(first.userId).toBe('user-1');
+    // Older formats keep today's reading (12:00 server time) until US038b.
     expect(first.createdAt).toEqual(new Date(2026, 3, 3, 12, 0, 0));
     expect(first.dynamicFields).toEqual({ 'What went well today?': 'Shipped the fix', 'Exercise?': 'Ran 5k\n' });
     expect(second.userId).toBe('user-1');
@@ -62,16 +111,107 @@ describe('POST /api/upload', () => {
     expect(second.dynamicFields).toEqual({ 'What did I learn today?': 'Closures\nand more' });
   });
 
+  it('A file from Download can be uploaded again', async () => {
+    const original = [
+      row(new Date(Date.UTC(2026, 11, 7, 15, 0, 0, 250)), {
+        whatWentWell: 'Shipped the fix',
+        nextStep: 'Rest',
+        customTitles: { whatWentWell: 'Wins today', customField_1_title: 'Exercise?' },
+        dynamicFields: { customField_1: 'Ran 5k' },
+      }),
+      row(new Date(Date.UTC(2026, 11, 6, 2, 30, 15)), { whatILearned: 'Closures' }),
+    ];
+    table = [...original];
+    const file = await (await EXPORT(exportRequest())).text();
+    table = []; // e.g. a new account
+
+    const res = await POST(upload(md(file)));
+
+    expect(await res.json()).toEqual({ added: 2, skipped: 0, failed: 0 });
+    const byTime = (rows: Row[]) => [...rows].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map(content);
+    expect(byTime(table)).toEqual(byTime(original));
+    expect(table.find(r => r.whatWentWell === 'Shipped the fix')!.customTitles).toEqual({
+      whatWentWell: 'Wins today',
+      nextStep: 'What’s my next step?',
+      customField_1_title: 'Exercise?',
+    });
+  });
+
+  it('Answers survive the round trip character for character', async () => {
+    const answer = [
+      '  indented, trailing  ',
+      '### not a question',
+      '---',
+      '## Journal Entry Friday, 1/1/2027',
+      '<!-- jourin:entry {"v":1} -->',
+      '\\backslash',
+      '<script>alert(1)</script> <button>Go</button> &amp; <b>bold</b>',
+      '',
+      'last line with a blank one before',
+      '',
+    ].join('\n');
+    table = [row(new Date(Date.UTC(2026, 11, 7, 15)), { whatWentWell: answer, dynamicFields: { customField_1: '---' }, customTitles: { customField_1_title: 'Dashes' } })];
+    const file = await (await EXPORT(exportRequest())).text();
+    table = [];
+
+    await POST(upload(md(file)));
+
+    expect(table).toHaveLength(1);
+    expect(table[0].whatWentWell).toBe(answer);
+    expect(table[0].dynamicFields).toEqual({ customField_1: '---' });
+  });
+
+  it('Uploading the same file twice adds no duplicates', async () => {
+    table = [row(new Date(Date.UTC(2026, 11, 7, 15)), { whatWentWell: 'Once' })];
+    const file = await (await EXPORT(exportRequest())).text();
+
+    const first = await POST(upload(md(file)));
+    const second = await POST(upload(md(file)));
+
+    expect(await first.json()).toEqual({ added: 0, skipped: 1, failed: 0 });
+    expect(await second.json()).toEqual({ added: 0, skipped: 1, failed: 0 });
+    expect(table).toHaveLength(1);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['not a markdown file', md('# Journal Entry - 4/3/2026\n### Q\nA', 'history.txt'), 'Invalid file type. Only .md and .markdown files are allowed.'],
-    ['over 10 MB', new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'big.md', { type: 'text/markdown' }), 'File too large. Maximum size is 10MB.'],
-    ['with a <script> block', md('# Journal Entry - 4/3/2026\n### Q\n<script>alert(1)</script>'), 'Potentially dangerous content detected'],
-    ['with a <button> block', md('# Journal Entry - 4/3/2026\n### Q\n<button>Go</button>'), 'Potentially dangerous content detected'],
+    ['over 4 MB', new File([new Uint8Array(4 * 1024 * 1024 + 1)], 'big.md', { type: 'text/markdown' }), 'File too large. Maximum size is 4 MB.'],
   ])('Invalid files are refused (%s)', async (_case, file, reason) => {
     const res = await POST(upload(file));
 
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: reason });
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('accepts a file of exactly 4 MB', async () => {
+    const head = '# Journal Entry - 4/3/2026\n### Q\n';
+    const text = head + 'a'.repeat(4 * 1024 * 1024 - head.length);
+    expect(new Blob([text]).size).toBe(4 * 1024 * 1024);
+    const res = await POST(upload(md(text)));
+
+    expect(await res.json()).toEqual({ added: 1, skipped: 0, failed: 0 });
+  });
+
+  it.each([
+    ['a <script> block', '<script>alert(1)</script>'],
+    ['a <button> block', '<button>Go</button>'],
+  ])('Text is never filtered: an answer with %s is stored unchanged', async (_case, text) => {
+    const res = await POST(upload(md(`# Journal Entry - 4/3/2026\n### Q\n${text}`)));
+
+    expect(res.status).toBe(200);
+    expect(mockCreate.mock.calls[0][0].data.dynamicFields).toEqual({ Q: text });
+  });
+
+  it.each([
+    ['no time zone', null],
+    ['an unknown time zone', 'Mars/Olympus'],
+  ])('refuses an upload with %s', async (_case, tz) => {
+    const res = await POST(upload(md(twoEntries), tz));
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Invalid upload request' });
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
@@ -83,7 +223,16 @@ describe('POST /api/upload', () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
-  it.todo('A file from Download can be uploaded again');
+  it('reports entries that could not be saved, without internal details', async () => {
+    mockCreate.mockRejectedValueOnce(new Error('P2002 unique constraint on _id'));
+
+    const res = await POST(upload(md(twoEntries)));
+
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(JSON.parse(text)).toEqual({ added: 1, skipped: 0, failed: 1 });
+    expect(text).not.toContain('P2002');
+  });
 
   it('Signed-out calls to user data are refused', async () => {
     (getServerSession as jest.Mock).mockResolvedValue(null);

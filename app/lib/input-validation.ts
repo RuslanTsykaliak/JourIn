@@ -1,8 +1,9 @@
+import { MAX_UPLOAD_BYTES, UPLOAD_TOO_LARGE_MESSAGE } from '@/modules/shared/domain/uploadLimit';
+
+/** Uploads are checked for type and size only. Their text is never filtered (it is always rendered escaped). */
 export function validateFileUpload(file: File): { valid: boolean; error?: string } {
-  // Check file size (10MB limit)
-  const MAX_SIZE = 10 * 1024 * 1024;
-  if (file.size > MAX_SIZE) {
-    return { valid: false, error: 'File too large. Maximum size is 10MB.' };
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return { valid: false, error: UPLOAD_TOO_LARGE_MESSAGE };
   }
 
   // Check file extension
@@ -21,42 +22,6 @@ export function validateFileUpload(file: File): { valid: boolean; error?: string
   }
 
   return { valid: true };
-}
-
-export async function sanitizeMarkdownContent(content: string): Promise<{ safe: boolean; content?: string; error?: string }> {
-  // Check for embedded HTML/script blocks. Plain words like "javascript:", "profile:" or "x = y" are
-  // ordinary journal text and must pass; the text is never rendered as HTML.
-  const dangerousPatterns = [
-    /<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi,
-    /<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi,
-    /<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi,
-    /<embed\b[^<]*(?:(?!<\/embed>)<[^<]*)*<\/embed>/gi,
-    /<form\b[^<]*(?:(?!<\/form>)<[^<]*)*<\/form>/gi,
-    /<input\b[^<]*(?:(?!<\/input>)<[^<]*)*<\/input>/gi,
-    /<button\b[^<]*(?:(?!<\/button>)<[^<]*)*<\/button>/gi,
-    /data:text\/html/gi,
-    /vbscript:/gi,
-  ];
-
-  for (const pattern of dangerousPatterns) {
-    if (pattern.test(content)) {
-      return { safe: false, error: 'Potentially dangerous content detected' };
-    }
-  }
-
-  // Check for excessive content length
-  if (content.length > 1000000) { // 1MB of text
-    return { safe: false, error: 'Content too long' };
-  }
-
-  // Sanitize content by removing any HTML tags (except markdown syntax)
-  const sanitized = content
-    .replace(/<[^>]*>/g, '') // Remove HTML tags
-    .replace(/&lt;/g, '<')   // Restore escaped less-than signs
-    .replace(/&gt;/g, '>')   // Restore escaped greater-than signs
-    .replace(/&amp;/g, '&'); // Restore escaped ampersands
-
-  return { safe: true, content: sanitized };
 }
 
 export function generateSecureFilename(originalName: string): string {

@@ -5,7 +5,7 @@ import { DEFAULT_QUESTION_KEYS, DEFAULT_QUESTION_TITLES } from './entry';
 export type AnsweredQuestion = { key: string; title: string; answer: string };
 
 /** Keys on a stored entry that are never answers. */
-const METADATA_KEYS = new Set([
+export const METADATA_KEYS = new Set([
   'timestamp', 'customTitles', 'userGoal', 'promptTemplate', 'dynamicFields',
   'id', 'userId', 'createdAt', 'updatedAt', 'clientId',
 ]);

@@ -85,44 +85,72 @@ describe('UploadHistoryButton', () => {
   });
 
   test('handles successful upload', async () => {
-    const mockResponse = {
+    (fetch as jest.Mock).mockResolvedValueOnce({
       ok: true,
-      json: () => Promise.resolve({
-        message: 'Successfully uploaded 2 journal entries',
-        entriesCount: 2,
-        entries: []
-      })
-    };
-    
-    (fetch as jest.Mock).mockResolvedValueOnce(mockResponse);
-
-    // Mock window.location.reload
+      json: () => Promise.resolve({ added: 2, skipped: 1, failed: 0 }),
+    });
+    const onImported = jest.fn();
     const reloadSpy = jest.fn();
-    Object.defineProperty(window, 'location', {
-      value: { reload: reloadSpy },
-      writable: true,
+    Object.defineProperty(window, 'location', { value: { reload: reloadSpy }, writable: true });
+
+    render(<UploadHistoryButton onImported={onImported} />);
+    const hiddenInput = screen.getByLabelText(/upload history file/i) as HTMLInputElement;
+    const file = new File(['# Test Content'], 'test.md', { type: 'text/markdown' });
+
+    fireEvent.change(hiddenInput, { target: { files: [file] } });
+
+    expect(await screen.findByRole('status')).toHaveTextContent('2 entries added, 1 already there, 0 could not be read.');
+    expect(fetch).toHaveBeenCalledWith('/api/upload', {
+      method: 'POST',
+      body: expect.objectContaining({ append: expect.any(Function) }), // FormData is mocked at the top of this file
+    });
+    const form = (FormData as unknown as jest.Mock).mock.results.at(-1)!.value;
+    expect(form.append).toHaveBeenCalledWith('file', file);
+    expect(form.append).toHaveBeenCalledWith('tz', Intl.DateTimeFormat().resolvedOptions().timeZone);
+    expect(onImported).toHaveBeenCalledTimes(1);
+    expect(reloadSpy).not.toHaveBeenCalled(); // the history refreshes in place
+    expect(hiddenInput.value).toBe(''); // the same file can be chosen again
+  });
+
+  test('does not refresh the history when nothing was added', async () => {
+    (fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ added: 0, skipped: 3, failed: 0 }),
+    });
+    const onImported = jest.fn();
+
+    render(<UploadHistoryButton onImported={onImported} />);
+    fireEvent.change(screen.getByLabelText(/upload history file/i), {
+      target: { files: [new File(['x'], 'test.md', { type: 'text/markdown' })] },
+    });
+
+    expect(await screen.findByRole('status')).toHaveTextContent('0 entries added, 3 already there, 0 could not be read.');
+    expect(onImported).not.toHaveBeenCalled();
+  });
+
+  test('shows the server error', async () => {
+    (fetch as jest.Mock).mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      json: () => Promise.resolve({ error: 'No valid journal entries found in file' }),
     });
 
     render(<UploadHistoryButton />);
-    
-    const hiddenInput = screen.getByLabelText(/upload history file/i) as HTMLInputElement;
-    
-    // Create a mock file
-    const file = new File(['# Test Content'], 'test.md', { type: 'text/markdown' });
-    
-    // Simulate file selection
-    fireEvent.change(hiddenInput, { target: { files: [file] } });
-    
-    await waitFor(() => {
-      expect(fetch).toHaveBeenCalledWith('/api/upload', {
-        method: 'POST',
-        body: expect.objectContaining({ append: expect.any(Function) }), // FormData is mocked at the top of this file
-      });
+    fireEvent.change(screen.getByLabelText(/upload history file/i), {
+      target: { files: [new File(['x'], 'test.md', { type: 'text/markdown' })] },
     });
 
-    await waitFor(() => {
-      expect(reloadSpy).toHaveBeenCalled();
-    });
+    expect(await screen.findByRole('status')).toHaveTextContent('No valid journal entries found in file');
+  });
+
+  test('refuses a file over 4 MB before uploading it', async () => {
+    render(<UploadHistoryButton />);
+    const big = new File([new Uint8Array(4 * 1024 * 1024 + 1)], 'big.md', { type: 'text/markdown' });
+
+    fireEvent.change(screen.getByLabelText(/upload history file/i), { target: { files: [big] } });
+
+    expect(await screen.findByRole('status')).toHaveTextContent('File too large. Maximum size is 4 MB.');
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   test('handles upload error gracefully', async () => {
@@ -143,6 +171,7 @@ describe('UploadHistoryButton', () => {
     await waitFor(() => {
       expect(consoleSpy).toHaveBeenCalledWith('Upload error:', expect.any(Error));
     });
+    expect(await screen.findByRole('status')).toHaveTextContent('Upload failed. Please try again.');
 
     consoleSpy.mockRestore();
   });

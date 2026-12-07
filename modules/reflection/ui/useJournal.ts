@@ -22,6 +22,8 @@ export function useJournal() {
 
   const [entries, setEntries] = useState<JournalEntryWithTimestamp[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Bumped by reload() to read the history again (e.g. after an upload).
+  const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
     if (!repository) return;
@@ -48,7 +50,9 @@ export function useJournal() {
     return () => {
       cancelled = true;
     };
-  }, [repository]);
+  }, [repository, reloadCount]);
+
+  const reload = useCallback(() => setReloadCount(count => count + 1), []);
 
   const submitEntry = useCallback(
     async (entry: JournalEntryWithTimestamp): Promise<SubmitEntryResult> => {
@@ -64,5 +68,5 @@ export function useJournal() {
     [repository]
   );
 
-  return { entries, loadError, submitEntry };
+  return { entries, loadError, submitEntry, reload };
 }

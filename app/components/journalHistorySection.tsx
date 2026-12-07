@@ -12,11 +12,13 @@ import UploadHistoryButton from './UploadHistoryButton';
 interface JournalHistorySectionProps {
   /** Newest first. Loading and saving live in useJournal; this section only displays. */
   entries: JournalEntryWithTimestamp[];
+  /** Read the history again, e.g. after an upload added entries. */
+  onImported?: () => void;
 }
 
 const INITIAL_DISPLAY_COUNT = 14;
 
-export default function JournalHistorySection({ entries: pastEntries }: JournalHistorySectionProps) {
+export default function JournalHistorySection({ entries: pastEntries, onImported }: JournalHistorySectionProps) {
 
   const [copyHistorySuccess, setCopyHistorySuccess] = useState<string>('');
   const [displayCount, setDisplayCount] = useState(INITIAL_DISPLAY_COUNT);
@@ -117,7 +119,7 @@ export default function JournalHistorySection({ entries: pastEntries }: JournalH
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-2xl xs:text-3xl sm:text-4xl md:text-5xl font-extrabold text-gray-100">Your Journey</h2>
           <div className="flex gap-2">
-            <UploadHistoryButton />
+            <UploadHistoryButton onImported={onImported} />
             <DownloadHistoryButton />
           </div>
         </div>

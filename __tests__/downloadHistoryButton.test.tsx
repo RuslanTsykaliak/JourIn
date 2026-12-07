@@ -14,6 +14,9 @@ jest.mock('next-auth/react', () => ({
   }))
 }));
 
+// The export reads days and times in the browser's time zone.
+const TZ = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
+
 describe('DownloadHistoryButton', () => {
   let mockCreateElement: jest.Mock;
   let mockAppendChild: jest.Mock;
@@ -181,7 +184,7 @@ describe('DownloadHistoryButton', () => {
     fireEvent.click(downloadButton);
     
     await waitFor(() => {
-      expect(fetch).toHaveBeenCalledWith('/api/export?format=markdown');
+      expect(fetch).toHaveBeenCalledWith(`/api/export?format=markdown&tz=${TZ}`);
     });
 
     await waitFor(() => {
@@ -251,12 +254,13 @@ describe('DownloadHistoryButton', () => {
     fireEvent.click(downloadButton);
     
     await waitFor(() => {
-      expect(fetch).toHaveBeenCalledWith('/api/export?format=markdown');
+      expect(fetch).toHaveBeenCalledWith(`/api/export?format=markdown&tz=${TZ}`);
     });
 
     await waitFor(() => {
       expect(consoleSpy).toHaveBeenCalledWith('Download error:', expect.any(Error));
     });
+    expect(await screen.findByText('Download failed. Please try again.')).toBeInTheDocument();
 
     // Button should return to normal state after error
     await waitFor(() => {
@@ -308,7 +312,7 @@ describe('DownloadHistoryButton', () => {
     fireEvent.click(downloadButton);
     
     await waitFor(() => {
-      expect(fetch).toHaveBeenCalledWith('/api/export?format=markdown');
+      expect(fetch).toHaveBeenCalledWith(`/api/export?format=markdown&tz=${TZ}`);
     });
 
     const anchorIndex = mockCreateElement.mock.calls.findIndex(([tag]) => tag === 'a');
