@@ -230,6 +230,30 @@ describe('markdownCodec', () => {
     expect(decoded.entries.map(e => e.answers[0].answer)).toEqual(['kept']);
   });
 
+  it('keeps a heading-like line inside an older entry as answer text, even next to a Download', () => {
+    const download = encodeHistory([entry({ whatWentWell: 'from Download' })], TZ);
+    const older = '# Journal Entry - 4/3/2026\n### Notes\nline1\n## Journal Entry notes\nline3';
+
+    const decoded = decodeHistory(`${download}\n\n${older}`, TZ);
+
+    expect(decoded).toMatchObject({ headingsFound: 2, failed: 0 });
+    expect(decoded.entries[1].answers).toEqual([{ key: 'customField_1', title: 'Notes', answer: 'line1\n## Journal Entry notes\nline3' }]);
+  });
+
+  it('still counts a marker-less Download heading after an older entry as failed', () => {
+    const download = encodeHistory([entry({ whatWentWell: 'kept' }), entry({ whatILearned: 'marker removed' }, AT - 86_400_000)], TZ).split('\n');
+    const markers = download.map((line, i) => (line.startsWith(ENTRY_MARKER_PREFIX) ? i : -1)).filter(i => i >= 0);
+    const secondEntry = download.slice(markers[1] - 1);
+    secondEntry.splice(1, 1); // drop its marker
+    const firstEntry = download.slice(0, markers[1] - 1).join('\n');
+    const text = `${firstEntry}\n# Journal Entry - 4/3/2026\n### Notes\nolder\n\n${secondEntry.join('\n')}`;
+
+    const decoded = decodeHistory(text, TZ);
+
+    expect(decoded).toMatchObject({ headingsFound: 3, failed: 1 });
+    expect(decoded.entries.map(e => e.answers[0].answer)).toEqual(['kept', 'older']);
+  });
+
   it('still reads a whole file of old server exports (no markers) by the older rules', () => {
     const old = '## Journal Entry Monday, 12/7/2026, 10:00:00 AM\n\n### Wins\nShipped\n\n---\n\n## Journal Entry Sunday, 12/6/2026, 10:00:00 AM\n\n### Wins\nRested\n\n---';
     expect(decodeHistory(old, TZ)).toMatchObject({ headingsFound: 2, failed: 0 });

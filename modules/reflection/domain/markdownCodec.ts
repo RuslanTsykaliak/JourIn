@@ -271,7 +271,9 @@ export function decodeHistory(text: string, timeZone: string): DecodedHistory {
       current = { kind: 'v1', body: [] };
       continue;
     }
-    if (hasMarkers && line.startsWith(HEADING_PREFIX)) {
+    // Older formats don't escape answers: inside an older entry only a full export heading (date and time) ends it.
+    const cutsOlderEntry = current?.kind !== 'legacy' || OLD_EXPORT_HEADING.test(line.trim());
+    if (hasMarkers && line.startsWith(HEADING_PREFIX) && cutsOlderEntry) {
       finish();
       result.headingsFound++;
       current = { kind: 'unreadable' };
