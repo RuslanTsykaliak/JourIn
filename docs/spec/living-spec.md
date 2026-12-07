@@ -593,7 +593,7 @@ Feature: Streak
 **STATUS**
 - Guest streak counts consecutive days with a saved entry: covered by `fireUp.test.ts: should start a new streak at 1 for the first post`, `should not increment streak for multiple posts on the same day`, `should increment streak for a post on a consecutive day` and `should reset streak if a day is missed when posting`.
 - A missed day shows 0 before the next save: covered by `fireUp.test.ts: should reset streak to 0 when user misses a day without posting` and `streakCounter.test.tsx: should reset streak counter if a day is missed`.
-- Signed-in streak is kept on the server: NO TEST.
+- Signed-in streak is kept on the server: covered by `api/streak.route.test.ts: Signed-in streak is kept on the server (POST: first save ever starts at 1 | a save the day after the last check-in adds 1 | a second save on the same day keeps the count | a save after a missed day restarts at 1)` and `(GET: last check-in yesterday keeps the count | last check-in today keeps the count | last check-in more than 1 day ago returns 0)`. These pin today's server-time-zone day boundaries.
 - The header shows the new streak after a save: covered by `streakCounter.test.tsx: should update streak counter when a new prompt is generated`.
 - a signed-in entry that fails to save does not move the streak: covered by `infiniteEntry.test.tsx`, same name.
 - a saved entry is not reported as unsaved when the streak update fails: covered by `infiniteEntry.test.tsx`, same name.
@@ -761,7 +761,12 @@ Feature: Question titles and extra questions on the server
     Then the response is 500 "Internal server error" without internal details   # today: also returns "details": error.message (US026)
 ```
 
-**STATUS:** NO TEST for all 5.
+**STATUS**
+- GET returns the user's questions: covered by `api/customTitles.route.test.ts: GET returns the user's questions` and `GET returns the user's questions (null titles and no extra questions when never saved)`.
+- POST saves titles and the question list: covered by `api/customTitles.route.test.ts: POST saves titles and the question list`.
+- Missing titles are refused: covered by `api/customTitles.route.test.ts: Missing titles are refused (missing | not an object)`.
+- Signed-out requests are refused: covered by `api/customTitles.route.test.ts: Signed-out requests are refused`.
+- A database error returns a generic message: TODO (US026), `it.todo` in `api/customTitles.route.test.ts: A database error returns a generic message`.
 
 **QUESTIONS**
 1. US026 is open: the 500 response leaks `error.message`.
