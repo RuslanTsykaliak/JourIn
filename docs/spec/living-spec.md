@@ -917,28 +917,30 @@ Feature: Header
 
 ## Summary
 
-| Feature | Scenarios | Covered | No test | Questions |
+Updated by the Developer (US037) after US038a/b, US039–US042 and US045. Upload has 6 scenarios and Account 12 (the draft table counted 7 and 13). Storage now has 10, because US042 replaced one scenario with three.
+
+| Feature | Scenarios | Covered | Todo | No test |
 |---|---|---|---|---|
-| Reflection questions | 15 | 10 | 5 | 3 |
-| Draft and submit | 8 | 8 | 0 | 1 |
-| Time Journaling | 4 | 0 | 4 | 4 |
-| Guest vs signed-in storage | 8 | 8 | 0 | 3 |
-| Account and session | 13 | 7 | 6 | 6 |
-| Generate Post Prompt / Post | 9 | 8 | 1 | 2 |
-| History | 7 | 5 | 2 | 4 |
-| Download (export) | 6 | 3 | 3 | 3 |
-| Upload (import) | 7 | 3 | 4 | 5 |
-| Weekly Summary (journal) | 6 | 5 | 1 | 2 |
-| Streak and rewards | 8 | 5 | 3 | 3 |
-| User goal | 4 | 1 | 3 | 2 |
-| Habits | 7 | 2 | 5 | 6 |
-| Prompt template editor | 5 | 4 | 1 | 2 |
-| Custom titles API | 5 | 0 | 5 | 4 |
-| Feedback | 4 | 0 | 4 | 4 |
-| Coach (paused) | 3 | 0 | 3 | 3 |
-| Security rules | 7 | 5 | 2 | 5 |
-| Header / shell | 3 | 0 | 3 | 1 |
-| **Total** | **129** | **74** | **55** | **63** |
+| Reflection questions | 15 | 15 | 0 | 0 |
+| Draft and submit | 8 | 8 | 0 | 0 |
+| Time Journaling | 4 | 4 | 0 | 0 |
+| Guest vs signed-in storage | 10 | 10 | 0 | 0 |
+| Account and session | 12 | 10 | 0 | 2 (forgot / reset password, waiting for the email-provider story) |
+| Generate Post Prompt / Post | 9 | 9 | 0 | 0 |
+| History | 7 | 7 | 0 | 0 |
+| Download (export) | 6 | 6 | 0 | 0 |
+| Upload (import) | 6 | 6 | 0 | 0 (scenarios need a rewrite after US038a/b) |
+| Weekly Summary (journal) | 6 | 6 | 0 | 0 |
+| Streak and rewards | 8 | 8 | 0 | 0 |
+| User goal | 4 | 4 | 0 | 0 |
+| Prompt template editor | 5 | 5 | 0 | 0 |
+| Custom titles API | 5 | 4 | 1 (US026) | 0 |
+| Feedback | 4 | 4 | 0 | 0 |
+| Security rules | 7 | 7 | 0 | 0 |
+| Header / shell | 3 | 3 | 0 | 0 |
+| **Total (active)** | **119** | **116** | **1** | **2** |
+| Habits (ON HOLD) | 7 | 2 (older tests) | 0 | 5 |
+| Coach (ON HOLD) | 3 | 0 | 0 | 3 |
 
 ### Proposed order for the Developer to add missing tests (user-data API routes first)
 Route tests use `/** @jest-environment node */`, a real `Request` and mocked Prisma. Each `@known-bug` scenario is an `it.todo` until its fix story exists.
