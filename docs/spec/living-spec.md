@@ -397,7 +397,7 @@ Feature: Viewing past entries
 - Copy Prompt copies a Post Prompt for one entry: covered by `journalHistorySection.test.tsx: should copy a default prompt to the clipboard`.
 - Copy All History copies every entry (guest): covered by `journalHistorySection.test.tsx: should copy all history to the clipboard`.
 - Copy All History for a signed-in user copies only answers: covered by `journalHistorySection.test.tsx: Copy All History for a signed-in user copies only answers`, `Copy All History lists a signed-in extra question under its title` and `Copy All History matches each entry's Copy Text` (US039).
-- Signed-in history shows extra questions with their stored titles: NO TEST.
+- Signed-in history shows extra questions with their stored titles: covered by `signedInHistory.test.tsx: Signed-in history shows extra questions with their stored titles`.
 
 **QUESTIONS**
 1. Resolved by US039: signed-in Copy All History lists only questions and answers.
