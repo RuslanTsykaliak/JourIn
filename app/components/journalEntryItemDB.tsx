@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { JournalEntries, JournalEntryWithTimestamp, JournalCoreFields, JournalEntryForDisplay, defaultTitles } from '../types';
+import { JournalEntries, JournalEntryWithTimestamp, JournalEntryForDisplay } from '../types';
 import { generatePromptText } from '../utils/generatePromptText';
+import { answeredQuestions, formatEntryText } from '@/modules/reflection/domain/entryText';
 
 interface JournalEntryItemProps {
   entry: JournalEntryWithTimestamp;
@@ -12,41 +13,9 @@ const JournalEntryItemDB: React.FC<JournalEntryItemProps> = ({ entry }) => {
 
   const displayEntry = entry as JournalEntryForDisplay;
 
-  const getAllDisplayFields = () => {
-    const fields: { key: string; value: string; title: string }[] = [];
-    const addedKeys = new Set<string>();
-
-    const keysToDisplay: (keyof JournalCoreFields)[] = [
-      'whatWentWell',
-      'whatILearned',
-      'whatWouldDoDifferently',
-      'nextStep',
-      'timeJournaling'
-    ];
-
-    keysToDisplay.forEach(key => {
-      const value = displayEntry[key];
-      if (value && value.trim() !== '' && !addedKeys.has(key)) {
-        const title = (displayEntry.customTitles && displayEntry.customTitles[key]) ? displayEntry.customTitles[key] : defaultTitles[key];
-        fields.push({ key, value, title });
-        addedKeys.add(key);
-      }
-    });
-
-    const dynamicFields = displayEntry.dynamicFields;
-    if (dynamicFields && typeof dynamicFields === 'object') {
-      Object.keys(dynamicFields).forEach(key => {
-        const value = dynamicFields[key];
-        const title = (displayEntry.customTitles && displayEntry.customTitles[`${key}_title`]) ? displayEntry.customTitles[`${key}_title`] : key;
-        if (value && value.trim() !== '' && !addedKeys.has(key)) {
-          fields.push({ key, value, title });
-          addedKeys.add(key);
-        }
-      });
-    }
-
-    return fields;
-  };
+  // The answered questions, each under the title it was saved with (shared with Copy All History).
+  const getAllDisplayFields = () =>
+    answeredQuestions(entry).map(({ key, title, answer }) => ({ key, title, value: answer }));
 
   const copyPastEntryPromptToClipboard = async () => {
     try {
@@ -66,12 +35,7 @@ const JournalEntryItemDB: React.FC<JournalEntryItemProps> = ({ entry }) => {
   };
 
   const copyPastEntryTextToClipboard = async () => {
-    const fields = getAllDisplayFields();
-    const entryContent = fields
-      .map(field => `${field.title}:\n${field.value}`)
-      .join('\n\n');
-
-    const textToCopy = `--- Journal Entry ${new Date(displayEntry.timestamp).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })} ---\n${entryContent}`;
+    const textToCopy = formatEntryText(entry);
 
     try {
       await navigator.clipboard.writeText(textToCopy);

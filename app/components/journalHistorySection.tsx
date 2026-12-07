@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from 'react';
-import { JournalEntryWithTimestamp, defaultTitles } from '../types';
+import { JournalEntryWithTimestamp } from '../types';
+import { formatHistoryText } from '@/modules/reflection/domain/entryText';
 import { getStartOfWeek, getEndOfWeek, generateWeeklySummary as generateWeeklySummaryUtil } from '../utils/weeklySummaryUtils';
 import DynamicJournalEntryItem from './DynamicJournalEntryItem';
 import { weeklyPromptTemplate } from '../lib/weeklyPromptTemplate';
@@ -54,29 +55,7 @@ export default function JournalHistorySection({ entries: pastEntries }: JournalH
 
 
   const copyAllHistoryToClipboard = async () => {
-    const formattedHistory = pastEntries.map(entry => {
-      const titles = { ...defaultTitles, ...entry.customTitles };
-
-      const entryContent = Object.keys(entry)
-        .filter(key => {
-          if (key === 'timestamp' || key === 'customTitles' || key.endsWith('_title')) {
-            return false;
-          }
-          const value = entry[key];
-          if (typeof value === 'string') {
-            return value.trim() !== '';
-          }
-          return !!value;
-        })
-        .map(key => {
-          const title = entry[`${key}_title`] || titles[key] || key;
-          const value = entry[key];
-          return `${title}:\n${value}`;
-        })
-        .join('\n\n');
-
-      return `--- Journal Entry ${new Date(entry.timestamp).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })} ---\n${entryContent}`;
-    }).join('\n\n');
+    const formattedHistory = formatHistoryText(pastEntries);
 
     try {
       await navigator.clipboard.writeText(formattedHistory);

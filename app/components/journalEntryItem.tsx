@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { JournalEntryWithTimestamp, defaultTitles } from '../types';
+import { JournalEntryWithTimestamp } from '../types';
 import { generatePromptText } from '../utils/generatePromptText';
+import { answeredQuestions, formatEntryText } from '@/modules/reflection/domain/entryText';
 
 interface JournalEntryItemProps {
   entry: JournalEntryWithTimestamp;
@@ -10,57 +11,9 @@ const JournalEntryItem: React.FC<JournalEntryItemProps> = ({ entry }) => {
   const [copyPastEntryPromptSuccess, setCopyPastEntryPromptSuccess] = useState<number | null>(null);
   const [copyPastEntryTextSuccess, setCopyPastEntryTextSuccess] = useState<number | null>(null);
 
-  // Helper function to get all fields to display, including custom fields from customTitles
-  const getAllDisplayFields = () => {
-    const fields: { key: string; value: string; title: string }[] = [];
-    const titles = { ...defaultTitles, ...entry.customTitles };
-    const addedKeys = new Set<string>();
-
-    // Get standard fields from top level
-    Object.keys(entry)
-      .filter(key => {
-        if (key === 'timestamp' || key === 'customTitles' || key.endsWith('_title') || key === 'userGoal') {
-          return false;
-        }
-        const value = entry[key];
-        if (typeof value === 'string') {
-          return value.trim() !== '';
-        }
-        return !!value;
-      })
-      .forEach(key => {
-        if (!addedKeys.has(key)) {
-          const title = (entry[`${key}_title`] as string) || titles[key] || key;
-          const value = entry[key] as string || ''; // Ensure value is string or empty
-          fields.push({ key, value, title });
-          addedKeys.add(key);
-        }
-      });
-
-    // Get custom fields from customTitles object
-    if (entry.customTitles && typeof entry.customTitles === 'object') { // Check if customTitles exists and is an object
-            Object.keys(entry.customTitles!)
-        .filter(key => {
-          // Only include custom fields (like customField_0), not the standard title overrides
-          const customTitleValue = entry.customTitles![key];
-          return key.startsWith('customField_') && !key.endsWith('_title') && customTitleValue !== undefined && customTitleValue !== null;
-        })
-        .forEach(key => {
-          if (!addedKeys.has(key)) {
-            const value = entry[key] as string || ''; // Always get value from entry
-            const titleKey = `${key}_title`;
-            const title = (entry.customTitles![titleKey] as string) || (entry[titleKey] as string) || key;
-
-            if (value && value.trim() !== '') { // Ensure the value is not empty
-              fields.push({ key, value, title });
-              addedKeys.add(key);
-            }
-          }
-        });
-    }
-
-    return fields;
-  };
+  // The answered questions, each under the title it was saved with (shared with Copy All History).
+  const getAllDisplayFields = () =>
+    answeredQuestions(entry).map(({ key, title, answer }) => ({ key, title, value: answer }));
 
   const copyPastEntryPromptToClipboard = async () => {
     const promptToCopy = generatePromptText(entry, entry.customTitles || {}, entry.promptTemplate); // Pass empty object if undefined
@@ -74,12 +27,7 @@ const JournalEntryItem: React.FC<JournalEntryItemProps> = ({ entry }) => {
   };
 
   const copyPastEntryTextToClipboard = async () => {
-    const fields = getAllDisplayFields();
-    const entryContent = fields
-      .map(field => `${field.title}:\n${field.value}`)
-      .join('\n\n');
-
-    const textToCopy = `--- Journal Entry ${new Date(entry.timestamp).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })} ---\n${entryContent}`;
+    const textToCopy = formatEntryText(entry);
 
     try {
       await navigator.clipboard.writeText(textToCopy);

@@ -198,42 +198,89 @@ describe('JournalHistorySection', () => {
     });
   });
 
-  it('should copy all history to the clipboard', async () => {
-    render(<JournalHistorySection entries={mockPastEntries} />);
+  describe('Copy All History (US039)', () => {
+    const FORBIDDEN = ['id', 'userId', 'createdAt', 'updatedAt', 'dynamicFields', 'customTitles', 'userGoal', '[object Object]'];
+    const copiedText = () => (navigator.clipboard.writeText as jest.Mock).mock.calls.at(-1)![0] as string;
 
-    await waitFor(() => {
-      expect(screen.getAllByText(/^Journal Entry /)[0]).toBeInTheDocument();
+    const serverEntry = (timestamp: number, whatWentWell: string) =>
+      ({
+        id: `e-${timestamp}`,
+        userId: 'u1',
+        createdAt: new Date(timestamp).toISOString(),
+        updatedAt: new Date(timestamp).toISOString(),
+        timestamp,
+        whatWentWell,
+        whatILearned: '',
+        whatWouldDoDifferently: '',
+        nextStep: '',
+        dynamicFields: { customField_1: 'Ran 5k' },
+        customTitles: { customField_1_title: 'Exercise?' },
+      }) as unknown as JournalEntryWithTimestamp;
+
+    const signedIn = () =>
+      (jest.requireMock('next-auth/react').useSession as jest.Mock).mockReturnValue({
+        data: { user: { id: 'u1' } },
+        status: 'authenticated',
+      });
+
+    afterEach(() =>
+      (jest.requireMock('next-auth/react').useSession as jest.Mock).mockReturnValue({ data: null, status: 'unauthenticated' })
+    );
+
+    it('Copy All History for a signed-in user copies only answers', async () => {
+      signedIn();
+      const entry = serverEntry(1678886400000, 'Shipped the fix');
+      render(<JournalHistorySection entries={[entry]} />);
+
+      fireEvent.click(screen.getByRole('button', { name: /copy all history/i }));
+
+      await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
+      expect(copiedText()).toBe(
+        `--- Journal Entry ${formatEntryDate(entry.timestamp)} ---\n${defaultTitles.whatWentWell}:\nShipped the fix\n\nExercise?:\nRan 5k`
+      );
+      const lines = copiedText().split('\n');
+      for (const word of FORBIDDEN) {
+        expect(lines.some(line => line.startsWith(`${word}:`) || line.includes('[object Object]'))).toBe(false);
+      }
+      expect(screen.getByText('History copied!')).toBeInTheDocument();
     });
 
-    const copyAllHistoryButton = screen.getByRole('button', { name: /copy all history/i });
-    fireEvent.click(copyAllHistoryButton);
+    it('Copy All History lists a signed-in extra question under its title', async () => {
+      signedIn();
+      render(<JournalHistorySection entries={[serverEntry(1678886400000, 'Shipped')]} />);
 
-    await waitFor(() => {
-      const formattedHistory = mockPastEntries.map(entry => {
-        const titles = { ...defaultTitles, ...entry.customTitles };
-        
-        const entryContent = Object.keys(entry)
-          .filter(key => {
-            if (key === 'timestamp' || key === 'customTitles' || key.endsWith('_title')) {
-              return false;
-            }
-            const value = entry[key];
-            if (typeof value === 'string') {
-              return value.trim() !== '';
-            }
-            return !!value;
-          })
-          .map(key => {
-            const title = entry[`${key}_title`] || titles[key] || key;
-            const value = entry[key];
-            return `${title}:\n${value}`;
-          })
-          .join('\n\n');
+      fireEvent.click(screen.getByRole('button', { name: /copy all history/i }));
 
-        return `--- Journal Entry ${formatEntryDate(entry.timestamp)} ---\n${entryContent}`;
-      }).join('\n\n');
+      await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
+      expect(copiedText()).toContain('Exercise?:\nRan 5k');
+      expect(copiedText()).not.toContain('[object Object]');
+    });
 
-      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(formattedHistory);
+    it('Copy All History matches each entry\'s Copy Text', async () => {
+      const newer: JournalEntryWithTimestamp = {
+        timestamp: 1678886400000, whatWentWell: 'Newer', whatILearned: '', whatWouldDoDifferently: '', nextStep: '',
+        userGoal: 'Find a job', customField_1: 'Ran 5k', customField_1_title: 'Exercise?',
+      };
+      const older: JournalEntryWithTimestamp = {
+        timestamp: 1678800000000, whatWentWell: 'Older', whatILearned: 'Jest', whatWouldDoDifferently: '', nextStep: '',
+      };
+      render(<JournalHistorySection entries={[newer, older]} />);
+
+      const copyTextButtons = screen.getAllByRole('button', { name: /copy text/i });
+      fireEvent.click(copyTextButtons[0]);
+      await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledTimes(1));
+      const newerText = copiedText();
+      fireEvent.click(copyTextButtons[1]);
+      await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledTimes(2));
+      const olderText = copiedText();
+
+      fireEvent.click(screen.getByRole('button', { name: /copy all history/i }));
+      await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledTimes(3));
+
+      expect(copiedText()).toBe(`${newerText}\n\n${olderText}`);
+      expect(newerText).toContain('Exercise?:\nRan 5k');
+      expect(copiedText()).not.toContain('userGoal');
+      expect(copiedText()).not.toContain('Find a job');
     });
   });
 
