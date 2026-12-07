@@ -1,4 +1,5 @@
-import { JournalEntryWithTimestamp, defaultTitles } from '../types';
+import { JournalEntryWithTimestamp } from '../types';
+import { answeredQuestions } from '@/modules/reflection/domain/entryText';
 
 // Helper to get the start of the week (Sunday)
 export function getStartOfWeek(date: Date): Date {
@@ -28,29 +29,9 @@ export function generateWeeklySummary(pastEntries: JournalEntryWithTimestamp[], 
     return 'No journal entries found for this week.';
   } else {
     const summary = entriesInWeek.map(entry => {
-      const titles = { ...defaultTitles, ...entry.customTitles };
-      const fields: string[] = [];
-      
-      // Add standard fields if they have content
-      const standardFields = ['whatWentWell', 'whatILearned', 'whatWouldDoDifferently', 'nextStep', 'timeJournaling'];
-      standardFields.forEach(key => {
-        const value = entry[key];
-        if (value && typeof value === 'string' && value.trim() !== '') {
-          const title = titles[key] || key;
-          fields.push(`${title}: ${value}`);
-        }
-      });
-      
-      // Add dynamic fields if they have content
-      if (entry.dynamicFields && typeof entry.dynamicFields === 'object') {
-        Object.entries(entry.dynamicFields).forEach(([key, value]) => {
-          if (value && typeof value === 'string' && value.trim() !== '') {
-            const title = entry.customTitles?.[`${key}_title`] || key;
-            fields.push(`${title}: ${value}`);
-          }
-        });
-      }
-      
+      // Defaults, guest extras (top level) and signed-in extras (dynamicFields), each once, under their saved titles.
+      const fields = answeredQuestions(entry).map(q => `${q.title}: ${q.answer}`);
+
       return `
 ---
 Journal Entry ${new Date(entry.timestamp).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })} ---
