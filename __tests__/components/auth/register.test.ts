@@ -24,6 +24,13 @@ const mockHash = bcrypt.hash as jest.Mock;
 
 const STRONG_PASSWORD = 'Password123!';
 
+function uniqueViolation(target: string) {
+  return Object.assign(new Error(`Unique constraint failed on the constraint: \`${target}\``), {
+    code: 'P2002',
+    meta: { target },
+  });
+}
+
 // Each request gets its own IP so the in-memory register rate limit (5 per IP) never interferes.
 let ipCounter = 0;
 function registerRequest(body: Record<string, unknown>) {
@@ -78,16 +85,89 @@ describe('POST /api/register', () => {
     expect(body).not.toHaveProperty('password');
   });
 
-  it('should return 400 if user already exists', async () => {
-    mockFindUnique.mockResolvedValue({ id: '123', email: 'existing@example.com' });
+  it('Registering with an existing email in different case returns 409', async () => {
+    mockFindUnique.mockResolvedValue({ id: '123', email: 'a@x.com' });
 
-    const res = await POST(registerRequest({ name: 'Test User', email: 'existing@example.com', password: STRONG_PASSWORD }));
+    const res = await POST(registerRequest({ name: 'Test User', email: ' A@X.com ', password: STRONG_PASSWORD }));
 
-    expect(res.status).toBe(400);
-    expect(mockFindUnique).toHaveBeenCalledWith({ where: { email: 'existing@example.com' } });
-    expect(await res.json()).toEqual({ message: 'Email already exists' });
+    expect(res.status).toBe(409);
+    expect(mockFindUnique).toHaveBeenCalledWith({ where: { email: 'a@x.com' } });
+    const text = await res.text();
+    expect(JSON.parse(text)).toEqual({ message: 'An account with this email already exists' });
+    expect(text).not.toMatch(/P2002|prisma|_key|constraint|stack/i);
     expect(mockCreate).not.toHaveBeenCalled();
     expect(mockHash).not.toHaveBeenCalled();
+  });
+
+  it('Registering with an email whose local part is already taken succeeds', async () => {
+    // "a@gmail.com" already owns username "a"; the new user "a@yahoo.com" must get a different one.
+    mockFindUnique.mockResolvedValue(null);
+    mockHash.mockResolvedValue('hashed_password');
+    mockCreate
+      .mockRejectedValueOnce(uniqueViolation('User_username_key'))
+      .mockImplementation(async ({ data }) => ({ id: '456', ...data }));
+
+    const res = await POST(registerRequest({ name: 'Ann', email: 'a@yahoo.com', password: STRONG_PASSWORD }));
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.username).not.toBe('a');
+    expect(body.username).toMatch(/^a-[0-9a-f]{6}$/);
+    expect(mockCreate).toHaveBeenCalledTimes(2);
+    expect(mockCreate.mock.calls[0][0].data.username).toBe('a');
+  });
+
+  it('stores the normalized email for a mixed-case registration', async () => {
+    mockFindUnique.mockResolvedValue(null);
+    mockHash.mockResolvedValue('hashed_password');
+    mockCreate.mockImplementation(async ({ data }) => ({ id: '789', ...data }));
+
+    const res = await POST(registerRequest({ name: 'Ann', email: '  Ann@Example.COM ', password: STRONG_PASSWORD }));
+
+    expect(res.status).toBe(200);
+    expect(mockFindUnique).toHaveBeenCalledWith({ where: { email: 'ann@example.com' } });
+    expect(mockCreate.mock.calls[0][0].data).toMatchObject({ email: 'ann@example.com', username: 'ann' });
+  });
+
+  it('returns 409, not 500, when the unique email index fires in a race', async () => {
+    mockFindUnique.mockResolvedValue(null);
+    mockHash.mockResolvedValue('hashed_password');
+    mockCreate.mockRejectedValue(uniqueViolation('User_email_key'));
+
+    const res = await POST(registerRequest({ name: 'Ann', email: 'a@x.com', password: STRONG_PASSWORD }));
+
+    expect(res.status).toBe(409);
+    const text = await res.text();
+    expect(JSON.parse(text)).toEqual({ message: 'An account with this email already exists' });
+    expect(text).not.toMatch(/P2002|Unique constraint|_key/i);
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns a generic 500 when every username attempt collides', async () => {
+    mockFindUnique.mockResolvedValue(null);
+    mockHash.mockResolvedValue('hashed_password');
+    mockCreate.mockRejectedValue(uniqueViolation('User_username_key'));
+
+    const res = await POST(registerRequest({ name: 'Ann', email: 'a@x.com', password: STRONG_PASSWORD }));
+
+    expect(res.status).toBe(500);
+    const text = await res.text();
+    expect(JSON.parse(text)).toEqual({ message: 'Something went wrong' });
+    expect(text).not.toMatch(/P2002|Unique constraint|_key/i);
+    expect(mockCreate).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ['email', { name: 'Test User', email: 42, password: STRONG_PASSWORD }],
+    ['password', { name: 'Test User', email: 'test@example.com', password: ['Password123!'] }],
+    ['name', { name: { first: 'Ann' }, email: 'test@example.com', password: STRONG_PASSWORD }],
+  ])('should return 400 if %s is not a string', async (_field, body) => {
+    const res = await POST(registerRequest(body));
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ message: 'Missing fields' });
+    expect(mockFindUnique).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -117,6 +197,8 @@ describe('POST /api/register', () => {
     const res = await POST(registerRequest({ name: 'Test User', email: 'test@example.com', password: STRONG_PASSWORD }));
 
     expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ message: 'Something went wrong' });
+    const text = await res.text();
+    expect(JSON.parse(text)).toEqual({ message: 'Something went wrong' });
+    expect(text).not.toContain('Database connection error');
   });
 });

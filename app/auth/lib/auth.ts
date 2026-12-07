@@ -4,6 +4,7 @@ import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import prisma from "../../lib/prisma";
 import bcrypt from "bcrypt";
+import { authorizeCredentials } from "@/modules/identity/application/authorizeCredentials";
 
 export const authOptions: NextAuthOptions = {
   adapter: PrismaAdapter(prisma),
@@ -15,26 +16,10 @@ export const authOptions: NextAuthOptions = {
         password: { label: "password", type: "password" },
       },
       async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) {
-          console.error("Authorization Error: Missing credentials");
-          return null;
-        }
-
-        const user = await prisma.user.findUnique({
-          where: { email: credentials.email },
+        return authorizeCredentials(credentials, {
+          findUserByEmail: (email) => prisma.user.findUnique({ where: { email } }),
+          comparePassword: (plain, hash) => bcrypt.compare(plain, hash),
         });
-
-        if (!user || !user.password) {
-          throw new Error("User not found.");
-        }
-
-        const isValid = await bcrypt.compare(credentials.password, user.password);
-
-        if (!isValid) {
-          throw new Error("Invalid password");
-        }
-
-        return user;
       },
     }),
   ],

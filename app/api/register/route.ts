@@ -4,6 +4,19 @@ import prisma from "../../lib/prisma";
 import bcrypt from "bcrypt";
 import { rateLimitMiddleware, securityHeadersMiddleware, logSecurityEvent } from "../../lib/security";
 import { validateJSONInput } from "../../lib/input-validation";
+import { randomBytes } from "node:crypto";
+import { normalizeEmail } from "@/modules/identity/domain/email";
+import { usernameBase, usernameWithSuffix } from "@/modules/identity/domain/username";
+import { isUniqueViolation } from "@/modules/identity/adapters/prismaErrors";
+
+const DUPLICATE_EMAIL_MESSAGE = "An account with this email already exists";
+const MAX_USERNAME_ATTEMPTS = 3;
+
+function duplicateEmailResponse() {
+  return securityHeadersMiddleware(
+    NextResponse.json({ message: DUPLICATE_EMAIL_MESSAGE }, { status: 409 })
+  );
+}
 
 export async function POST(req: Request) {
   // Convert Request to NextRequest for security middleware
@@ -31,10 +44,14 @@ export async function POST(req: Request) {
       return securityHeadersMiddleware(errorResponse);
     }
 
-    const { name, email, password } = requestData;
+    const { name, email: rawEmail, password } = requestData ?? {};
 
     // Enhanced validation
-    if (!name || !email || !password) {
+    if (
+      typeof name !== "string" || !name ||
+      typeof rawEmail !== "string" || !rawEmail ||
+      typeof password !== "string" || !password
+    ) {
       const errorResponse = NextResponse.json({ message: "Missing fields" }, { status: 400 });
       return securityHeadersMiddleware(errorResponse);
     }
@@ -44,6 +61,8 @@ export async function POST(req: Request) {
       const errorResponse = NextResponse.json({ message: "Name must be between 2 and 50 characters" }, { status: 400 });
       return securityHeadersMiddleware(errorResponse);
     }
+
+    const email = normalizeEmail(rawEmail);
 
     // Validate email format
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -76,22 +95,35 @@ export async function POST(req: Request) {
 
     if (exist) {
       logSecurityEvent('DUPLICATE_REGISTRATION_ATTEMPT', { email }, nextReq);
-      const errorResponse = NextResponse.json({ message: "Email already exists" }, { status: 400 });
-      return securityHeadersMiddleware(errorResponse);
+      return duplicateEmailResponse();
     }
 
     // Hash password with stronger salt rounds
     const hashedPassword = await bcrypt.hash(password, 12);
 
-    // Create user
-    const user = await prisma.user.create({
-      data: {
-        name: name.trim(),
-        email: email.toLowerCase().trim(),
-        password: hashedPassword,
-        username: email.split('@')[0].toLowerCase(),
-      },
-    });
+    // Create user. The username comes from the email's local part, which other
+    // users may share (a@gmail.com vs a@yahoo.com), so retry with a random suffix.
+    const base = usernameBase(email);
+    const createWithUsername = (username: string) =>
+      prisma.user.create({
+        data: {
+          name: name.trim(),
+          email,
+          password: hashedPassword,
+          username,
+        },
+      });
+
+    let user: Awaited<ReturnType<typeof createWithUsername>> | undefined;
+    for (let attempt = 0; attempt < MAX_USERNAME_ATTEMPTS && !user; attempt++) {
+      const username = attempt === 0 ? base : usernameWithSuffix(base, randomBytes(3).toString("hex"));
+      try {
+        user = await createWithUsername(username);
+      } catch (error) {
+        if (!isUniqueViolation(error, "username") || isUniqueViolation(error, "email")) throw error;
+      }
+    }
+    if (!user) throw new Error("No free username after retries");
 
     // Log successful registration
     logSecurityEvent('SUCCESSFUL_REGISTRATION', { 
@@ -111,6 +143,10 @@ export async function POST(req: Request) {
     return securityHeadersMiddleware(successResponse);
 
   } catch (error: unknown) {
+    // A concurrent sign-up with the same email can still hit the unique index.
+    if (isUniqueViolation(error, "email")) {
+      return duplicateEmailResponse();
+    }
     console.error('Registration error:', error);
     logSecurityEvent('REGISTRATION_ERROR', { 
       error: error instanceof Error ? error.message : 'Unknown error' 

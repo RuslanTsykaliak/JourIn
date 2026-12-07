@@ -70,6 +70,24 @@ describe('AuthForm Component - Login Functionality', () => {
     });
   });
 
+  it.each([['CredentialsSignin'], ['User not found.'], ['Invalid password']])(
+    'shows the same generic message whatever the sign-in error is (%s)',
+    async (serverError) => {
+      mockSignIn.mockResolvedValue({ ok: false, error: serverError });
+
+      render(<AuthForm />);
+      const user = userEvent.setup();
+
+      await user.type(screen.getByLabelText(/email/i), 'wrong@example.com');
+      await user.type(screen.getByLabelText(/password/i), 'wrongpass');
+      await user.click(screen.getByRole('button', { name: /login/i }));
+
+      expect(await screen.findByText('Invalid email or password.')).toBeInTheDocument();
+      expect(screen.queryByText(serverError)).not.toBeInTheDocument();
+      expect(mockPush).not.toHaveBeenCalled();
+    }
+  );
+
   it('displays an error message on failed login', async () => {
     mockSignIn.mockImplementation(() =>
       Promise.resolve({ ok: false, error: 'Invalid credentials' })
@@ -83,9 +101,8 @@ describe('AuthForm Component - Login Functionality', () => {
     await user.click(screen.getByRole('button', { name: /login/i }));
 
     await waitFor(async () => {
-      expect(await screen.findByText('Invalid credentials')).toBeInTheDocument();
+      expect(await screen.findByText('Invalid email or password.')).toBeInTheDocument();
     });
-    screen.debug();
     expect(mockPush).not.toHaveBeenCalled();
   });
 
@@ -102,7 +119,7 @@ describe('AuthForm Component - Login Functionality', () => {
     await user.click(screen.getByRole('button', { name: /login/i }));
 
     await waitFor(async () => {
-      expect(await screen.findByText('Invalid credentials')).toBeInTheDocument();
+      expect(await screen.findByText('Invalid email or password.')).toBeInTheDocument();
     });
 
     // New input should clear the error
@@ -110,6 +127,6 @@ describe('AuthForm Component - Login Functionality', () => {
     await user.type(screen.getByLabelText(/email/i), 'test@example.com');
 
     // The error should be gone now
-    expect(screen.queryByText('Invalid credentials')).not.toBeInTheDocument();
+    expect(screen.queryByText('Invalid email or password.')).not.toBeInTheDocument();
   });
 });

@@ -104,7 +104,8 @@ export default function AuthForm() {
       });
 
       if (result?.error) {
-        setError(result.error);
+        // Same message for unknown email and wrong password: never reveal which one it was.
+        setError("Invalid email or password.");
       } else {
         router.push("/");
       }
