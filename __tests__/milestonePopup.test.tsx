@@ -6,6 +6,7 @@ import * as fireUp from '../app/lib/fireUp';
 import { useSession } from 'next-auth/react';
 
 jest.mock('../app/lib/fireUp');
+jest.mock('../app/utils/generatePromptText', () => ({ generatePromptText: jest.fn(() => 'dummy prompt') }));
 
 jest.mock('next-auth/react', () => ({
   ...jest.requireActual('next-auth/react'),
@@ -17,6 +18,15 @@ jest.mock('next/navigation', () => ({
 }));
 
 const POPUP = 'Streak Milestone Achieved';
+const PLACEHOLDER = 'Reflect on your achievements and positive experiences...';
+
+/** Write an answer and save it with "Generate Post Prompt". */
+async function saveEntry(text: string) {
+  const textarea = await screen.findByPlaceholderText(PLACEHOLDER);
+  fireEvent.change(textarea, { target: { value: text } });
+  fireEvent.click(screen.getByRole('button', { name: /Generate Post Prompt/i }));
+  await waitFor(() => expect(textarea).toHaveValue(''));
+}
 
 let serverStreak = 0;
 
@@ -152,6 +162,53 @@ describe('Streak milestone popup', () => {
       Promise.resolve({ ok: true, json: () => Promise.resolve(url === '/api/streak' ? { streak: 7 } : []) })
     );
     await openPage();
+    expectNoPopup();
+  });
+
+  test('A guest save that reaches a milestone shows the popup once', async () => {
+    let guestStreak = 6;
+    (useSession as jest.Mock).mockReturnValue({ data: null, status: 'unauthenticated' });
+    (fireUp.getStreakData as jest.Mock).mockImplementation(() => ({ currentStreak: guestStreak, lastPostDate: '2026-12-06' }));
+    (fireUp.updateStreak as jest.Mock).mockImplementation(async () => {
+      guestStreak = 7;
+    });
+
+    const page = await openPage();
+    expectNoPopup();
+    await saveEntry('Day seven');
+    await expectPopupThenClose();
+    page.unmount();
+
+    await openPage(); // reload, streak still 7
+    expectNoPopup();
+  });
+
+  test('A signed-in save that reaches a milestone shows the popup once', async () => {
+    asUser('u1', 6);
+    (global.fetch as jest.Mock).mockImplementation((url: string, options?: RequestInit) => {
+      if (url === '/api/streak' && options?.method === 'POST') {
+        serverStreak = 7;
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ streak: 7 }) });
+      }
+      if (url === '/api/streak') return Promise.resolve({ ok: true, json: () => Promise.resolve({ streak: serverStreak }) });
+      if (url === '/api/journal' && options?.method === 'POST') {
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          json: () => Promise.resolve({ id: 'e1', whatWentWell: 'Day seven', createdAt: '2026-12-07T12:00:00.000Z' }),
+        });
+      }
+      if (url === '/api/journal') return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+
+    const page = await openPage();
+    expectNoPopup();
+    await saveEntry('Day seven');
+    await expectPopupThenClose();
+    page.unmount();
+
+    await openPage(); // reload, server streak still 7
     expectNoPopup();
   });
 });
