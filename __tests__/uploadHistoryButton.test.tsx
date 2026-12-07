@@ -96,6 +96,9 @@ describe('UploadHistoryButton', () => {
     render(<UploadHistoryButton onImported={onImported} />);
     const hiddenInput = screen.getByLabelText(/upload history file/i) as HTMLInputElement;
     const file = new File(['# Test Content'], 'test.md', { type: 'text/markdown' });
+    // jsdom always reads a file input's value as '', so watch the writes instead.
+    const valueSetter = jest.fn();
+    Object.defineProperty(hiddenInput, 'value', { configurable: true, get: () => '', set: valueSetter });
 
     fireEvent.change(hiddenInput, { target: { files: [file] } });
 
@@ -109,7 +112,7 @@ describe('UploadHistoryButton', () => {
     expect(form.append).toHaveBeenCalledWith('tz', Intl.DateTimeFormat().resolvedOptions().timeZone);
     expect(onImported).toHaveBeenCalledTimes(1);
     expect(reloadSpy).not.toHaveBeenCalled(); // the history refreshes in place
-    expect(hiddenInput.value).toBe(''); // the same file can be chosen again
+    expect(valueSetter).toHaveBeenCalledWith(''); // the same file can be chosen again
   });
 
   test('does not refresh the history when nothing was added', async () => {

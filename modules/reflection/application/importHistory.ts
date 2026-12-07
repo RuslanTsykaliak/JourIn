@@ -67,12 +67,14 @@ export async function importHistory(
   let failed = decoded.failed;
   if (decoded.entries.length === 0) return { added, skipped, failed };
 
-  const times = decoded.entries.map(entry => entry.at);
-  const existing = await store.listBetween(
-    userId,
-    new Date(Math.min(...times) - 1000),
-    new Date(Math.max(...times) + 1000)
-  );
+  // A loop, not Math.min(...times): spreading a huge file's entries can overflow the call stack.
+  let first = Infinity;
+  let last = -Infinity;
+  for (const entry of decoded.entries) {
+    if (entry.at < first) first = entry.at;
+    if (entry.at > last) last = entry.at;
+  }
+  const existing = await store.listBetween(userId, new Date(first - 1000), new Date(last + 1000));
   const seen = new Set(existing.map(row => fingerprintOf(storedRowToEntry(row))));
 
   for (const entry of decoded.entries) {

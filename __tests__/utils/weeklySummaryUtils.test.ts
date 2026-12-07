@@ -1,5 +1,5 @@
 import { generateWeeklySummary, getStartOfWeek, getEndOfWeek } from '../../app/utils/weeklySummaryUtils';
-import { JournalEntryWithTimestamp, defaultTitles } from '../../app/types';
+import { JournalEntryWithTimestamp } from '../../app/types';
 
 describe('Weekly Summary Utils', () => {
   let weekStart: Date;

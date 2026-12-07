@@ -12,7 +12,8 @@
 // extra leading "\" (and one is removed on reading), so answers survive character for character.
 import type { JournalEntryWithTimestamp } from '@/app/types';
 import { formatExportHeadingTime, zonedToEpoch } from '@/modules/shared/domain/zonedTime';
-import { answeredQuestions, METADATA_KEYS } from './entryText';
+import { answeredQuestions, METADATA_KEYS, type AnsweredQuestion } from './entryText';
+import { normalizeLineEndings } from './entryFingerprint';
 
 export const FORMAT_VERSION = 1;
 export const ENTRY_MARKER_PREFIX = '<!-- jourin:entry ';
@@ -46,8 +47,27 @@ function markerJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
 }
 
-function encodeEntry(entry: JournalEntryWithTimestamp, timeZone: string): string {
+/**
+ * Keys the format can't carry (e.g. "$100 saved", "*_title", metadata names, > 200 characters) become the next free
+ * customField_N of the entry, keeping their titles, so whatever is exported can be restored. Line endings become "\n".
+ */
+function exportableQuestions(entry: JournalEntryWithTimestamp): AnsweredQuestion[] {
   const questions = answeredQuestions(entry);
+  const used = new Set(questions.map(q => q.key).filter(isValidKey));
+  let next = 1;
+  return questions.map(q => {
+    let key = q.key;
+    if (!isValidKey(key)) {
+      while (used.has(`customField_${next}`)) next++;
+      key = `customField_${next}`;
+      used.add(key);
+    }
+    return { key, title: q.title, answer: normalizeLineEndings(q.answer) };
+  });
+}
+
+function encodeEntry(entry: JournalEntryWithTimestamp, timeZone: string): string {
+  const questions = exportableQuestions(entry);
   const marker = {
     v: FORMAT_VERSION,
     at: new Date(entry.timestamp).toISOString(),
@@ -132,25 +152,6 @@ function decodeEntry(block: string[]): DecodedEntry | null {
   return { at: marker.at, answers };
 }
 
-function decodeV1(lines: string[]): DecodedHistory {
-  const result: DecodedHistory = { entries: [], failed: 0, headingsFound: 0 };
-  let i = 0;
-  while (i < lines.length) {
-    if (!lines[i].startsWith(HEADING_PREFIX)) {
-      i++;
-      continue;
-    }
-    result.headingsFound++;
-    let j = i + 1;
-    while (j < lines.length && !lines[j].startsWith(HEADING_PREFIX)) j++;
-    const entry = decodeEntry(lines.slice(i + 1, j));
-    if (entry) result.entries.push(entry);
-    else result.failed++;
-    i = j;
-  }
-  return result;
-}
-
 // ---- Older backups (files without markers), US038b ----
 
 const WEEKDAY = '(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)';
@@ -233,33 +234,45 @@ function decodeLegacyEntry(at: number, body: string[]): DecodedEntry | null {
   return answers.length > 0 ? { at, answers } : null;
 }
 
-function decodeLegacy(lines: string[], timeZone: string): DecodedHistory {
+/**
+ * Read an uploaded file, heading by heading: a "## Journal Entry" followed by a marker is a v1 entry,
+ * any other recognised heading uses the older rules. So a file that joins a Download and an older
+ * backup restores both. Damaged entries are counted in `failed`; reading never stops early.
+ */
+export function decodeHistory(text: string, timeZone: string): DecodedHistory {
+  const lines = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').split('\n');
   const result: DecodedHistory = { entries: [], failed: 0, headingsFound: 0 };
-  let current: { at: number; body: string[] } | null = null;
+  type Block = { kind: 'v1'; body: string[] } | { kind: 'legacy'; at: number; body: string[] };
+  let current: Block | null = null;
+
   const finish = () => {
     if (!current) return;
-    const entry = decodeLegacyEntry(current.at, current.body);
+    const entry = current.kind === 'v1' ? decodeEntry(current.body) : decodeLegacyEntry(current.at, current.body);
     if (entry) result.entries.push(entry);
     else result.failed++;
   };
-  for (const line of lines) {
-    const at = headingMoment(line.trim(), timeZone);
+  const isV1Heading = (index: number) =>
+    lines[index].startsWith(HEADING_PREFIX) && (lines[index + 1] ?? '').startsWith(ENTRY_MARKER_PREFIX);
+  /** Inside a v1 entry only column-0 lines count (answers are escaped there); older files were read trimmed. */
+  const legacyMoment = (line: string) => headingMoment(current?.kind === 'v1' ? line : line.trim(), timeZone);
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (isV1Heading(i)) {
+      finish();
+      result.headingsFound++;
+      current = { kind: 'v1', body: [] };
+      continue;
+    }
+    const at = legacyMoment(line);
     if (at !== null && Number.isFinite(at)) {
       finish();
       result.headingsFound++;
-      current = { at, body: [] };
-    } else {
-      current?.body.push(line);
+      current = { kind: 'legacy', at, body: [] };
+      continue;
     }
+    current?.body.push(line);
   }
   finish();
   return result;
-}
-
-/** Read an uploaded file. Damaged entries are counted in `failed`; reading never stops early. */
-export function decodeHistory(text: string, timeZone: string): DecodedHistory {
-  const normalized = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
-  const lines = normalized.split('\n');
-  if (lines.some(line => line.startsWith(ENTRY_MARKER_PREFIX))) return decodeV1(lines);
-  return decodeLegacy(lines, timeZone);
 }

@@ -95,7 +95,7 @@ describe('POST /api/upload', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
-  it('A valid file adds its entries and reloads the page', async () => {
+  it('A valid file adds its entries and reports the counts', async () => {
     const res = await POST(upload(md(twoEntries)));
 
     expect(res.status).toBe(200);
@@ -274,6 +274,61 @@ describe('POST /api/upload', () => {
     const text = await res.text();
     expect(JSON.parse(text)).toEqual({ added: 1, skipped: 0, failed: 1 });
     expect(text).not.toContain('P2002');
+  });
+
+  it('re-uploading your own Download skips rows the old uploader stored with \\r line endings', async () => {
+    table = [row(new Date(Date.UTC(2026, 11, 7, 15)), { dynamicFields: { 'Old title': 'a\r\nb\r' } })];
+    const file = await (await EXPORT(exportRequest())).text();
+
+    const res = await POST(upload(md(file)));
+
+    expect(await res.json()).toEqual({ added: 0, skipped: 1, failed: 0 });
+    expect(table).toHaveLength(1);
+  });
+
+  it('restores an extra question whose key the file format cannot carry ("$100 saved")', async () => {
+    table = [
+      row(new Date(Date.UTC(2026, 11, 7, 15)), {
+        dynamicFields: { '$100 saved': 'yes', customField_1: 'Ran 5k', 'x_title': 'odd key', userId: 'meta-named' },
+        customTitles: { '$100 saved_title': 'Savings', customField_1_title: 'Exercise?' },
+      }),
+    ];
+    const file = await (await EXPORT(exportRequest())).text();
+    table = [];
+
+    expect(await (await POST(upload(md(file)))).json()).toEqual({ added: 1, skipped: 0, failed: 0 });
+    const restored = table[0];
+    expect(restored.dynamicFields).toEqual({ customField_1: 'Ran 5k', customField_2: 'yes', customField_3: 'odd key', customField_4: 'meta-named' });
+    expect(restored.customTitles).toMatchObject({
+      customField_1_title: 'Exercise?',
+      customField_2_title: 'Savings',
+      customField_3_title: 'x_title',
+      customField_4_title: 'userId',
+    });
+  });
+
+  it('restores both new and older entries from one concatenated file', async () => {
+    table = [row(new Date(Date.UTC(2026, 11, 7, 15)), { whatWentWell: 'From Download' })];
+    const download = await (await EXPORT(exportRequest())).text();
+    table = [];
+    const older = '# Journal Entry - 12/5/2026\n### Exercise?\nRan 5k';
+
+    const res = await POST(upload(md(`${download}\n\n${older}`)));
+
+    expect(await res.json()).toEqual({ added: 2, skipped: 0, failed: 0 });
+    expect(table.map(r => r.whatWentWell || (r.dynamicFields as Record<string, string>).customField_1)).toEqual(['From Download', 'Ran 5k']);
+  });
+
+  it('imports into the signed-in user only, and ignores identical entries of other users', async () => {
+    table = [row(new Date(Date.UTC(2026, 11, 7, 15)), { whatWentWell: 'Same text' })]; // belongs to user-1
+    const file = await (await EXPORT(exportRequest())).text();
+    (getServerSession as jest.Mock).mockResolvedValue({ user: { id: 'user-2' } });
+
+    const res = await POST(upload(md(file)));
+
+    expect(await res.json()).toEqual({ added: 1, skipped: 0, failed: 0 });
+    expect(mockFindMany.mock.calls.at(-1)![0].where.userId).toBe('user-2');
+    expect(mockCreate.mock.calls[0][0].data.userId).toBe('user-2');
   });
 
   it('Signed-out calls to user data are refused', async () => {

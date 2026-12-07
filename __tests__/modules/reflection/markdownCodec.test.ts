@@ -118,7 +118,10 @@ describe('markdownCodec', () => {
   });
 
   it('refuses over-long keys and answers', () => {
-    const longKey = encodeHistory([entry({ ['k'.repeat(201)]: 'x' })], TZ);
+    // Export never writes such a key (it becomes customField_N); a hand-edited file with one is refused.
+    const exported = encodeHistory([entry({ ['k'.repeat(201)]: 'x' })], TZ);
+    expect(decodeHistory(exported, TZ).entries[0].answers).toEqual([{ key: 'customField_1', title: 'k'.repeat(201), answer: 'x' }]);
+    const longKey = exported.replace('"customField_1"', `"${'k'.repeat(201)}"`);
     const longAnswer = encodeHistory([entry({ whatWentWell: 'a'.repeat(20_001) })], TZ);
     expect(decodeHistory(longKey, TZ).failed).toBe(1);
     expect(decodeHistory(longAnswer, TZ).failed).toBe(1);
@@ -204,6 +207,15 @@ describe('markdownCodec', () => {
       expect(decoded).toMatchObject({ headingsFound: 2, failed: 1 });
       expect(decoded.entries).toHaveLength(1);
     });
+  });
+
+  it('reads a v1 entry and an older entry from the same file, each by its own rules', () => {
+    // An indented heading inside a v1 answer is not escaped (only column 0 is), and must stay part of the answer.
+    const v1 = encodeHistory([entry({ whatWentWell: '  # Journal Entry - 1/1/2020' })], TZ);
+    const decoded = decodeHistory(`${v1}\n\n# Journal Entry - 4/3/2026\n### Exercise?\nRan 5k`, TZ);
+
+    expect(decoded).toMatchObject({ headingsFound: 2, failed: 0 });
+    expect(decoded.entries.map(e => e.answers[0].answer)).toEqual(['  # Journal Entry - 1/1/2020', 'Ran 5k']);
   });
 
   it('finds no headings in a file that is not a journal', () => {
