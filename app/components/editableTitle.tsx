@@ -23,6 +23,9 @@ export default function EditableTitle({
   const hintId = useId();
   const showHint = isHovered || isTitleFocused;
   const inputRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLSpanElement>(null);
+  // Set when Enter/Escape closes the editor: the input unmounts without a blur event.
+  const closedByKeyRef = useRef(false);
 
   useEffect(() => {
     setCurrentValue(initialValue);
@@ -32,6 +35,10 @@ export default function EditableTitle({
     if (isEditing && inputRef.current) {
       inputRef.current.focus();
       inputRef.current.select(); // Select all text when editing starts
+    } else if (!isEditing && closedByKeyRef.current) {
+      closedByKeyRef.current = false;
+      // Keyboard users keep their place: focus goes back to the title, not to <body>.
+      titleRef.current?.focus();
     }
   }, [isEditing]);
 
@@ -77,17 +84,24 @@ export default function EditableTitle({
     if (onBlur) onBlur();
   };
 
+  const closeByKey = () => {
+    closedByKeyRef.current = true;
+    setIsEditing(false);
+    // The input leaves without a blur event, so tell the parent editing has ended (re-enables dragging).
+    if (onBlur) onBlur();
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
-      setIsEditing(false);
       // Always save the current value, even if it's empty
       if (currentValue !== initialValue) {
         onSave(currentValue);
       }
+      closeByKey();
     } else if (e.key === 'Escape') {
       // Cancel editing and revert to original value
       setCurrentValue(initialValue);
-      setIsEditing(false);
+      closeByKey();
     }
   };
 
@@ -115,6 +129,7 @@ export default function EditableTitle({
       ) : (
         <>
           <span
+            ref={titleRef}
             tabIndex={0}
             aria-describedby={hintId}
             onFocus={handleTitleFocus}

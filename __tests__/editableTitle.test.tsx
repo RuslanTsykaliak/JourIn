@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import EditableTitle from '../app/components/editableTitle';
 import JournalingForm from '../app/components/journalingForm';
@@ -161,6 +161,36 @@ describe('US035: the edit hint stays inside the question card', () => {
     expect(screen.getByRole('textbox')).toHaveFocus();
     expect(screen.getByRole('textbox')).toHaveValue('My Awesome Title');
     expect(parentKeyDown).not.toHaveBeenCalled();
+  });
+
+  it.each([['Enter'], ['Escape']])('%s in the title input returns focus to the title and reports blur', async (key) => {
+    const onFocus = jest.fn();
+    const onBlur = jest.fn();
+    const user = userEvent.setup();
+    render(<EditableTitle initialValue="My Awesome Title" onSave={jest.fn()} fieldKey="t" onFocus={onFocus} onBlur={onBlur} />);
+
+    fireEvent.doubleClick(screen.getByText('My Awesome Title'));
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    onBlur.mockClear();
+
+    await user.keyboard(`{${key}}`);
+
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.getByText('My Awesome Title')).toHaveFocus();
+    expect(onBlur).toHaveBeenCalled();
+  });
+
+  it('Enter in the title input saves once', async () => {
+    const onSave = jest.fn();
+    const user = userEvent.setup();
+    render(<EditableTitle initialValue="My Awesome Title" onSave={onSave} fieldKey="t" />);
+
+    fireEvent.doubleClick(screen.getByText('My Awesome Title'));
+    await user.clear(screen.getByRole('textbox'));
+    await user.type(screen.getByRole('textbox'), 'New{Enter}');
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledWith('New');
   });
 
   it('does not render the hint while editing, and it is not stuck after editing ends', () => {
@@ -378,5 +408,45 @@ describe('EditableTitle', () => {
       expect(mockOnSave).not.toHaveBeenCalled();
     });
     expect(screen.getByText(initialValue)).toBeInTheDocument();
+  });
+});
+
+describe('US035: the title inside a draggable question card', () => {
+  const cardLabel = (titleText: string) => screen.getByText(titleText).closest('label')!;
+
+  it.each([['Enter'], ['Escape']])('after %s in the title input the card can be dragged again once focus leaves', async (key) => {
+    const user = userEvent.setup();
+    render(<CardForm />);
+    expect(cardLabel('What did I learn today?')).toHaveClass('cursor-grab');
+
+    fireEvent.doubleClick(screen.getByText('What did I learn today?'));
+    act(() => screen.getByRole('textbox', { name: 'Edit What did I learn today?' }).focus());
+    await user.keyboard(`{${key}}`);
+
+    // Keyboard users keep their place on the title.
+    const title = screen.getByText('What did I learn today?');
+    expect(title).toHaveFocus();
+
+    // Focus leaves the card (not into its own answer field, which rightly disables dragging).
+    act(() => title.blur());
+    expect(title).not.toHaveFocus();
+    expect(cardLabel('What did I learn today?')).toHaveClass('cursor-grab');
+  });
+
+  it('Space and Enter on the focused title do not start a drag; Enter opens the editor', async () => {
+    const user = userEvent.setup();
+    render(<CardForm />);
+    const card = screen.getByTestId('sortable-item-whatILearned');
+    const title = screen.getByText('What did I learn today?');
+
+    act(() => title.focus());
+    expect(title).toHaveFocus();
+
+    await user.keyboard(' ');
+    expect(card).not.toHaveAttribute('aria-pressed', 'true');
+
+    await user.keyboard('{Enter}');
+    expect(card).not.toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('textbox', { name: 'Edit What did I learn today?' })).toHaveValue('What did I learn today?');
   });
 });
