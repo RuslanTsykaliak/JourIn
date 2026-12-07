@@ -218,6 +218,23 @@ describe('markdownCodec', () => {
     expect(decoded.entries.map(e => e.answers[0].answer)).toEqual(['  # Journal Entry - 1/1/2020', 'Ran 5k']);
   });
 
+  it('counts a Download entry whose marker line was deleted as failed, never guessing its time', () => {
+    const download = encodeHistory([entry({ whatWentWell: 'kept' }), entry({ whatILearned: 'marker removed' }, AT - 86_400_000)], TZ);
+    const lines = download.split('\n');
+    const secondMarker = lines.findIndex((line, i) => i > 1 && line.startsWith(ENTRY_MARKER_PREFIX));
+    lines.splice(secondMarker, 1);
+
+    const decoded = decodeHistory(lines.join('\n'), TZ);
+
+    expect(decoded).toMatchObject({ headingsFound: 2, failed: 1 });
+    expect(decoded.entries.map(e => e.answers[0].answer)).toEqual(['kept']);
+  });
+
+  it('still reads a whole file of old server exports (no markers) by the older rules', () => {
+    const old = '## Journal Entry Monday, 12/7/2026, 10:00:00 AM\n\n### Wins\nShipped\n\n---\n\n## Journal Entry Sunday, 12/6/2026, 10:00:00 AM\n\n### Wins\nRested\n\n---';
+    expect(decodeHistory(old, TZ)).toMatchObject({ headingsFound: 2, failed: 0 });
+  });
+
   it('finds no headings in a file that is not a journal', () => {
     expect(decodeHistory('Just some notes\n### Orphan\nx', TZ)).toEqual({ entries: [], failed: 0, headingsFound: 0 });
   });

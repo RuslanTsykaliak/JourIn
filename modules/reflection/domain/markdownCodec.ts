@@ -242,11 +242,18 @@ function decodeLegacyEntry(at: number, body: string[]): DecodedEntry | null {
 export function decodeHistory(text: string, timeZone: string): DecodedHistory {
   const lines = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').split('\n');
   const result: DecodedHistory = { entries: [], failed: 0, headingsFound: 0 };
-  type Block = { kind: 'v1'; body: string[] } | { kind: 'legacy'; at: number; body: string[] };
+  type Block = { kind: 'v1'; body: string[] } | { kind: 'legacy'; at: number; body: string[] } | { kind: 'unreadable' };
+  // In a file written with markers, a "## Journal Entry" heading without its marker was hand-edited:
+  // count it as failed rather than guess its time. Files without any marker keep the older rules.
+  const hasMarkers = lines.some(line => line.startsWith(ENTRY_MARKER_PREFIX));
   let current: Block | null = null;
 
   const finish = () => {
     if (!current) return;
+    if (current.kind === 'unreadable') {
+      result.failed++;
+      return;
+    }
     const entry = current.kind === 'v1' ? decodeEntry(current.body) : decodeLegacyEntry(current.at, current.body);
     if (entry) result.entries.push(entry);
     else result.failed++;
@@ -264,6 +271,12 @@ export function decodeHistory(text: string, timeZone: string): DecodedHistory {
       current = { kind: 'v1', body: [] };
       continue;
     }
+    if (hasMarkers && line.startsWith(HEADING_PREFIX)) {
+      finish();
+      result.headingsFound++;
+      current = { kind: 'unreadable' };
+      continue;
+    }
     const at = legacyMoment(line);
     if (at !== null && Number.isFinite(at)) {
       finish();
@@ -271,7 +284,7 @@ export function decodeHistory(text: string, timeZone: string): DecodedHistory {
       current = { kind: 'legacy', at, body: [] };
       continue;
     }
-    current?.body.push(line);
+    if (current && current.kind !== 'unreadable') current.body.push(line);
   }
   finish();
   return result;
