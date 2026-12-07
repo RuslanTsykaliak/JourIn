@@ -1,6 +1,6 @@
 # US037 Living spec: what jourIn does today
 
-**Status: draft. Scrum Master, 2026-12-07.** Built from branch `sprint-1-safety-net` (HEAD `e1d71f1`, US036 committed) plus the uncommitted US035/US036 work. I read code and tests only. I edited no files and touched no database.
+**Status: draft. Scrum Master, 2026-12-07. Developer STATUS updates (US037) through `5b839fe` (US035/036 rework, US038a/b, US039–US042, US045).** Built from branch `sprint-1-safety-net` (HEAD `e1d71f1`, US036 committed) plus the uncommitted US035/US036 work. I read code and tests only. I edited no files and touched no database.
 
 **How to read it**
 - There is one `Feature:` per area. Each scenario describes what the app does today.
@@ -203,10 +203,9 @@ Feature: Where data is stored
     Given a guest renames a question
     Then the title is saved in "jourin_custom_titles" and the server is not called
 
-  Scenario: Unreadable guest history is treated as empty
-    Given "jourin_past_entries" holds invalid JSON
-    When the history loads
-    Then it shows no entries and the stored value is removed
+  Scenario: Unreadable guest history is kept, not deleted                          # reuse US042
+  Scenario: Saving after unreadable history never overwrites it                  # reuse US042
+  Scenario: The save fails when unreadable history cannot be backed up           # reuse US042
 ```
 
 **STATUS**
@@ -217,10 +216,10 @@ Feature: Where data is stored
 - The history cannot be loaded: covered by `useJournal.test.tsx: reports when the history cannot be loaded`.
 - Signed-in questions are never overwritten before they load: covered by `customTitlesPersistence.test.tsx: never sends guest or default questions while the server questions are still loading` and `removedQuestion.test.tsx: keeps every answer in the draft when the server questions failed to load`.
 - Guest question titles are saved in the browser only: covered by `customTitlesIntegration.test.tsx: saves an edited title to the browser and never calls the server`.
-- Unreadable guest history is treated as empty: covered by `repositories.test.ts: treats malformed stored JSON as empty and removes it`.
+- The three US042 scenarios: covered by `unreadableHistory.test.tsx`, same names, and the backup rules in `modules/reflection/repositories.test.ts` (`save() backs the unreadable text up first, then starts a new list`, `a second unreadable event gets a new backup key; the first is never overwritten`, `fails with SaveEntryError and changes nothing when the backup cannot be written`, …). The old "treated as empty" scenario is replaced (US042).
 
 **QUESTIONS**
-1. The last scenario deletes the user's stored history. That conflicts with "Never lose the user's writing". Should the raw value be kept (for example under a backup key) instead of removed?
+1. Resolved by US042: unreadable history is kept under a backup key, never deleted.
 2. Guest-to-account merge does not exist (Sprint 3, founder decision). Today guest entries stay hidden in the browser after sign-in.
 3. Goal, draft, prompt template, question order and header text are browser-only even when signed in, and they are shared between guest and account on one browser.
 
@@ -380,13 +379,11 @@ Feature: Viewing past entries
   Scenario: Copy Prompt copies a Post Prompt for one entry (default template)
   Scenario: Copy All History copies every entry (guest)
 
-  @known-bug
   Scenario: Copy All History for a signed-in user copies only answers
     Given a signed-in user with an entry that has an extra question
     When they click "Copy All History"
     Then each entry lists only its questions and answers
-    # today: the text also contains "id:", "userId:", "createdAt:", "updatedAt:" and "dynamicFields:\n[object Object]",
-    # and extra-question answers are missing (journalHistorySection.tsx copyAllHistoryToClipboard)
+    # fixed by US039 (was @known-bug)
 
   Scenario: Signed-in history shows extra questions with their stored titles
     Given a server entry with dynamicFields {"customField_1": "Ran 5k"} and title "Exercise?"
@@ -399,11 +396,11 @@ Feature: Viewing past entries
 - Copy Text copies one entry: covered by `journalHistorySection.test.tsx: should copy individual entry text to the clipboard`.
 - Copy Prompt copies a Post Prompt for one entry: covered by `journalHistorySection.test.tsx: should copy a default prompt to the clipboard`.
 - Copy All History copies every entry (guest): covered by `journalHistorySection.test.tsx: should copy all history to the clipboard`.
-- Copy All History for a signed-in user copies only answers: NO TEST.
+- Copy All History for a signed-in user copies only answers: covered by `journalHistorySection.test.tsx: Copy All History for a signed-in user copies only answers`, `Copy All History lists a signed-in extra question under its title` and `Copy All History matches each entry's Copy Text` (US039).
 - Signed-in history shows extra questions with their stored titles: NO TEST.
 
 **QUESTIONS**
-1. The signed-in Copy All History is broken as described in the `@known-bug` scenario.
+1. Resolved by US039: signed-in Copy All History lists only questions and answers.
 2. Guest Copy All History includes a raw "userGoal:" line.
 3. Per-entry "Copy Prompt" ignores the user's custom template, because `entry.promptTemplate` is never stored.
 4. Entries cannot be edited or deleted. Is that intended?
@@ -446,19 +443,21 @@ Feature: Export to Markdown
 **STATUS**
 - Only signed-in users see Download: covered by `downloadHistoryButton.test.tsx: does not render when user is not authenticated`.
 - Download saves a Markdown file: covered by `downloadHistoryButton.test.tsx: successfully downloads markdown file` and `button is disabled during download`.
-- The export lists each entry with its answered questions: covered by `api/export.route.test.ts: The export lists each entry with its answered questions` (default questions, renamed titles, newest first, scoped to the session user id). Extra questions: TODO, `it.todo` `…: extra questions appear under their stored titles` (US037 deviation: today the export heading for an extra question is `customTitles[<key>]`, which holds the answer text for app-saved entries, or the raw key).
-- Export by date range: covered by `api/export.route.test.ts: Export by date range` (pins today's server-time-zone range).
-- A failed export downloads nothing: covered by `downloadHistoryButton.test.tsx: handles download error gracefully`.
+- The export lists each entry with its answered questions: covered by `api/export.route.test.ts: The export lists each entry with its answered questions` (default questions, renamed titles, newest first, scoped to the session user id). Extra questions: covered by `…: extra questions appear under their stored titles` (the US037 deviation was fixed by US038a). File name in the user's time zone: `names the file with the time in the user's time zone`.
+- Export by date range: covered by `api/export.route.test.ts: Export by date range` and `uses local day bounds across a DST change` (whole days in the user's time zone since US038a).
+- A failed export downloads nothing: covered by `downloadHistoryButton.test.tsx: handles download error gracefully`. Since US038a the button also shows "Download failed. Please try again.", so "no message is shown" is outdated.
 - A signed-out export is refused: covered by `api/export.route.test.ts: A signed-out export is refused`.
 
 **QUESTIONS**
-1. The date filter, entry headings and file name use the server's time zone (UTC on Vercel). That conflicts with the "always use the user's local time zone" decision. For example, an entry written at 11 pm in New York shows the next day.
-2. A failed export is silent to the user.
+1. Resolved by US038a: the date filter, headings and file name use the user's time zone (`tz`).
+2. Resolved by US038a: a failed export shows a message.
 3. Guests have no file export, only Copy All History.
 
 ---
 
 ## Feature: Upload history (import)
+
+**Changed by US038a/US038b (see git log):** files are capped at 4 MB, text is never filtered, Download files round-trip (format v1 markers), older backups still upload, duplicates are skipped, and the history refreshes in place instead of reloading the page. The Scrum Master should rewrite the scenarios below; the STATUS lists today's tests.
 
 ```gherkin
 Feature: Import from Markdown
@@ -480,12 +479,11 @@ Feature: Import from Markdown
   Scenario: A file without entries is refused
     Then the response is 400 "No valid journal entries found in file"
 
-  @known-bug
   Scenario: A file from Download can be uploaded again
     Given a file created by "Download"
     When the user uploads it
     Then all its entries are restored
-    # today: export writes "## Journal Entry …", which neither upload pattern matches → 400 "No valid journal entries found in file"
+    # fixed by US038a (was @known-bug)
 
   Scenario: A failed upload shows nothing to the user
     Given "/api/upload" fails
@@ -494,18 +492,18 @@ Feature: Import from Markdown
 
 **STATUS**
 - Only signed-in users see Upload History, for .md files: covered by `uploadHistoryButton.test.tsx: does not render when user is not authenticated` and `file input accepts only markdown files`.
-- A valid file adds its entries and reloads the page: covered by `uploadHistoryButton.test.tsx: handles successful upload` (component) and `api/upload.route.test.ts: A valid file adds its entries and reloads the page` (route).
-- Invalid files are refused: covered by `api/upload.route.test.ts: Invalid files are refused (not a markdown file | over 10 MB | with a <script> block | with a <button> block)`.
+- A valid file adds its entries and reloads the page: covered by `uploadHistoryButton.test.tsx: handles successful upload` (component; refreshes the history in place since US038a) and `api/upload.route.test.ts: A valid file adds its entries and reloads the page` (route); older formats by `An older backup file can still be uploaded` (US038b).
+- Invalid files are refused: superseded by US038a. Today: `uploadHistoryButton.test.tsx: refuses a file over 4 MB before uploading it`, `api/upload.route.test.ts: accepts a file of exactly 4 MB`, `refuses an upload with no time zone | an unknown time zone`, and `Text is never filtered: an answer with a <script> block | a <button> block is stored unchanged`.
 - A file without entries is refused: covered by `api/upload.route.test.ts: A file without entries is refused`.
-- A file from Download can be uploaded again: TODO (`@known-bug`), `it.todo` in `api/upload.route.test.ts: A file from Download can be uploaded again`.
-- A failed upload shows nothing to the user: covered by `uploadHistoryButton.test.tsx: handles upload error gracefully`.
+- A file from Download can be uploaded again: covered by `api/upload.route.test.ts: A file from Download can be uploaded again`, `Answers survive the round trip character for character` and `Uploading the same file twice adds no duplicates` (US038a).
+- A failed upload shows nothing to the user: superseded by US038a, which shows the server error (`uploadHistoryButton.test.tsx: shows the server error`, `handles upload error gracefully`; route: `reports entries that could not be saved, without internal details`).
 
 **QUESTIONS**
-1. **Data-loss class.** The backup made by Download cannot be restored by Upload (see the `@known-bug` scenario). Only Copy All History text matches an upload pattern. This is the founder's own recovery path from the database wipe described in DONE.md.
-2. Upload rejects a whole file when any entry contains, for example, `<button>…</button>`, and it strips every `<…>` from answers. That conflicts with "Never filter user text by keywords" and alters writing that `/api/journal` accepts.
-3. There is no dedupe, so uploading the same file twice duplicates every entry.
-4. Imported default questions land in dynamicFields keyed by title, not in `whatWentWell` and the other default fields.
-5. Entries that fail to save are skipped silently, and errors are not shown to the user.
+1. Resolved by US038a: Download files can be uploaded again.
+2. Resolved by US038a: text is never filtered.
+3. Resolved by US038a: duplicates are skipped.
+4. Resolved by US038a/b: default questions go to their columns.
+5. Resolved by US038a: added / skipped / failed counts are shown.
 
 ---
 
@@ -535,12 +533,11 @@ Feature: Weekly Summary
     Then the text is editable with a character count
     And "Copy to Clipboard" shows "Copied!", and the × closes the window
 
-  @known-bug
   Scenario: A guest's extra questions are in the weekly summary
     Given a guest entry with an answered extra question
     When the guest generates the weekly summary
     Then the extra question and its answer are listed
-    # today: only default fields and dynamicFields (signed-in shape) are read, so guest customField_* answers are missing
+    # fixed by US040 (was @known-bug)
 ```
 
 **STATUS**
@@ -549,10 +546,10 @@ Feature: Weekly Summary
 - An empty week: covered by `weeklySummaryUtils.test.ts: should return "No journal entries found for this week"…`.
 - Weekly Prompt wraps the summary: covered by `weeklyPrompt.test.ts: should generate a weekly prompt with the summary embedded`.
 - The summary window can be edited, copied and closed: covered by `journalHistorySection.test.tsx: should copy weekly summary to clipboard` and `should close the weekly summary modal`.
-- A guest's extra questions are in the weekly summary: NO TEST.
+- A guest's extra questions are in the weekly summary: covered by `weeklyGuestExtras.test.tsx: A guest's extra questions are in the weekly summary` (plus `The Weekly Prompt includes a guest's extra questions` and `A guest's weekly summary lists no internal keys`, US040).
 
 **QUESTIONS**
-1. Guest extra questions are missing from the summary (see the `@known-bug` scenario). This is the US009 complaint, still open for guests.
+1. Resolved by US040.
 2. Journal weeks start on Sunday, but habit weeks start on Monday. Which should both use?
 
 ---
@@ -601,13 +598,13 @@ Feature: Streak
 - The header shows the new streak after a save: covered by `streakCounter.test.tsx: should update streak counter when a new prompt is generated`.
 - a signed-in entry that fails to save does not move the streak: covered by `infiniteEntry.test.tsx`, same name.
 - a saved entry is not reported as unsaved when the streak update fails: covered by `infiniteEntry.test.tsx`, same name.
-- Milestone popup: NO TEST.
+- Milestone popup: covered by `milestonePopup.test.tsx: Milestone popup`, plus the US041 scenarios `A signed-in milestone popup does not return the next day`, `Switching between guest and account does not repeat the popup`, `Reaching a milestone again after a broken streak shows the popup`.
 - Question toasts: NO TEST.
 
 **QUESTIONS**
 1. "Today" is computed in UTC for guests (`toISOString` in `app/lib/fireUp.ts`) and in server time for signed-in users (`app/api/streak/route.ts`). Both conflict with the local-time-zone decision.
 2. `/api/streak` looks the user up **by email**, not by session id. That breaks the CLAUDE.md API rule, and the route has no rate limit.
-3. For signed-in users, `page.tsx` keys the popup on today's date. The milestone popup can therefore show again the next day before any save, while the streak is still 7.
+3. Resolved by US041: each milestone popup shows only once.
 
 ---
 
@@ -955,19 +952,19 @@ Route tests use `/** @jest-environment node */`, a real `Request` and mocked Pri
 
 ### Suggestions: candidate stories from this spec (founder decides; not part of US037)
 - **Data loss**
-  - Download → Upload round trip fails (`app/api/export/route.ts` header vs `app/api/upload/route.ts` regex).
+  - ~~Download → Upload round trip fails~~: done in US038a/US038b.
   - Weekly habits overwrite a stored day (`app/api/habits/weekly/route.ts` returns an object, `app/habits/weekly-summary/page.tsx` expects an array).
-  - Unreadable guest history is deleted (`modules/reflection/adapters/localJournalRepository.ts`).
+  - ~~Unreadable guest history is deleted~~: done in US042.
 - **Privacy and security**
   - Draft, goal and template stay in the browser after Logout.
   - Forgot password reveals accounts and sends nothing, and reset password is broken.
   - `/api/streak` queries by email.
   - Sign-in, feedback and custom-titles have no rate limit.
-  - The upload keyword filter alters user text.
+  - ~~The upload keyword filter alters user text~~: done in US038a.
 - **Bugs**
-  - Signed-in Copy All History (`app/components/journalHistorySection.tsx`).
-  - Guest extra questions are missing from the Weekly Summary (`app/utils/weeklySummaryUtils.ts`).
-  - The milestone popup can repeat (`app/page.tsx`).
+  - ~~Signed-in Copy All History~~: done in US039.
+  - ~~Guest extra questions are missing from the Weekly Summary~~: done in US040.
+  - ~~The milestone popup can repeat~~: done in US041.
 - **Local time zone:** streak, export, habits and upload dates all use UTC or server time.
 - **Decisions needed:** the unmounted FeedbackForm, the unlinked `/habits` and `/coach`, dead components and empty test files.
 
