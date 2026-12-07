@@ -1,6 +1,6 @@
 # US037 Living spec: what jourIn does today
 
-**Status: draft. Scrum Master, 2026-12-07. Developer STATUS updates (US037) through `5b839fe` (US035/036 rework, US038a/b, US039–US042, US045).** Built from branch `sprint-1-safety-net` (HEAD `e1d71f1`, US036 committed) plus the uncommitted US035/US036 work. I read code and tests only. I edited no files and touched no database.
+**Status: draft. Scrum Master, 2026-12-07. Developer STATUS updates (US037) through `8548406` (US035/036 rework, US038a/b and their QA fixes, US039–US042, US045).** Built from branch `sprint-1-safety-net` (HEAD `e1d71f1`, US036 committed) plus the uncommitted US035/US036 work. I read code and tests only. I edited no files and touched no database.
 
 **How to read it**
 - There is one `Feature:` per area. Each scenario describes what the app does today.
@@ -395,13 +395,13 @@ Feature: Viewing past entries
 - An entry shows its date and its answered questions with their titles: covered by `journalHistorySection.test.tsx: should render past entries` and `should display custom titles for entries in the history`.
 - Copy Text copies one entry: covered by `journalHistorySection.test.tsx: should copy individual entry text to the clipboard`.
 - Copy Prompt copies a Post Prompt for one entry: covered by `journalHistorySection.test.tsx: should copy a default prompt to the clipboard`.
-- Copy All History copies every entry (guest): covered by `journalHistorySection.test.tsx: should copy all history to the clipboard`.
+- Copy All History copies every entry (guest): covered by `journalHistorySection.test.tsx: Copy All History matches each entry's Copy Text`.
 - Copy All History for a signed-in user copies only answers: covered by `journalHistorySection.test.tsx: Copy All History for a signed-in user copies only answers`, `Copy All History lists a signed-in extra question under its title` and `Copy All History matches each entry's Copy Text` (US039).
 - Signed-in history shows extra questions with their stored titles: covered by `signedInHistory.test.tsx: Signed-in history shows extra questions with their stored titles`.
 
 **QUESTIONS**
 1. Resolved by US039: signed-in Copy All History lists only questions and answers.
-2. Guest Copy All History includes a raw "userGoal:" line.
+2. Resolved by US039: guest Copy All History no longer includes a raw "userGoal:" line.
 3. Per-entry "Copy Prompt" ignores the user's custom template, because `entry.promptTemplate` is never stored.
 4. Entries cannot be edited or deleted. Is that intended?
 
@@ -466,11 +466,11 @@ Feature: Import from Markdown
     Given a signed-in user
     Then "Upload History" accepts ".md,.markdown"
 
-  Scenario: A valid file adds its entries and reloads the page
+  Scenario: A valid file adds its entries and reports the counts
     Given a file with "# Journal Entry - 4/3/2026" or "--- Journal Entry Friday, 4/3/2026, ..." headings and "### <title>" sections
     When the user uploads it
-    Then one entry per heading is saved at 12:00 on that date, each answer under its title
-    And the page reloads
+    Then one entry per heading is saved at that heading's time (a date alone: 12:00 in the user's time zone), each answer under its title
+    And the user sees how many entries were added, already there and could not be read
 
   Scenario: Invalid files are refused
     When the file is not .md/.markdown, is over 10 MB, or contains a <script>, <iframe>, <object>, <embed>, <form>, <input> or <button> block
@@ -492,7 +492,7 @@ Feature: Import from Markdown
 
 **STATUS**
 - Only signed-in users see Upload History, for .md files: covered by `uploadHistoryButton.test.tsx: does not render when user is not authenticated` and `file input accepts only markdown files`.
-- A valid file adds its entries and reloads the page: covered by `uploadHistoryButton.test.tsx: handles successful upload` (component; refreshes the history in place since US038a) and `api/upload.route.test.ts: A valid file adds its entries and reloads the page` (route); older formats by `An older backup file can still be uploaded` (US038b).
+- A valid file adds its entries and reports the counts: covered by `uploadHistoryButton.test.tsx: handles successful upload` (component; refreshes the history in place since US038a) and `api/upload.route.test.ts: A valid file adds its entries and reports the counts` (route); older formats by `An older backup file can still be uploaded` (US038b).
 - Invalid files are refused: superseded by US038a. Today: `uploadHistoryButton.test.tsx: refuses a file over 4 MB before uploading it`, `api/upload.route.test.ts: accepts a file of exactly 4 MB`, `refuses an upload with no time zone | an unknown time zone`, and `Text is never filtered: an answer with a <script> block | a <button> block is stored unchanged`.
 - A file without entries is refused: covered by `api/upload.route.test.ts: A file without entries is refused`.
 - A file from Download can be uploaded again: covered by `api/upload.route.test.ts: A file from Download can be uploaded again`, `Answers survive the round trip character for character` and `Uploading the same file twice adds no duplicates` (US038a).
@@ -598,7 +598,7 @@ Feature: Streak
 - The header shows the new streak after a save: covered by `streakCounter.test.tsx: should update streak counter when a new prompt is generated`.
 - a signed-in entry that fails to save does not move the streak: covered by `infiniteEntry.test.tsx`, same name.
 - a saved entry is not reported as unsaved when the streak update fails: covered by `infiniteEntry.test.tsx`, same name.
-- Milestone popup: covered by `milestonePopup.test.tsx: Milestone popup`, plus the US041 scenarios `A signed-in milestone popup does not return the next day`, `Switching between guest and account does not repeat the popup`, `Reaching a milestone again after a broken streak shows the popup`.
+- Milestone popup: covered by `milestonePopup.test.tsx: Milestone popup`, plus the US041 scenarios `A signed-in milestone popup does not return the next day`, `Switching between guest and account does not repeat the popup`, `Reaching a milestone again after a broken streak shows the popup`, `A guest save that reaches a milestone shows the popup once` and `A signed-in save that reaches a milestone shows the popup once`.
 - Question toasts: covered by `questionsUi.test.tsx: Question toasts`.
 
 **QUESTIONS**
@@ -885,7 +885,7 @@ Feature: Security behaviour
 2. NextAuth sign-in, forgot-password, custom-titles, streak, habits, feedback and coach have no rate limit.
 3. Internals leak from custom-titles (US026) and coach analyze. forgot-password reveals whether an email has an account.
 4. `/api/streak` queries by email.
-5. The upload content filter conflicts with the "no keyword filtering" rule.
+5. Resolved by US038a: the upload content filter is removed; uploads are checked for type and size only.
 
 ---
 
