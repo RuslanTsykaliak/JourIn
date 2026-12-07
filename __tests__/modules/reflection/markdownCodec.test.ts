@@ -5,6 +5,7 @@ import {
   escapeAnswer,
   unescapeAnswerLine,
 } from '@/modules/reflection/domain/markdownCodec';
+import { zonedToEpoch } from '@/modules/shared/domain/zonedTime';
 import type { JournalEntryWithTimestamp } from '@/app/types';
 
 const TZ = 'America/New_York';
@@ -124,24 +125,85 @@ describe('markdownCodec', () => {
     expect(decodeHistory(encodeHistory([entry({ whatWentWell: 'a'.repeat(20_000) })], TZ), TZ).failed).toBe(0);
   });
 
-  it('reads a file without markers with the legacy rules, unchanged', () => {
-    const legacy = [
-      '# Journal Entry - 4/3/2026',
-      '### Exercise?',
-      'Ran 5k',
-      '',
-      '--- Journal Entry Friday, 4/10/2026, 9:15:00 PM ---',
-      '### What did I learn today?',
-      'Closures',
-    ].join('\n');
+  describe('older backups (US038b)', () => {
+    const ny = (y: number, m: number, d: number, h: number, mi = 0, sec = 0) => zonedToEpoch({ year: y, month: m, day: d, hour: h, minute: mi, second: sec }, TZ);
 
-    const decoded = decodeHistory(legacy, TZ);
+    it('reads "# Journal Entry - M/D/YYYY" at 12:00 in the uploader\'s time zone', () => {
+      const decoded = decodeHistory('# Journal Entry - 4/3/2026\n### Exercise?\nRan 5k', TZ);
+      expect(decoded.entries).toEqual([
+        { at: ny(2026, 4, 3, 12), answers: [{ key: 'customField_1', title: 'Exercise?', answer: 'Ran 5k' }] },
+      ]);
+    });
 
-    expect(decoded.headingsFound).toBe(2);
-    expect(decoded.entries).toEqual([
-      { at: new Date(2026, 3, 3, 12).getTime(), answers: [{ key: 'Exercise?', title: 'Exercise?', answer: 'Ran 5k\n' }] },
-      { at: new Date(2026, 3, 10, 12).getTime(), answers: [{ key: 'What did I learn today?', title: 'What did I learn today?', answer: 'Closures' }] },
-    ]);
+    it('reads Copy All History headings in the uploader\'s time zone, with their time', () => {
+      const decoded = decodeHistory('--- Journal Entry Friday, 4/10/2026, 09:15:30 PM ---\nWhat did I learn today?:\nignored', TZ);
+      expect(decoded.headingsFound).toBe(1);
+      const withSections = decodeHistory('--- Journal Entry Friday, 4/10/2026, 09:15:30 PM ---\n### What did I learn today?\nClosures', TZ);
+      expect(withSections.entries[0].at).toBe(ny(2026, 4, 10, 21, 15, 30));
+    });
+
+    it('reads old server-export headings without a marker as UTC', () => {
+      const decoded = decodeHistory('## Journal Entry Monday, 12/7/2026, 10:00:00 AM\n\n### Wins\nShipped\n\n---', TZ);
+      expect(decoded.entries[0].at).toBe(Date.UTC(2026, 11, 7, 10));
+    });
+
+    it('maps default titles in either spelling to their columns, and other titles to extra questions', () => {
+      const text = [
+        '# Journal Entry - 4/3/2026',
+        '### what went well TODAY',
+        'a',
+        '### What did I learn today?',
+        'b',
+        "### What I would do differently",
+        'c',
+        "### What's my next step",
+        'd',
+        '### Time Journaling',
+        'e',
+        '### Exercise?',
+        'f',
+        '### Reading',
+        'g',
+      ].join('\n');
+
+      expect(decodeHistory(text, TZ).entries[0].answers).toEqual([
+        { key: 'whatWentWell', title: 'what went well TODAY', answer: 'a' },
+        { key: 'whatILearned', title: 'What did I learn today?', answer: 'b' },
+        { key: 'whatWouldDoDifferently', title: 'What I would do differently', answer: 'c' },
+        { key: 'nextStep', title: "What's my next step", answer: 'd' },
+        { key: 'timeJournaling', title: 'Time Journaling', answer: 'e' },
+        { key: 'customField_1', title: 'Exercise?', answer: 'f' },
+        { key: 'customField_2', title: 'Reading', answer: 'g' },
+      ]);
+    });
+
+    it('drops only the closing "---" of an entry and trims blank lines around answers', () => {
+      const text = [
+        '## Journal Entry Monday, 12/7/2026, 10:00:00 AM',
+        '',
+        '### Wins',
+        '',
+        '  first line keeps its spaces',
+        '---',
+        'still the same answer',
+        '',
+        '---',
+        '',
+        '## Journal Entry Sunday, 12/6/2026, 10:00:00 AM',
+        '### Wins',
+        'other',
+      ].join('\n');
+
+      const [first, second] = decodeHistory(text, TZ).entries;
+      expect(first.answers[0].answer).toBe('  first line keeps its spaces\n---\nstill the same answer');
+      expect(second.answers[0].answer).toBe('other');
+    });
+
+    it('counts an older entry without any answer as failed', () => {
+      const decoded = decodeHistory('# Journal Entry - 4/3/2026\n### Empty\n\n# Journal Entry - 4/4/2026\n### Q\nA', TZ);
+      expect(decoded).toMatchObject({ headingsFound: 2, failed: 1 });
+      expect(decoded.entries).toHaveLength(1);
+    });
   });
 
   it('finds no headings in a file that is not a journal', () => {

@@ -11,7 +11,7 @@
 // Structural lines only count at column 0. Answer lines that could look like structure get one
 // extra leading "\" (and one is removed on reading), so answers survive character for character.
 import type { JournalEntryWithTimestamp } from '@/app/types';
-import { formatExportHeadingTime } from '@/modules/shared/domain/zonedTime';
+import { formatExportHeadingTime, zonedToEpoch } from '@/modules/shared/domain/zonedTime';
 import { answeredQuestions, METADATA_KEYS } from './entryText';
 
 export const FORMAT_VERSION = 1;
@@ -151,96 +151,115 @@ function decodeV1(lines: string[]): DecodedHistory {
   return result;
 }
 
-/**
- * Files without markers (written before format v1). Moved here unchanged from the upload route;
- * US038b improves it. The date is read at 12:00 in the server's time zone.
- */
-function parseLegacyMarkdown(content: string): { timestamp: number; fields: { title: string; content: string }[] }[] {
-  const entries: { timestamp: number; fields: { title: string; content: string }[] }[] = [];
-  const lines = content.split('\n');
-  let currentEntry: { timestamp: number; fields: { title: string; content: string }[] } | null = null;
-  let currentField: { title: string; content: string } | null = null;
+// ---- Older backups (files without markers), US038b ----
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const trimmedLine = line.trim();
+const WEEKDAY = '(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)';
+const DATE = '(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})';
+const TIME = '(\\d{1,2}):(\\d{2})(?::(\\d{2}))?\\s*(AM|PM)';
+/** `# Journal Entry - 4/3/2026`: date only → 12:00 in the uploader's time zone. */
+const DATE_ONLY_HEADING = new RegExp(`^# Journal Entry\\s+-\\s+${DATE}\\s*$`);
+/** `--- Journal Entry Friday, 4/10/2026, 09:15:00 PM ---` (Copy All History): the uploader's local time. */
+const COPY_HEADING = new RegExp(`^---\\s+Journal Entry\\s+(?:${WEEKDAY}\\s*,\\s*)?${DATE}(?:\\s*,\\s*${TIME})?\\s*---\\s*$`, 'i');
+/** `## Journal Entry Monday, 12/7/2026, 10:00:00 AM` without a marker (old server export): UTC. */
+const OLD_EXPORT_HEADING = new RegExp(`^## Journal Entry\\s+(?:${WEEKDAY}\\s*,\\s*)?${DATE}(?:\\s*,\\s*${TIME})?\\s*$`, 'i');
+const SECTION_HEADING = /^###\s+(.+)$/;
 
-    // Skip standalone --- lines
-    if (trimmedLine === '---') {
-      continue;
-    }
+/** Default question titles in every spelling the app has used (compared ignoring case, spaces, ’/' and a trailing "?"). */
+const DEFAULT_TITLE_SPELLINGS: Record<string, readonly string[]> = {
+  whatWentWell: ['What went well today?', 'What went well today'],
+  whatILearned: ['What did I learn today?', 'What I learned today'],
+  whatWouldDoDifferently: ['What would I do differently?', 'What I would do differently'],
+  nextStep: ['What’s my next step?', "What's my next step?"],
+  timeJournaling: ['Time Journaling'],
+};
 
-    // Check for entry title: # Journal Entry - 4/3/2026 OR --- Journal Entry Friday, 4/3/2026, 12:00:00 PM ---
-    const entryMatch = trimmedLine.match(/^# Journal Entry\s+-\s+(\d{1,2}\/\d{1,2}\/\d{4})$/) ||
-                      trimmedLine.match(/^---\s+Journal Entry\s+(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\s*,\s+(\d{1,2}\/\d{1,2}\/\d{4})/);
-    if (entryMatch) {
-      // Save current field if exists
-      if (currentField && currentEntry) {
-        currentEntry.fields.push(currentField);
-      }
-      // Save current entry if it exists
-      if (currentEntry && currentEntry.fields.length > 0) {
-        entries.push(currentEntry);
-      }
+const comparableTitle = (title: string) =>
+  title.toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ').trim().replace(/\?+$/, '').trim();
 
-      // Start new entry
-      const dateStr = entryMatch[1];
-      const [month, day, year] = dateStr.split('/').map(Number);
-      const entryDate = new Date(year, month - 1, day, 12, 0, 0);
-      currentEntry = { timestamp: entryDate.getTime(), fields: [] };
-      currentField = null;
-      continue;
-    }
+const DEFAULT_KEY_BY_TITLE = new Map(
+  Object.entries(DEFAULT_TITLE_SPELLINGS).flatMap(([key, titles]) => titles.map(title => [comparableTitle(title), key] as const))
+);
 
-    // Check for field header: ### What went well today
-    const fieldMatch = trimmedLine.match(/^###\s+(.+)$/);
-    if (fieldMatch) {
-      // Save current field if it has content
-      if (currentField && currentEntry) {
-        currentEntry.fields.push(currentField);
-      }
-      // Start new field
-      currentField = { title: fieldMatch[1].trim(), content: '' };
-      continue;
-    }
-
-    // Add content to current field
-    if (currentField && currentEntry) {
-      currentField.content += (currentField.content ? '\n' : '') + line;
-    }
+function headingMoment(line: string, timeZone: string): number | null {
+  const toHour = (hour: string, ampm: string) => (Number(hour) % 12) + (ampm.toUpperCase() === 'PM' ? 12 : 0);
+  let match = DATE_ONLY_HEADING.exec(line);
+  if (match) {
+    return zonedToEpoch({ year: Number(match[3]), month: Number(match[1]), day: Number(match[2]), hour: 12 }, timeZone);
   }
-
-  // Save final field and entry
-  if (currentField && currentEntry) {
-    currentEntry.fields.push(currentField);
-  }
-  if (currentEntry && currentEntry.fields.length > 0) {
-    entries.push(currentEntry);
-  }
-
-  return entries;
+  const copy = COPY_HEADING.exec(line);
+  const old = copy ? null : OLD_EXPORT_HEADING.exec(line);
+  match = copy ?? old;
+  if (!match) return null;
+  const [, month, day, year, hour, minute, second, ampm] = match;
+  const wall = hour
+    ? { year: Number(year), month: Number(month), day: Number(day), hour: toHour(hour, ampm), minute: Number(minute), second: Number(second ?? 0) }
+    : { year: Number(year), month: Number(month), day: Number(day), hour: 12 };
+  return zonedToEpoch(wall, copy ? timeZone : 'UTC');
 }
 
-function decodeLegacy(text: string): DecodedHistory {
-  const parsed = parseLegacyMarkdown(text);
-  return {
-    // As before: each titled, non-empty section is stored under its title.
-    entries: parsed.map(entry => ({
-      at: entry.timestamp,
-      answers: entry.fields
-        .filter(field => field.title && field.content)
-        .map(field => ({ key: field.title, title: field.title, answer: field.content })),
-    })),
-    failed: 0,
-    headingsFound: parsed.length,
+/** Remove blank lines at the start and end of an answer; never touch the text itself. */
+function trimBlankLines(lines: string[]): string[] {
+  let start = 0;
+  let end = lines.length;
+  while (start < end && lines[start].trim() === '') start++;
+  while (end > start && lines[end - 1].trim() === '') end--;
+  return lines.slice(start, end);
+}
+
+function decodeLegacyEntry(at: number, body: string[]): DecodedEntry | null {
+  // The closing "---" is a separator only when it is the last non-blank line of the entry.
+  const lines = trimBlankLines(body);
+  if (lines.length > 0 && lines[lines.length - 1].trim() === ENTRY_END) lines.pop();
+
+  const sections: { title: string; lines: string[] }[] = [];
+  for (const line of lines) {
+    const heading = SECTION_HEADING.exec(line.trim());
+    if (heading) sections.push({ title: heading[1].trim(), lines: [] });
+    else sections[sections.length - 1]?.lines.push(line); // text before the first question is ignored, as before
+  }
+
+  const answers: DecodedAnswer[] = [];
+  const used = new Set<string>();
+  let extra = 0;
+  for (const section of sections) {
+    const answer = trimBlankLines(section.lines).join('\n');
+    if (answer === '') continue;
+    if (answer.length > MAX_ANSWER_LENGTH) return null;
+    const defaultKey = DEFAULT_KEY_BY_TITLE.get(comparableTitle(section.title));
+    const key = defaultKey && !used.has(defaultKey) ? defaultKey : `customField_${++extra}`;
+    used.add(key);
+    answers.push({ key, title: section.title, answer });
+  }
+  return answers.length > 0 ? { at, answers } : null;
+}
+
+function decodeLegacy(lines: string[], timeZone: string): DecodedHistory {
+  const result: DecodedHistory = { entries: [], failed: 0, headingsFound: 0 };
+  let current: { at: number; body: string[] } | null = null;
+  const finish = () => {
+    if (!current) return;
+    const entry = decodeLegacyEntry(current.at, current.body);
+    if (entry) result.entries.push(entry);
+    else result.failed++;
   };
+  for (const line of lines) {
+    const at = headingMoment(line.trim(), timeZone);
+    if (at !== null && Number.isFinite(at)) {
+      finish();
+      result.headingsFound++;
+      current = { at, body: [] };
+    } else {
+      current?.body.push(line);
+    }
+  }
+  finish();
+  return result;
 }
 
 /** Read an uploaded file. Damaged entries are counted in `failed`; reading never stops early. */
 export function decodeHistory(text: string, timeZone: string): DecodedHistory {
-  void timeZone; // used by the legacy rules in US038b
   const normalized = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
   const lines = normalized.split('\n');
   if (lines.some(line => line.startsWith(ENTRY_MARKER_PREFIX))) return decodeV1(lines);
-  return decodeLegacy(normalized);
+  return decodeLegacy(lines, timeZone);
 }

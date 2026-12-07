@@ -103,12 +103,52 @@ describe('POST /api/upload', () => {
     expect(mockCreate).toHaveBeenCalledTimes(2);
     const [first, second] = mockCreate.mock.calls.map(([arg]) => arg.data);
     expect(first.userId).toBe('user-1');
-    // Older formats keep today's reading (12:00 server time) until US038b.
-    expect(first.createdAt).toEqual(new Date(2026, 3, 3, 12, 0, 0));
-    expect(first.dynamicFields).toEqual({ 'What went well today?': 'Shipped the fix', 'Exercise?': 'Ran 5k\n' });
+    // Older formats are read in the uploader's time zone (New York): a date alone is 12:00 there.
+    expect(first.createdAt).toEqual(new Date(Date.UTC(2026, 3, 3, 16)));
+    expect(first.whatWentWell).toBe('Shipped the fix');
+    expect(first.dynamicFields).toEqual({ customField_1: 'Ran 5k' });
+    expect(first.customTitles).toEqual({ whatWentWell: 'What went well today?', customField_1_title: 'Exercise?' });
     expect(second.userId).toBe('user-1');
-    expect(second.createdAt).toEqual(new Date(2026, 3, 10, 12, 0, 0));
-    expect(second.dynamicFields).toEqual({ 'What did I learn today?': 'Closures\nand more' });
+    expect(second.createdAt).toEqual(new Date(Date.UTC(2026, 3, 11, 1, 15)));
+    expect(second.whatILearned).toBe('Closures\nand more');
+    expect(second.dynamicFields).toEqual({});
+  });
+
+  it('An older backup file can still be uploaded', async () => {
+    const older = [
+      // Old server export (no marker): times are UTC.
+      '## Journal Entry Monday, 12/7/2026, 10:00:00 AM',
+      '',
+      '### What went well today',
+      'Shipped',
+      '',
+      '### Exercise?',
+      'Ran 5k',
+      '',
+      '---',
+      '',
+      // Copy All History: the uploader's local time.
+      '--- Journal Entry Sunday, 12/6/2026, 08:30:00 PM ---',
+      '### What I learned today',
+      'Closures',
+      '',
+      // Oldest format: a date only → 12:00 local.
+      '# Journal Entry - 12/5/2026',
+      "### What's my next step?",
+      'Rest',
+    ].join('\n');
+
+    const res = await POST(upload(md(older)));
+
+    expect(await res.json()).toEqual({ added: 3, skipped: 0, failed: 0 });
+    const [a, b, c] = mockCreate.mock.calls.map(([arg]) => arg.data);
+    expect(a).toMatchObject({ createdAt: new Date(Date.UTC(2026, 11, 7, 10)), whatWentWell: 'Shipped', dynamicFields: { customField_1: 'Ran 5k' } });
+    expect(b).toMatchObject({ createdAt: new Date(Date.UTC(2026, 11, 7, 1, 30)), whatILearned: 'Closures', dynamicFields: {} });
+    expect(c).toMatchObject({ createdAt: new Date(Date.UTC(2026, 11, 5, 17)), nextStep: 'Rest', dynamicFields: {} });
+
+    // Uploading it again adds nothing.
+    const again = await POST(upload(md(older)));
+    expect(await again.json()).toEqual({ added: 0, skipped: 3, failed: 0 });
   });
 
   it('A file from Download can be uploaded again', async () => {
@@ -191,7 +231,9 @@ describe('POST /api/upload', () => {
     expect(new Blob([text]).size).toBe(4 * 1024 * 1024);
     const res = await POST(upload(md(text)));
 
-    expect(await res.json()).toEqual({ added: 1, skipped: 0, failed: 0 });
+    // The file is accepted; its one over-long answer (> 20,000 characters) is reported, not stored.
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ added: 0, skipped: 0, failed: 1 });
   });
 
   it.each([
@@ -201,7 +243,7 @@ describe('POST /api/upload', () => {
     const res = await POST(upload(md(`# Journal Entry - 4/3/2026\n### Q\n${text}`)));
 
     expect(res.status).toBe(200);
-    expect(mockCreate.mock.calls[0][0].data.dynamicFields).toEqual({ Q: text });
+    expect(mockCreate.mock.calls[0][0].data.dynamicFields).toEqual({ customField_1: text });
   });
 
   it.each([
