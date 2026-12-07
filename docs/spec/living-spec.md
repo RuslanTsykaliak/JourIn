@@ -157,7 +157,11 @@ Feature: Time Journaling
     Then the history shows it under "Time Journaling"
 ```
 
-**STATUS:** NO TEST for all 4. The domain rule is touched only by `entry.test.ts: applies the same rule to extra questions and Time Journaling, and keeps titles`.
+**STATUS**
+- The time panel opens with the past hour preselected: covered by `timeJournaling.test.tsx: The time panel opens with the past hour preselected`.
+- Insert Time Block appends a time title: covered by `timeJournaling.test.tsx: Insert Time Block appends a time title`.
+- End time moves after the start time: covered by `timeJournaling.test.tsx: End time moves after the start time`.
+- Time Journaling is saved and shown with the entry: covered by `timeJournaling.test.tsx: Time Journaling is saved and shown with the entry` (guest, page level).
 
 **QUESTIONS**
 1. The panel opens only on mouse hover over the left edge. There is no keyboard or touch way to open it, but the DONE.md acceptance criteria say "mouse or keyboard shortcut".
@@ -631,7 +635,8 @@ Feature: User goal
 
 **STATUS**
 - The goal autosaves and survives a reload: covered by `userGoals.test.tsx: should save user goal to localStorage and restore it on reload`.
-- The other 3 scenarios: NO TEST.
+- The goal shapes the Post Prompt: covered by `generatePromptText.test.ts: The goal shapes the Post Prompt`.
+- The goal stays after an entry is saved, The goal is sent with Generate Post: NO TEST.
 
 **QUESTIONS**
 1. The goal is stored only in the browser (known gap).
@@ -729,7 +734,7 @@ Feature: Customize the Post Prompt template
 - A saved template is used for the next Post Prompt and Generate Post: covered by `PromptTemplateEditor.test.tsx: should allow the user to edit and save the template` and `integration.promptTemplate.test.tsx: should use a custom prompt template when provided`.
 - Reset to default: covered by `PromptTemplateEditor.test.tsx: should reset the template to the default`.
 - Cancel or × closes without saving: covered by `PromptTemplateEditor.test.tsx: should call onClose when the close button is clicked` and `…cancel button…`.
-- Placeholders are filled: NO TEST.
+- Placeholders are filled: covered by `generatePromptText.test.ts: Placeholders are filled`.
 
 **QUESTIONS**
 1. The template is stored only in the browser, even for signed-in users, and it stays after Logout.

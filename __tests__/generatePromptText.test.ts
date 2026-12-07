@@ -59,4 +59,36 @@ describe('generatePromptText', () => {
     expect(prompt).toContain('Use more emojis 😊👍🎉.');
     expect(prompt).toContain('Achieved 100% test coverage.');
   });
+
+  it('Placeholders are filled', () => {
+    const entries: JournalEntries = {
+      whatWentWell: 'Shipped the fix',
+      whatILearned: '',
+      whatWouldDoDifferently: '',
+      nextStep: 'Write tests',
+      userGoal: 'Find a job',
+    };
+    const template = 'ENTRIES[{{journalEntries}}] GOAL[{{goalSection}}] WELL[{{whatWentWell}}]';
+
+    const prompt = generatePromptText(entries, {}, template);
+
+    expect(prompt).toBe(
+      'ENTRIES[What went well today: Shipped the fix\n\nWhat\'s my next step?: Write tests] ' +
+        "GOAL[\n\nUser's Goal for this post: Find a job. Please tailor the tone and content of the LinkedIn post to align with this goal, making it relevant and appealing to an audience that can help achieve it.] " +
+        'WELL[Shipped the fix]'
+    );
+  });
+
+  it('The goal shapes the Post Prompt', () => {
+    const entries: JournalEntries = {
+      whatWentWell: 'Shipped the fix',
+      whatILearned: '',
+      whatWouldDoDifferently: '',
+      nextStep: '',
+      userGoal: 'Find a full-stack position',
+    };
+
+    expect(generatePromptText(entries)).toContain("User's Goal for this post: Find a full-stack position.");
+    expect(generatePromptText({ ...entries, userGoal: '' })).not.toContain("User's Goal for this post");
+  });
 });
