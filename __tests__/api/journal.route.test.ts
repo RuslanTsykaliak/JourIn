@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { NextRequest } from 'next/server';
-import { POST } from '@/app/api/journal/route';
+import { GET, POST } from '@/app/api/journal/route';
 import prisma from '@/app/lib/prisma';
 import { getServerSession } from 'next-auth';
 import { toServer } from '@/modules/reflection/adapters/httpJournalRepository';
@@ -8,9 +8,10 @@ import { DEFAULT_QUESTION_TITLES, emptyAnswers, entryTitles } from '@/modules/re
 
 jest.mock('@/app/auth/lib/auth', () => ({ authOptions: {} }));
 jest.mock('next-auth', () => ({ getServerSession: jest.fn() }));
-jest.mock('@/app/lib/prisma', () => ({ journalEntry: { create: jest.fn() } }));
+jest.mock('@/app/lib/prisma', () => ({ journalEntry: { create: jest.fn(), findMany: jest.fn() } }));
 
 const mockCreate = prisma.journalEntry.create as jest.Mock;
+const mockFindMany = prisma.journalEntry.findMany as jest.Mock;
 let ip = 0;
 
 function post(body: unknown) {
@@ -98,5 +99,54 @@ describe('POST /api/journal', () => {
     const { data } = mockCreate.mock.calls[0][0];
     expect(data.dynamicFields).toEqual({ customField_1733300000000_k3j9x2abc: 'Ran 5k' });
     expect(data.timeJournaling).toBe('9:00am - 10:00am focus');
+  });
+});
+
+function get() {
+  ip += 1;
+  return new NextRequest('http://localhost/api/journal', { headers: { 'x-forwarded-for': `10.1.0.${ip}` } });
+}
+
+describe('GET /api/journal', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    (getServerSession as jest.Mock).mockResolvedValue({ user: { id: 'user-1', email: 'ann@example.com' } });
+    mockFindMany.mockReset();
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('Users only see and change their own data (GET: newest first, for the session user id)', async () => {
+    const entries = [
+      { id: 'e2', userId: 'user-1', whatWentWell: 'Newer', createdAt: '2026-12-07T10:00:00.000Z' },
+      { id: 'e1', userId: 'user-1', whatWentWell: 'Older', createdAt: '2026-12-06T10:00:00.000Z' },
+    ];
+    mockFindMany.mockResolvedValue(entries);
+
+    const res = await GET(get());
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(entries);
+    expect(mockFindMany).toHaveBeenCalledWith({ where: { userId: 'user-1' }, orderBy: { createdAt: 'desc' } });
+  });
+
+  it('Signed-out calls to user data are refused', async () => {
+    (getServerSession as jest.Mock).mockResolvedValue(null);
+
+    const res = await GET(get());
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'Unauthorized' });
+    expect(mockFindMany).not.toHaveBeenCalled();
+  });
+
+  it('Security headers are sent', async () => {
+    mockFindMany.mockResolvedValue([]);
+
+    const res = await GET(get());
+
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(res.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(res.headers.get('Content-Security-Policy')).toContain("default-src 'self'");
   });
 });

@@ -795,7 +795,11 @@ Feature: Feedback
     Then success shows "Thank you for your feedback!" and clears the form; failure shows "Something went wrong. Please try again."
 ```
 
-**STATUS:** NO TEST for all 4.
+**STATUS**
+- Feedback is stored: covered by `api/feedback.route.test.ts: Feedback is stored (signed in | signed out)`.
+- Empty feedback is refused: covered by `api/feedback.route.test.ts: Empty feedback is refused`.
+- A database error returns a generic message: covered by `api/feedback.route.test.ts: A database error returns a generic message`.
+- The feedback form confirms or apologises: covered by `components/feedbackForm.test.tsx: The feedback form confirms or apologises (success | failure: the server refuses | failure: the network fails)`.
 
 **QUESTIONS**
 1. `FeedbackForm` is not rendered on any page, so users cannot send feedback today.
