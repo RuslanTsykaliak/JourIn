@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useId } from 'react';
 
 interface EditableTitleProps {
   initialValue: string;
@@ -19,6 +19,9 @@ export default function EditableTitle({
   const [isEditing, setIsEditing] = useState(false);
   const [currentValue, setCurrentValue] = useState(initialValue);
   const [isHovered, setIsHovered] = useState(false);
+  const [isTitleFocused, setIsTitleFocused] = useState(false);
+  const hintId = useId();
+  const showHint = isHovered || isTitleFocused;
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -32,8 +35,33 @@ export default function EditableTitle({
     }
   }, [isEditing]);
 
-  const handleDoubleClick = () => {
+  const startEditing = () => {
+    // The title text unmounts now, so its blur may never fire: don't leave the hint stuck on.
+    setIsTitleFocused(false);
     setIsEditing(true);
+  };
+
+  const handleDoubleClick = () => {
+    startEditing();
+  };
+
+  const handleTitleFocus = () => {
+    setIsTitleFocused(true);
+    if (onFocus) onFocus();
+  };
+
+  const handleTitleBlur = () => {
+    setIsTitleFocused(false);
+    if (onBlur) onBlur();
+  };
+
+  const handleTitleKeyDown = (e: React.KeyboardEvent<HTMLSpanElement>) => {
+    if (e.key === 'Enter') {
+      // Keep Enter away from the card's drag handlers (dnd-kit keyboard sensor).
+      e.preventDefault();
+      e.stopPropagation();
+      startEditing();
+    }
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -68,7 +96,7 @@ export default function EditableTitle({
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       onDoubleClick={handleDoubleClick}
-      className={`cursor-pointer relative block w-full`}
+      className="cursor-pointer block w-full"
     >
       {isEditing ? (
         <input
@@ -85,18 +113,30 @@ export default function EditableTitle({
           placeholder={placeholder || "Write your question"}
         />
       ) : (
-        <span className={`
-          block w-full p-1 rounded-md text-lg xs:text-xl sm:text-2xl md:text-3xl lg:text-4xl
-          ${currentValue.trim() === '' ? 'text-gray-400 italic' : 'text-gray-100'}
-          ${isHovered ? 'hover:text-indigo-400 transition-colors duration-200' : ''}
-        `}>
-          {currentValue.trim() === '' ? (placeholder || "Write your question") : currentValue}
-          {isHovered && (
-            <span className="absolute left-full top-1/2 -translate-y-1/2 ml-2 text-gray-500 text-xs italic whitespace-nowrap">
-              (Double-click to edit)
-            </span>
-          )}
-        </span>
+        <>
+          <span
+            tabIndex={0}
+            aria-describedby={hintId}
+            onFocus={handleTitleFocus}
+            onBlur={handleTitleBlur}
+            onKeyDown={handleTitleKeyDown}
+            className={`
+              block w-full p-1 rounded-md text-lg xs:text-xl sm:text-2xl md:text-3xl lg:text-4xl
+              ${currentValue.trim() === '' ? 'text-gray-400 italic' : 'text-gray-100'}
+              ${isHovered ? 'hover:text-indigo-400 transition-colors duration-200' : ''}
+            `}
+          >
+            {currentValue.trim() === '' ? (placeholder || "Write your question") : currentValue}
+          </span>
+          {/* In-flow line under the title: stays inside the card and never covers the remove button. */}
+          <span
+            id={hintId}
+            className={`block text-xs italic text-gray-500 whitespace-normal ${showHint ? 'visible' : 'invisible'} pointer-coarse:visible`}
+          >
+            <span className="pointer-coarse:hidden">(Double-click to edit)</span>
+            <span className="hidden pointer-coarse:inline">(Double-tap to edit)</span>
+          </span>
+        </>
       )}
     </span>
   );

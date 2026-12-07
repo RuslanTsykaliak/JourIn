@@ -1,6 +1,181 @@
-import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import React, { useState } from 'react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import EditableTitle from '../app/components/editableTitle';
+import JournalingForm from '../app/components/journalingForm';
+
+const HINT_CLICK = '(Double-click to edit)';
+const HINT_TAP = '(Double-tap to edit)';
+
+/** The hint element the title points at with aria-describedby. */
+function hintFor(titleText: string): HTMLElement {
+  const title = screen.getByText(titleText);
+  const id = title.getAttribute('aria-describedby');
+  expect(id).toBeTruthy();
+  const hint = document.getElementById(id!);
+  expect(hint).not.toBeNull();
+  return hint!;
+}
+
+function expectHintShown(hint: HTMLElement) {
+  expect(hint).toHaveClass('visible');
+  expect(hint).not.toHaveClass('invisible');
+}
+
+function expectHintHidden(hint: HTMLElement) {
+  expect(hint).toHaveClass('invisible');
+  expect(hint).not.toHaveClass('visible');
+}
+
+function expectHintInFlow(hint: HTMLElement) {
+  // jsdom has no layout: the hint must not be positioned out of the card or forced onto one long line.
+  for (const cls of ['absolute', 'fixed', 'left-full', 'whitespace-nowrap']) {
+    expect(hint).not.toHaveClass(cls);
+  }
+  expect(hint).toHaveClass('whitespace-normal');
+}
+
+const CARD_TITLES = {
+  whatWentWell: 'What went well today?',
+  whatILearned: 'What did I learn today?',
+  whatWouldDoDifferently: 'What would I do differently?',
+  nextStep: 'What’s my next step?',
+};
+
+function CardForm() {
+  const [journalEntries, setJournalEntries] = useState({ whatWentWell: '', whatILearned: '', whatWouldDoDifferently: '', nextStep: '' });
+  const [additionalFields, setAdditionalFields] = useState<string[]>([]);
+  const [customTitles, setCustomTitles] = useState(CARD_TITLES);
+  return (
+    <JournalingForm
+      journalEntries={journalEntries}
+      onJournalEntriesChange={setJournalEntries}
+      customTitles={customTitles}
+      onCustomTitleChange={(key, value) => setCustomTitles(prev => ({ ...prev, [key]: value }))}
+      additionalFields={additionalFields}
+      setAdditionalFields={setAdditionalFields}
+    />
+  );
+}
+
+describe('US035: the edit hint stays inside the question card', () => {
+  it('Hint appears inside the card on hover', async () => {
+    const user = userEvent.setup();
+    render(<CardForm />);
+    const card = screen.getByTestId('sortable-item-whatILearned');
+    const hint = hintFor('What did I learn today?');
+    expectHintHidden(hint);
+
+    await user.hover(screen.getByText('What did I learn today?'));
+
+    expectHintShown(hint);
+    expect(hint).toHaveTextContent('Double-click to edit');
+    expect(card).toContainElement(hint);
+    expectHintInFlow(hint);
+    // The hint is its own line, not part of the title text.
+    expect(screen.getByText('What did I learn today?')).not.toContainElement(hint);
+
+    await user.unhover(screen.getByText('What did I learn today?'));
+    expectHintHidden(hint);
+  });
+
+  it('Hint appears on keyboard focus', async () => {
+    const user = userEvent.setup();
+    render(<EditableTitle initialValue="My Awesome Title" onSave={jest.fn()} fieldKey="t" />);
+    const title = screen.getByText('My Awesome Title');
+    const hint = hintFor('My Awesome Title');
+    expectHintHidden(hint);
+
+    await user.tab();
+
+    expect(title).toHaveFocus();
+    expectHintShown(hint);
+    expect(title).toHaveAccessibleDescription(/Double-click to edit/);
+
+    await user.tab();
+    expect(title).not.toHaveFocus();
+    expectHintHidden(hint);
+  });
+
+  it('Hint does not cover the remove button', async () => {
+    const user = userEvent.setup();
+    render(<CardForm />);
+    await user.click(screen.getByRole('button', { name: 'Add question' }));
+    const remove = screen.getByRole('button', { name: 'Remove question "New Field"' });
+    const hint = hintFor('New Field');
+
+    await user.hover(screen.getByText('New Field'));
+
+    expectHintShown(hint);
+    expectHintInFlow(hint);
+    expect(remove).toBeVisible();
+    expect(hint).not.toContainElement(remove);
+    expect(remove).not.toContainElement(hint);
+
+    await user.click(remove);
+    expect(screen.queryByText('New Field')).not.toBeInTheDocument();
+  });
+
+  it('shows "Double-click" for mouse and "Double-tap" for touch, chosen by pointer variant', () => {
+    render(<EditableTitle initialValue="My Awesome Title" onSave={jest.fn()} fieldKey="t" />);
+    const hint = hintFor('My Awesome Title');
+
+    const click = within(hint).getByText(HINT_CLICK);
+    const tap = within(hint).getByText(HINT_TAP);
+    expect(click).toHaveClass('pointer-coarse:hidden');
+    expect(click).not.toHaveClass('hidden');
+    expect(tap).toHaveClass('hidden', 'pointer-coarse:inline');
+    // On touch the hint is always shown (no hover there).
+    expect(hint).toHaveClass('pointer-coarse:visible');
+  });
+
+  it('keeps the hint while the title is focused after the mouse leaves, and hides it when both end', () => {
+    const onFocus = jest.fn();
+    const onBlur = jest.fn();
+    render(<EditableTitle initialValue="My Awesome Title" onSave={jest.fn()} fieldKey="t" onFocus={onFocus} onBlur={onBlur} />);
+    const title = screen.getByText('My Awesome Title');
+    const hint = hintFor('My Awesome Title');
+
+    fireEvent.mouseEnter(title);
+    fireEvent.focus(title);
+    fireEvent.mouseLeave(title);
+    expectHintShown(hint); // still focused
+    fireEvent.blur(title);
+    expectHintHidden(hint);
+    expect(onFocus).toHaveBeenCalledTimes(1);
+    expect(onBlur).toHaveBeenCalledTimes(1);
+  });
+
+  it('Enter on the focused title opens the editor without bubbling to drag handlers', async () => {
+    const parentKeyDown = jest.fn();
+    const user = userEvent.setup();
+    render(
+      <div onKeyDown={parentKeyDown}>
+        <EditableTitle initialValue="My Awesome Title" onSave={jest.fn()} fieldKey="t" />
+      </div>
+    );
+
+    await user.tab();
+    await user.keyboard('{Enter}');
+
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    expect(screen.getByRole('textbox')).toHaveValue('My Awesome Title');
+    expect(parentKeyDown).not.toHaveBeenCalled();
+  });
+
+  it('does not render the hint while editing, and it is not stuck after editing ends', () => {
+    render(<EditableTitle initialValue="My Awesome Title" onSave={jest.fn()} fieldKey="t" />);
+    const title = screen.getByText('My Awesome Title');
+    fireEvent.focus(title);
+    fireEvent.doubleClick(title);
+
+    expect(screen.queryByText(HINT_CLICK)).not.toBeInTheDocument();
+
+    fireEvent.blur(screen.getByRole('textbox'));
+    expectHintHidden(hintFor('My Awesome Title'));
+  });
+});
+
 
 describe('EditableTitle', () => {
   const initialValue = 'My Awesome Title';
