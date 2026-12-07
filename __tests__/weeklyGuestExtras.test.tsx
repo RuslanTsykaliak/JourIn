@@ -31,7 +31,7 @@ describe('Weekly Summary and Weekly Prompt for a guest', () => {
   it("A guest's extra questions are in the weekly summary", () => {
     const summary = generateWeeklySummary([guestEntry()], weekStart, weekEnd);
 
-    expect(summary).toContain('What went well today: Shipped the fix');
+    expect(summary).toContain('What went well today?: Shipped the fix');
     expect(summary.split('\n')).toContain('Exercise?: Ran 5k');
   });
 

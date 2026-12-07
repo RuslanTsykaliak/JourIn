@@ -1,5 +1,5 @@
-import { defaultTitles, type CustomTitles, type JournalEntryWithTimestamp } from '@/app/types';
-import { DEFAULT_QUESTION_KEYS } from './entry';
+import type { CustomTitles, JournalEntryWithTimestamp } from '@/app/types';
+import { DEFAULT_QUESTION_KEYS, DEFAULT_QUESTION_TITLES } from './entry';
 
 /** One answered Reflection Question of a saved entry. */
 export type AnsweredQuestion = { key: string; title: string; answer: string };
@@ -32,7 +32,7 @@ export function answeredQuestions(entry: JournalEntryWithTimestamp): AnsweredQue
   for (const key of DEFAULT_QUESTION_KEYS) {
     const answer = entry[key];
     if (!isAnswer(answer)) continue;
-    add(key, answer, text(entry[`${key}_title`]) ?? text(customTitles[key]) ?? text(defaultTitles[key]) ?? key);
+    add(key, answer, text(entry[`${key}_title`]) ?? text(customTitles[key]) ?? text(DEFAULT_QUESTION_TITLES[key]) ?? key);
   }
 
   for (const key of Object.keys(entry)) {

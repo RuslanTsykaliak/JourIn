@@ -198,6 +198,20 @@ describe('JournalHistorySection', () => {
     });
   });
 
+  it('Copied text uses the default question titles with question marks', async () => {
+    const entry: JournalEntryWithTimestamp = {
+      timestamp: 1678886400000, whatWentWell: 'Shipped it', whatILearned: '', whatWouldDoDifferently: '', nextStep: '',
+    };
+    render(<JournalHistorySection entries={[entry]} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /copy text/i }));
+
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
+    const copied = (navigator.clipboard.writeText as jest.Mock).mock.calls[0][0] as string;
+    expect(copied).toContain('What went well today?:');
+    expect(copied).not.toContain('What went well today:');
+  });
+
   describe('Copy All History (US039)', () => {
     const FORBIDDEN = ['id', 'userId', 'createdAt', 'updatedAt', 'dynamicFields', 'customTitles', 'userGoal', '[object Object]'];
     const copiedText = () => (navigator.clipboard.writeText as jest.Mock).mock.calls.at(-1)![0] as string;
@@ -242,7 +256,7 @@ describe('JournalHistorySection', () => {
       for (const word of FORBIDDEN) {
         expect(lines.some(line => line.startsWith(`${word}:`) || line.includes('[object Object]'))).toBe(false);
       }
-      expect(screen.getByText('History copied!')).toBeInTheDocument();
+      expect(await screen.findByText('History copied!')).toBeInTheDocument();
     });
 
     it('Copy All History lists a signed-in extra question under its title', async () => {

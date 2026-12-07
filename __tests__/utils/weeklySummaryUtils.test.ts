@@ -31,10 +31,10 @@ describe('Weekly Summary Utils', () => {
 
       const result = generateWeeklySummary([entry], weekStart, weekEnd);
       
-      expect(result).toContain('What went well today: Had a productive day');
-      expect(result).toContain('What I learned today: Learned React hooks');
-      expect(result).toContain('What I would do differently: Take more breaks');
-      expect(result).toContain('What\'s my next step?: Continue learning');
+      expect(result).toContain('What went well today?: Had a productive day');
+      expect(result).toContain('What did I learn today?: Learned React hooks');
+      expect(result).toContain('What would I do differently?: Take more breaks');
+      expect(result).toContain('What’s my next step?: Continue learning');
       expect(result).toContain(new Date(entry.timestamp).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }));
     });
 
@@ -57,7 +57,7 @@ describe('Weekly Summary Utils', () => {
       expect(result).toContain('Custom field: Custom entry');
       expect(result).toContain('Mood: Feeling great');
       expect(result).not.toContain('What went well today');
-      expect(result).not.toContain('What I learned today');
+      expect(result).not.toContain('What did I learn today');
     });
 
     it('should show mix of standard and custom fields when both have data', () => {
@@ -81,7 +81,7 @@ describe('Weekly Summary Utils', () => {
       expect(result).toContain('Today\'s Achievement: Productive day');
       expect(result).toContain('custom-field: Custom data');
       expect(result).toContain('energy: High energy');
-      expect(result).not.toContain('What I learned today');
+      expect(result).not.toContain('What did I learn today');
     });
 
     it('should use custom titles for standard fields when provided', () => {
@@ -107,7 +107,7 @@ describe('Weekly Summary Utils', () => {
       expect(result).toContain('Improvements Needed: Better approach');
       expect(result).toContain('Action Item: Next action');
       expect(result).not.toContain('What went well today');
-      expect(result).not.toContain('What I learned today');
+      expect(result).not.toContain('What did I learn today');
     });
 
     it('should use custom titles for dynamic fields when provided', () => {
@@ -180,7 +180,7 @@ describe('Weekly Summary Utils', () => {
 
       const result = generateWeeklySummary([entry1, entry2], weekStart, weekEnd);
       
-      expect(result).toContain('What went well today: Good day');
+      expect(result).toContain('What went well today?: Good day');
       expect(result).toContain('Custom field: Custom entry');
       expect(result).toContain('---');
       expect(result).toContain(new Date(entry1.timestamp).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }));
@@ -231,11 +231,11 @@ describe('Weekly Summary Utils', () => {
 
       const result = generateWeeklySummary([entry], weekStart, weekEnd);
       
-      expect(result).toContain('What went well today: Non-empty value');
-      expect(result).toContain('What\'s my next step?: Another non-empty');
+      expect(result).toContain('What went well today?: Non-empty value');
+      expect(result).toContain('What’s my next step?: Another non-empty');
       expect(result).toContain('valid-field: Valid content');
-      expect(result).not.toContain('What I learned today:');
-      expect(result).not.toContain('What I would do differently:');
+      expect(result).not.toContain('What did I learn today?:');
+      expect(result).not.toContain('What would I do differently?:');
       expect(result).not.toContain('empty-field:');
       expect(result).not.toContain('whitespace-field:');
     });
@@ -264,8 +264,8 @@ describe('Weekly Summary Utils', () => {
       const result1 = generateWeeklySummary([entry1], weekStart, weekEnd);
       const result2 = generateWeeklySummary([entry2], weekStart, weekEnd);
       
-      expect(result1).toContain('What went well today: Test entry');
-      expect(result2).toContain('What went well today: Another test');
+      expect(result1).toContain('What went well today?: Test entry');
+      expect(result2).toContain('What went well today?: Another test');
       expect(result1).not.toContain('undefined');
       expect(result2).not.toContain('null');
     });

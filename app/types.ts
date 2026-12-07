@@ -1,4 +1,5 @@
 // app/lib/types.ts
+import { DEFAULT_QUESTION_TITLES } from '@/modules/reflection/domain/entry';
 
 export interface Goal {
   id: string; // Unique ID (e.g., using uuid)
@@ -193,13 +194,8 @@ export interface Session {
   user: User;
 }
 
-export const defaultTitles: CustomTitles = {
-  whatWentWell: "What went well today",
-  whatILearned: "What I learned today",
-  whatWouldDoDifferently: "What I would do differently",
-  nextStep: "What's my next step?",
-  timeJournaling: "Time Journaling",
-};
+/** The default question titles. One source of truth: the reflection domain (US045). */
+export const defaultTitles: CustomTitles = DEFAULT_QUESTION_TITLES;
 
 export interface JournalingTextareaProps {
   name: string;
