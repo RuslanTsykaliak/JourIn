@@ -12,21 +12,29 @@ import { getStreakData, updateStreak } from './lib/fireUp';
 import { CustomTitles, JournalEntries } from './types';
 import { useJournal } from '@/modules/reflection/ui/useJournal';
 import type { SubmitEntryResult } from '@/modules/reflection/application/submitEntry';
+import { useMilestonePopup } from '@/modules/engagement/ui/useMilestonePopup';
+import type { MilestoneScope } from '@/modules/engagement/adapters/localMilestoneLog';
 
 export default function Home() {
-  const { status } = useSession();
+  const { data: session, status } = useSession();
   const [generatedPrompt, setGeneratedPrompt] = useState<string>('');
   const [copyPromptSuccess, setCopyPromptSuccess] = useState<string>('');
   const journal = useJournal();
-  const [showRewardPopup, setShowRewardPopup] = useState(false);
   const [currentStreak, setCurrentStreak] = useState(0);
 
-  const MILESTONES = useMemo(() => [7, 30, 365, 1461], []);
+  // Whose milestones: guest and each account are remembered apart. Unknown while loading.
+  const userId = session?.user?.id;
+  const milestoneScope: MilestoneScope | null = useMemo(() => {
+    if (status === 'authenticated') return userId ? { kind: 'user', userId } : null;
+    if (status === 'unauthenticated') return { kind: 'guest' };
+    return null;
+  }, [status, userId]);
+  const { showRewardPopup, closePopup, observeStreak } = useMilestonePopup(milestoneScope);
 
   useEffect(() => {
     const checkStreakAndShowPopup = async () => {
       let streak = 0;
-      let lastPost: string | null = null;
+      let known = false; // a failed request tells us nothing about the streak
 
       if (status === 'authenticated') {
         try {
@@ -34,26 +42,18 @@ export default function Home() {
           if (response.ok) {
             const data = await response.json();
             streak = data.streak;
-            lastPost = new Date().toISOString().split('T')[0];
+            known = true;
           }
         } catch (error) {
           console.error("Failed to fetch streak for auth user", error);
         }
       } else if (status === 'unauthenticated') {
-        const data = getStreakData();
-        streak = data.currentStreak;
-        lastPost = data.lastPostDate;
+        streak = getStreakData().currentStreak;
+        known = true;
       }
 
       setCurrentStreak(streak);
-
-      if (MILESTONES.includes(streak)) {
-        const lastShownMilestone = localStorage.getItem('jourin_last_shown_milestone');
-        if (lastShownMilestone !== `${streak}-${lastPost}`) {
-          setShowRewardPopup(true);
-          localStorage.setItem('jourin_last_shown_milestone', `${streak}-${lastPost}`);
-        }
-      }
+      if (known) observeStreak(streak);
     };
 
     if (status === 'authenticated' || status === 'unauthenticated') {
@@ -65,7 +65,7 @@ export default function Home() {
     return () => {
       window.removeEventListener('storage', checkStreakAndShowPopup);
     };
-  }, [status, MILESTONES]);
+  }, [status, observeStreak]);
 
   const handlePromptGenerated = async (
     prompt: string,
@@ -83,7 +83,7 @@ export default function Home() {
       setCopyPromptSuccess('');
 
       let newStreak = 0;
-      let lastPostDate: string | null = null;
+      let known = false;
 
       if (status === 'authenticated') {
         try {
@@ -91,7 +91,7 @@ export default function Home() {
           if (response.ok) {
             const data = await response.json();
             newStreak = data.streak;
-            lastPostDate = new Date().toISOString().split('T')[0]; // Today
+            known = true;
           } else {
             console.error('Failed to update streak for authenticated user.');
           }
@@ -100,21 +100,14 @@ export default function Home() {
         }
       } else {
         await updateStreak(); // For guest users
-        const data = getStreakData();
-        newStreak = data.currentStreak;
-        lastPostDate = data.lastPostDate;
+        newStreak = getStreakData().currentStreak;
+        known = true;
       }
 
       setCurrentStreak(newStreak);
       window.dispatchEvent(new Event('streakUpdated'));
 
-      if (MILESTONES.includes(newStreak)) {
-        const lastShownMilestone = localStorage.getItem('jourin_last_shown_milestone');
-        if (lastShownMilestone !== `${newStreak}-${lastPostDate}`) {
-          setShowRewardPopup(true);
-          localStorage.setItem('jourin_last_shown_milestone', `${newStreak}-${lastPostDate}`);
-        }
-      }
+      if (known) observeStreak(newStreak);
     } catch (error) {
       console.error('Entry saved, but updating the prompt or streak failed:', error);
     }
@@ -161,7 +154,7 @@ export default function Home() {
       {showRewardPopup && (
         <RewardPopup
           streak={currentStreak}
-          onClose={() => setShowRewardPopup(false)}
+          onClose={closePopup}
         />
       )}
     </div>
