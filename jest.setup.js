@@ -18,6 +18,11 @@ if (isBrowser) {
       clear: () => {
         store = {};
       },
+      // Like the browser's Storage: enumerate keys by index.
+      key: (index) => Object.keys(store)[index] ?? null,
+      get length() {
+        return Object.keys(store).length;
+      },
     };
   })();
 

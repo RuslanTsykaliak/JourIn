@@ -8,6 +8,9 @@ import { localJournalRepository } from '../adapters/localJournalRepository';
 import { httpJournalRepository } from '../adapters/httpJournalRepository';
 import { submitEntry as submitEntryUseCase, type SubmitEntryResult } from '../application/submitEntry';
 
+export const UNREADABLE_HISTORY_MESSAGE =
+  'Some of your past entries could not be read. They are kept safe in this browser.';
+
 /** The user's journal: guests use the browser, signed-in users the server. Only one source is ever queried. */
 export function useJournal() {
   const { status } = useSession();
@@ -28,8 +31,10 @@ export function useJournal() {
     let cancelled = false;
     repository
       .list()
-      .then(list => {
+      .then(async list => {
+        const unreadable = (await repository.hasUnreadableHistory?.()) ?? false;
         if (cancelled) return;
+        if (unreadable) setLoadError(UNREADABLE_HISTORY_MESSAGE);
         // Keep entries saved while the list was loading (they may not be in it yet).
         setEntries(savedMeanwhile => [
           ...savedMeanwhile.filter(added => !list.some(stored => stored.timestamp === added.timestamp)),

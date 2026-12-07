@@ -1,4 +1,8 @@
-import { localJournalRepository, LOCAL_ENTRIES_KEY } from '@/modules/reflection/adapters/localJournalRepository';
+import {
+  localJournalRepository,
+  LOCAL_ENTRIES_KEY,
+  UNREADABLE_BACKUP_PREFIX,
+} from '@/modules/reflection/adapters/localJournalRepository';
 import { httpJournalRepository } from '@/modules/reflection/adapters/httpJournalRepository';
 import { SaveEntryError } from '@/modules/reflection/ports/JournalRepository';
 import { submitEntry } from '@/modules/reflection/application/submitEntry';
@@ -12,6 +16,9 @@ const entry = (text: string, timestamp = 1): JournalEntryWithTimestamp => ({
   nextStep: '',
 });
 
+/** All keys, enumerated the way the browser's Storage API allows. */
+const storageKeys = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) as string);
+
 describe('localJournalRepository', () => {
   beforeEach(() => localStorage.clear());
 
@@ -21,11 +28,105 @@ describe('localJournalRepository', () => {
     expect((await localJournalRepository.list()).map(e => e.whatWentWell)).toEqual(['new', 'old']);
   });
 
-  it('treats malformed stored JSON as empty and removes it', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {});
-    localStorage.setItem(LOCAL_ENTRIES_KEY, 'not json');
-    expect(await localJournalRepository.list()).toEqual([]);
-    expect(localStorage.getItem(LOCAL_ENTRIES_KEY)).toBeNull();
+  describe('unreadable history (US042)', () => {
+    const backups = () =>
+      storageKeys()
+        .filter(key => key.startsWith(UNREADABLE_BACKUP_PREFIX))
+        .sort()
+        .map(key => localStorage.getItem(key));
+
+    it.each([['bad JSON', 'not json'], ['an object', '{}'], ['JSON null', 'null'], ['a string', '"x"']])(
+      'list() returns no entries for %s and leaves storage untouched',
+      async (_label, raw) => {
+        localStorage.setItem(LOCAL_ENTRIES_KEY, raw);
+        expect(await localJournalRepository.list()).toEqual([]);
+        expect(localStorage.getItem(LOCAL_ENTRIES_KEY)).toBe(raw);
+        expect(backups()).toEqual([]);
+        expect(await localJournalRepository.hasUnreadableHistory!()).toBe(true);
+      }
+    );
+
+    it('an empty or missing history is not unreadable', async () => {
+      expect(await localJournalRepository.hasUnreadableHistory!()).toBe(false);
+      localStorage.setItem(LOCAL_ENTRIES_KEY, '');
+      expect(await localJournalRepository.list()).toEqual([]);
+      expect(await localJournalRepository.hasUnreadableHistory!()).toBe(false);
+    });
+
+    it('save() backs the unreadable text up first, then starts a new list', async () => {
+      localStorage.setItem(LOCAL_ENTRIES_KEY, 'not json');
+
+      await localJournalRepository.save(entry('new', 2));
+
+      expect(backups()).toEqual(['not json']);
+      expect((await localJournalRepository.list()).map(e => e.whatWentWell)).toEqual(['new']);
+      expect(await localJournalRepository.hasUnreadableHistory!()).toBe(true); // a backup still exists
+    });
+
+    it('a second unreadable event gets a new backup key; the first is never overwritten', async () => {
+      const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
+      localStorage.setItem(LOCAL_ENTRIES_KEY, 'first broken');
+      await localJournalRepository.save(entry('a', 1));
+      localStorage.setItem(LOCAL_ENTRIES_KEY, 'second broken');
+      await localJournalRepository.save(entry('b', 2)); // same Date.now(): must not reuse the key
+      now.mockRestore();
+
+      expect(localStorage.getItem(`${UNREADABLE_BACKUP_PREFIX}1000`)).toBe('first broken');
+      expect(backups()).toHaveLength(2);
+      expect(backups()).toContain('second broken');
+    });
+
+    it('identical unreadable text is backed up only once', async () => {
+      localStorage.setItem(LOCAL_ENTRIES_KEY, 'broken');
+      await localJournalRepository.save(entry('a', 1));
+      localStorage.setItem(LOCAL_ENTRIES_KEY, 'broken');
+      await localJournalRepository.save(entry('b', 2));
+
+      expect(backups()).toEqual(['broken']);
+    });
+
+    it('fails with SaveEntryError and changes nothing when the backup cannot be written', async () => {
+      localStorage.setItem(LOCAL_ENTRIES_KEY, '{}');
+      const realSetItem = localStorage.setItem.bind(localStorage);
+      const setItem = jest.spyOn(localStorage, 'setItem').mockImplementation((key: string, value: string) => {
+        if (key.startsWith(UNREADABLE_BACKUP_PREFIX)) throw new Error('QuotaExceededError');
+        realSetItem(key, value);
+      });
+      try {
+        await expect(localJournalRepository.save(entry('x'))).rejects.toBeInstanceOf(SaveEntryError);
+      } finally {
+        setItem.mockRestore();
+      }
+      expect(localStorage.getItem(LOCAL_ENTRIES_KEY)).toBe('{}');
+      expect(backups()).toEqual([]);
+    });
+
+    it('keeps the backup when the main write fails after it', async () => {
+      localStorage.setItem(LOCAL_ENTRIES_KEY, 'broken');
+      const realSetItem = localStorage.setItem.bind(localStorage);
+      const setItem = jest.spyOn(localStorage, 'setItem').mockImplementation((key: string, value: string) => {
+        if (key === LOCAL_ENTRIES_KEY) throw new Error('QuotaExceededError');
+        realSetItem(key, value);
+      });
+      try {
+        await expect(localJournalRepository.save(entry('x'))).rejects.toBeInstanceOf(SaveEntryError);
+      } finally {
+        setItem.mockRestore();
+      }
+      expect(backups()).toEqual(['broken']);
+      expect(localStorage.getItem(LOCAL_ENTRIES_KEY)).toBe('broken');
+    });
+
+    it('list() hides non-object items, and save() keeps them', async () => {
+      localStorage.setItem(LOCAL_ENTRIES_KEY, JSON.stringify([entry('old', 1), 'junk', null, 7]));
+
+      expect((await localJournalRepository.list()).map(e => e.whatWentWell)).toEqual(['old']);
+      await localJournalRepository.save(entry('new', 2));
+
+      const stored = JSON.parse(localStorage.getItem(LOCAL_ENTRIES_KEY)!);
+      expect(stored.slice(1)).toEqual([entry('old', 1), 'junk', null, 7]);
+      expect(stored[0].whatWentWell).toBe('new');
+    });
   });
 
   it('rejects with SaveEntryError when the browser storage is full', async () => {
