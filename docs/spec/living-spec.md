@@ -282,13 +282,13 @@ Feature: Account and session
 - Registration succeeds and asks the user to log in: covered by `components/auth/registration.test.tsx: should switch to register mode and submit registration data` and `register.test.ts: should register a new user successfully`.
 - The three US036 scenarios: covered by `components/auth/register.test.ts` (the first two, same names) and `modules/identity/authorizeCredentials.test.ts` (the third, same name).
 - A weak password is refused with the missing rules: covered by `register.test.ts: should return 400 if the password is weak`. The form checklist has no test.
-- Invalid name or email is refused: NO TEST.
+- Invalid name or email is refused: covered by `components/auth/register.test.ts: Invalid name or email is refused (a 1-character name | a 51-character name | the email "a@b")`.
 - Successful sign-in opens the journal: covered by `authForm.test.tsx: calls signIn with credentials on form submission`.
 - Failed sign-in shows one generic message: covered by `authForm.test.tsx: displays an error message on failed login`.
 - Signing out: NO TEST. `logout.test.tsx` and `session.test.tsx` are empty.
 - Forgot password: NO TEST.
 - Reset password from a link: NO TEST.
-- Registration is rate-limited: NO TEST.
+- Registration is rate-limited: covered by `components/auth/register.test.ts: Registration is rate-limited`.
 
 **QUESTIONS**
 1. Forgot password reveals whether an email is registered (404) and sends nothing. Reset password is broken (the route is missing). The email provider is approved, but there is no story yet.
@@ -870,12 +870,12 @@ Feature: Security behaviour
 
 **STATUS**
 - Too many requests are slowed down: covered by `generateDb.route.test.ts: rate-limits repeated calls from one address`.
-- Registration has a stricter limit: NO TEST.
-- Signed-out calls to user data are refused: covered for journal and generate only, by `journal.route.test.ts: rejects a signed-out request` and the matching generate test.
-- Users only see and change their own data: covered for journal POST only, by `journal.route.test.ts: saves ordinary writing that contains %s` (asserts `userId: 'user-1'`).
+- Registration has a stricter limit: covered by `components/auth/register.test.ts: Registration is rate-limited` (the 6th request from one IP gets 429).
+- Signed-out calls to user data are refused: covered by `journal.route.test.ts: rejects a signed-out request` (POST) and `Signed-out calls to user data are refused` (GET), the matching generate test, `api/upload.route.test.ts`, `api/streak.route.test.ts` (both: `Signed-out calls to user data are refused`), `api/export.route.test.ts: A signed-out export is refused` and `api/customTitles.route.test.ts: Signed-out requests are refused`.
+- Users only see and change their own data: covered by `journal.route.test.ts: saves ordinary writing that contains %s` (POST, asserts `userId: 'user-1'`) and `Users only see and change their own data (GET: newest first, for the session user id)`, plus the session-id assertions in the upload, export and custom-titles route tests. `/api/streak` still queries by email (QUESTIONS 4); its test does not pin the query.
 - Server errors never show internals: covered by `journal.route.test.ts: returns a clean 500 when the database fails`, `generateDb…: returns a clean 500…` and `register.test.ts: should return 500 on internal server error`.
 - Ordinary writing is accepted: covered by `journal.route.test.ts: saves ordinary writing that contains %s`.
-- Security headers are sent: NO TEST.
+- Security headers are sent: covered by `journal.route.test.ts: Security headers are sent` (GET /api/journal; export, upload and register use the same `securityHeadersMiddleware`).
 
 **QUESTIONS**
 1. Known issue: the limiter is in memory, per serverless instance, with one counter per IP shared by all endpoints (Sprint 2).

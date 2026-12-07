@@ -191,6 +191,40 @@ describe('POST /api/register', () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['a 1-character name', { name: 'A', email: 'ann@example.com' }, 'Name must be between 2 and 50 characters'],
+    ['a 51-character name', { name: 'A'.repeat(51), email: 'ann@example.com' }, 'Name must be between 2 and 50 characters'],
+    ['the email "a@b"', { name: 'Ann', email: 'a@b' }, 'Invalid email format'],
+  ])('Invalid name or email is refused (%s)', async (_case, fields, message) => {
+    const res = await POST(registerRequest({ ...fields, password: STRONG_PASSWORD }));
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ message });
+    expect(mockFindUnique).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('Registration is rate-limited', async () => {
+    mockFindUnique.mockResolvedValue(null);
+    mockHash.mockResolvedValue('hashed');
+    mockCreate.mockImplementation(({ data }) => Promise.resolve({ id: 'u1', ...data }));
+    const fromOneIp = () =>
+      new Request('http://localhost/api/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '10.99.0.1' },
+        body: JSON.stringify({ name: 'Ann', email: 'ann@example.com', password: STRONG_PASSWORD }),
+      });
+
+    for (let i = 0; i < 5; i++) {
+      expect((await POST(fromOneIp())).status).toBe(200);
+    }
+    const sixth = await POST(fromOneIp());
+
+    expect(sixth.status).toBe(429);
+    expect(await sixth.json()).toEqual({ error: 'Too many requests. Please try again later.' });
+    expect(mockCreate).toHaveBeenCalledTimes(5);
+  });
+
   it('should return 500 on internal server error', async () => {
     mockFindUnique.mockRejectedValue(new Error('Database connection error'));
 
