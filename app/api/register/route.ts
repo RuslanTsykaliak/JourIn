@@ -5,7 +5,8 @@ import bcrypt from "bcrypt";
 import { rateLimitMiddleware, securityHeadersMiddleware, logSecurityEvent } from "../../lib/security";
 import { validateJSONInput } from "../../lib/input-validation";
 import { randomBytes } from "node:crypto";
-import { normalizeEmail } from "@/modules/identity/domain/email";
+import { normalizeEmail, sameEmail } from "@/modules/identity/domain/email";
+import { prismaUserLookup } from "@/modules/identity/adapters/prismaUserLookup";
 import { usernameBase, usernameWithSuffix } from "@/modules/identity/domain/username";
 import { isUniqueViolation } from "@/modules/identity/adapters/prismaErrors";
 
@@ -88,10 +89,10 @@ export async function POST(req: Request) {
       return securityHeadersMiddleware(errorResponse);
     }
 
-    // Check for existing user
-    const exist = await prisma.user.findUnique({
-      where: { email },
-    });
+    // Check for existing user, including legacy accounts stored in mixed case ("Foo@x.com").
+    // If this lookup fails we land in the catch below and never create an account.
+    const candidates = await prismaUserLookup.findUsersByEmailIgnoringCase(email);
+    const exist = candidates.some(candidate => sameEmail(candidate.email, email));
 
     if (exist) {
       logSecurityEvent('DUPLICATE_REGISTRATION_ATTEMPT', { email }, nextReq);

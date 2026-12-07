@@ -9,7 +9,7 @@ jest.mock('next-auth', () => ({ getServerSession: jest.fn() }));
 
 jest.mock('@/app/lib/prisma', () => ({
   user: {
-    findUnique: jest.fn(),
+    findRaw: jest.fn(),
     create: jest.fn(),
   },
 }));
@@ -18,7 +18,13 @@ jest.mock('bcrypt', () => ({
   hash: jest.fn(),
 }));
 
-const mockFindUnique = prisma.user.findUnique as jest.Mock;
+const mockFindRaw = prisma.user.findRaw as jest.Mock;
+
+/** The findRaw query the duplicate check sends for an (already normalized, escaped) email regex. */
+const rawEmailQuery = (escaped: string) => ({
+  filter: { email: { $regex: `^${escaped}$`, $options: 'i' } },
+  options: { sort: { joinedAt: 1 }, limit: 5 },
+});
 const mockCreate = prisma.user.create as jest.Mock;
 const mockHash = bcrypt.hash as jest.Mock;
 
@@ -44,7 +50,7 @@ function registerRequest(body: Record<string, unknown>) {
 
 describe('POST /api/register', () => {
   beforeEach(() => {
-    mockFindUnique.mockReset();
+    mockFindRaw.mockReset();
     mockCreate.mockReset();
     mockHash.mockReset();
     jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -57,7 +63,7 @@ describe('POST /api/register', () => {
   });
 
   it('should register a new user successfully', async () => {
-    mockFindUnique.mockResolvedValue(null);
+    mockFindRaw.mockResolvedValue([]);
     mockHash.mockResolvedValue('hashed_password');
     mockCreate.mockResolvedValue({
       id: '123',
@@ -70,7 +76,7 @@ describe('POST /api/register', () => {
     const res = await POST(registerRequest({ name: 'Test User', email: 'test@example.com', password: STRONG_PASSWORD }));
 
     expect(res.status).toBe(200);
-    expect(mockFindUnique).toHaveBeenCalledWith({ where: { email: 'test@example.com' } });
+    expect(mockFindRaw).toHaveBeenCalledWith(rawEmailQuery('test@example\\.com'));
     expect(mockHash).toHaveBeenCalledWith(STRONG_PASSWORD, 12);
     expect(mockCreate).toHaveBeenCalledWith({
       data: {
@@ -86,12 +92,12 @@ describe('POST /api/register', () => {
   });
 
   it('Registering with an existing email in different case returns 409', async () => {
-    mockFindUnique.mockResolvedValue({ id: '123', email: 'a@x.com' });
+    mockFindRaw.mockResolvedValue([{ _id: { $oid: '123' }, email: 'a@x.com' }]);
 
     const res = await POST(registerRequest({ name: 'Test User', email: ' A@X.com ', password: STRONG_PASSWORD }));
 
     expect(res.status).toBe(409);
-    expect(mockFindUnique).toHaveBeenCalledWith({ where: { email: 'a@x.com' } });
+    expect(mockFindRaw).toHaveBeenCalledWith(rawEmailQuery('a@x\\.com'));
     const text = await res.text();
     expect(JSON.parse(text)).toEqual({ message: 'An account with this email already exists' });
     expect(text).not.toMatch(/P2002|prisma|_key|constraint|stack/i);
@@ -99,9 +105,42 @@ describe('POST /api/register', () => {
     expect(mockHash).not.toHaveBeenCalled();
   });
 
+  it('refuses with 409 when a legacy mixed-case account has the same email', async () => {
+    mockFindRaw.mockResolvedValue([{ _id: { $oid: 'legacy' }, email: 'Foo@x.com' }]);
+
+    const res = await POST(registerRequest({ name: 'Ann', email: 'foo@x.com', password: STRONG_PASSWORD }));
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ message: 'An account with this email already exists' });
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('ignores a lookup result whose email is not the same address', async () => {
+    mockFindRaw.mockResolvedValue([{ _id: { $oid: 'other' }, email: 'fooXbar@x.com' }]);
+    mockHash.mockResolvedValue('hashed_password');
+    mockCreate.mockImplementation(async ({ data }) => ({ id: 'new', ...data }));
+
+    const res = await POST(registerRequest({ name: 'Ann', email: 'foo.bar@x.com', password: STRONG_PASSWORD }));
+
+    expect(res.status).toBe(200);
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('never creates an account when the duplicate lookup fails', async () => {
+    mockFindRaw.mockRejectedValue(new Error('P1001 Mongo down at cluster0'));
+
+    const res = await POST(registerRequest({ name: 'Ann', email: 'foo@x.com', password: STRONG_PASSWORD }));
+
+    expect(res.status).toBe(500);
+    const text = await res.text();
+    expect(JSON.parse(text)).toEqual({ message: 'Something went wrong' });
+    expect(text).not.toMatch(/P1001|Mongo|cluster/);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
   it('Registering with an email whose local part is already taken succeeds', async () => {
     // "a@gmail.com" already owns username "a"; the new user "a@yahoo.com" must get a different one.
-    mockFindUnique.mockResolvedValue(null);
+    mockFindRaw.mockResolvedValue([]);
     mockHash.mockResolvedValue('hashed_password');
     mockCreate
       .mockRejectedValueOnce(uniqueViolation('User_username_key'))
@@ -118,19 +157,19 @@ describe('POST /api/register', () => {
   });
 
   it('stores the normalized email for a mixed-case registration', async () => {
-    mockFindUnique.mockResolvedValue(null);
+    mockFindRaw.mockResolvedValue([]);
     mockHash.mockResolvedValue('hashed_password');
     mockCreate.mockImplementation(async ({ data }) => ({ id: '789', ...data }));
 
     const res = await POST(registerRequest({ name: 'Ann', email: '  Ann@Example.COM ', password: STRONG_PASSWORD }));
 
     expect(res.status).toBe(200);
-    expect(mockFindUnique).toHaveBeenCalledWith({ where: { email: 'ann@example.com' } });
+    expect(mockFindRaw).toHaveBeenCalledWith(rawEmailQuery('ann@example\\.com'));
     expect(mockCreate.mock.calls[0][0].data).toMatchObject({ email: 'ann@example.com', username: 'ann' });
   });
 
   it('returns 409, not 500, when the unique email index fires in a race', async () => {
-    mockFindUnique.mockResolvedValue(null);
+    mockFindRaw.mockResolvedValue([]);
     mockHash.mockResolvedValue('hashed_password');
     mockCreate.mockRejectedValue(uniqueViolation('User_email_key'));
 
@@ -144,7 +183,7 @@ describe('POST /api/register', () => {
   });
 
   it('returns a generic 500 when every username attempt collides', async () => {
-    mockFindUnique.mockResolvedValue(null);
+    mockFindRaw.mockResolvedValue([]);
     mockHash.mockResolvedValue('hashed_password');
     mockCreate.mockRejectedValue(uniqueViolation('User_username_key'));
 
@@ -166,7 +205,7 @@ describe('POST /api/register', () => {
 
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ message: 'Missing fields' });
-    expect(mockFindUnique).not.toHaveBeenCalled();
+    expect(mockFindRaw).not.toHaveBeenCalled();
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
@@ -179,7 +218,7 @@ describe('POST /api/register', () => {
 
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ message: 'Missing fields' });
-    expect(mockFindUnique).not.toHaveBeenCalled();
+    expect(mockFindRaw).not.toHaveBeenCalled();
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
@@ -200,12 +239,12 @@ describe('POST /api/register', () => {
 
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ message });
-    expect(mockFindUnique).not.toHaveBeenCalled();
+    expect(mockFindRaw).not.toHaveBeenCalled();
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
   it('Registration is rate-limited', async () => {
-    mockFindUnique.mockResolvedValue(null);
+    mockFindRaw.mockResolvedValue([]);
     mockHash.mockResolvedValue('hashed');
     mockCreate.mockImplementation(({ data }) => Promise.resolve({ id: 'u1', ...data }));
     const fromOneIp = () =>
@@ -226,7 +265,7 @@ describe('POST /api/register', () => {
   });
 
   it('should return 500 on internal server error', async () => {
-    mockFindUnique.mockRejectedValue(new Error('Database connection error'));
+    mockFindRaw.mockRejectedValue(new Error('Database connection error'));
 
     const res = await POST(registerRequest({ name: 'Test User', email: 'test@example.com', password: STRONG_PASSWORD }));
 

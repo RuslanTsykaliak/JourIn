@@ -6,14 +6,15 @@ import bcrypt from 'bcrypt';
 jest.mock('@auth/prisma-adapter', () => ({ PrismaAdapter: jest.fn(() => ({})) }));
 jest.mock('@/app/lib/prisma', () => ({
   __esModule: true,
-  default: { user: { findUnique: jest.fn() } },
+  default: { user: { findRaw: jest.fn() } },
 }));
 jest.mock('bcrypt', () => ({ compare: jest.fn() }));
 
-const mockFindUnique = prisma.user.findUnique as jest.Mock;
+const mockFindRaw = prisma.user.findRaw as jest.Mock;
 const mockCompare = bcrypt.compare as jest.Mock;
 
-const ann = { id: 'u1', email: 'a@x.com', password: 'hashed' };
+const annRaw = { _id: { $oid: 'u1' }, name: 'Ann', email: 'a@x.com', password: 'hashed', username: 'a', image: null };
+const ann = { id: 'u1', name: 'Ann', email: 'a@x.com', password: 'hashed', username: 'a', image: null };
 
 type Authorize = (credentials: Record<string, string> | undefined, req: unknown) => Promise<unknown>;
 
@@ -25,17 +26,17 @@ function authorize(credentials: Record<string, string>) {
 
 describe('authOptions credentials authorize', () => {
   beforeEach(() => {
-    mockFindUnique.mockReset();
+    mockFindRaw.mockReset();
     mockCompare.mockReset();
-    mockFindUnique.mockImplementation(async ({ where }: { where: { email: string } }) =>
-      where.email === ann.email ? ann : null
+    // Behaves like the anchored case-insensitive regex on the stored email.
+    mockFindRaw.mockImplementation(async ({ filter }: { filter: { email: { $regex: string; $options: string } } }) =>
+      new RegExp(filter.email.$regex, filter.email.$options).test(annRaw.email) ? [annRaw] : []
     );
     mockCompare.mockImplementation(async (plain: string) => plain === 'Secret1!');
   });
 
   it('signs in with a mixed-case email surrounded by spaces', async () => {
     await expect(authorize({ email: ' A@X.com ', password: 'Secret1!' })).resolves.toEqual(ann);
-    expect(mockFindUnique).toHaveBeenCalledWith({ where: { email: 'a@x.com' } });
     expect(mockCompare).toHaveBeenCalledWith('Secret1!', 'hashed');
   });
 

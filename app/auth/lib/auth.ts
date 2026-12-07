@@ -5,6 +5,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import prisma from "../../lib/prisma";
 import bcrypt from "bcrypt";
 import { authorizeCredentials } from "@/modules/identity/application/authorizeCredentials";
+import { prismaUserLookup } from "@/modules/identity/adapters/prismaUserLookup";
 
 export const authOptions: NextAuthOptions = {
   adapter: PrismaAdapter(prisma),
@@ -17,7 +18,7 @@ export const authOptions: NextAuthOptions = {
       },
       async authorize(credentials) {
         return authorizeCredentials(credentials, {
-          findUserByEmail: (email) => prisma.user.findUnique({ where: { email } }),
+          findUsersByEmailIgnoringCase: prismaUserLookup.findUsersByEmailIgnoringCase,
           comparePassword: (plain, hash) => bcrypt.compare(plain, hash),
         });
       },
