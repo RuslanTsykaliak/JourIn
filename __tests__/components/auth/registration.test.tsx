@@ -68,4 +68,25 @@ describe('AuthForm Component - Registration Functionality', () => {
       expect(screen.getByRole('heading', { name: /login/i })).toBeInTheDocument();
     });
   });
+
+  it('shows the duplicate-email message from the server in the sign-up form', async () => {
+    global.fetch = jest.fn(() =>
+      Promise.resolve({
+        ok: false,
+        status: 409,
+        json: () => Promise.resolve({ message: 'An account with this email already exists' }),
+      })
+    ) as jest.Mock;
+
+    render(<AuthForm />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /register/i }));
+    await user.type(screen.getByLabelText(/name/i), 'Test User');
+    await user.type(screen.getByLabelText(/email/i), ' A@X.com ');
+    await user.type(screen.getByLabelText(/password/i), 'Password123!');
+    await user.click(screen.getByRole('button', { name: /create account/i }));
+
+    expect(await screen.findByText('An account with this email already exists')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /create account/i })).toBeInTheDocument();
+  });
 });
