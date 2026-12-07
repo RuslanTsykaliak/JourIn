@@ -442,10 +442,10 @@ Feature: Export to Markdown
 **STATUS**
 - Only signed-in users see Download: covered by `downloadHistoryButton.test.tsx: does not render when user is not authenticated`.
 - Download saves a Markdown file: covered by `downloadHistoryButton.test.tsx: successfully downloads markdown file` and `button is disabled during download`.
-- The export lists each entry with its answered questions: NO TEST (route).
-- Export by date range: NO TEST.
+- The export lists each entry with its answered questions: covered by `api/export.route.test.ts: The export lists each entry with its answered questions` (default questions, renamed titles, newest first, scoped to the session user id). Extra questions: TODO, `it.todo` `…: extra questions appear under their stored titles` (US037 deviation: today the export heading for an extra question is `customTitles[<key>]`, which holds the answer text for app-saved entries, or the raw key).
+- Export by date range: covered by `api/export.route.test.ts: Export by date range` (pins today's server-time-zone range).
 - A failed export downloads nothing: covered by `downloadHistoryButton.test.tsx: handles download error gracefully`.
-- A signed-out export is refused: NO TEST.
+- A signed-out export is refused: covered by `api/export.route.test.ts: A signed-out export is refused`.
 
 **QUESTIONS**
 1. The date filter, entry headings and file name use the server's time zone (UTC on Vercel). That conflicts with the "always use the user's local time zone" decision. For example, an entry written at 11 pm in New York shows the next day.
@@ -490,10 +490,10 @@ Feature: Import from Markdown
 
 **STATUS**
 - Only signed-in users see Upload History, for .md files: covered by `uploadHistoryButton.test.tsx: does not render when user is not authenticated` and `file input accepts only markdown files`.
-- A valid file adds its entries and reloads the page: covered by `uploadHistoryButton.test.tsx: handles successful upload` (component only). The route has no test.
-- Invalid files are refused: NO TEST.
-- A file without entries is refused: NO TEST.
-- A file from Download can be uploaded again: NO TEST.
+- A valid file adds its entries and reloads the page: covered by `uploadHistoryButton.test.tsx: handles successful upload` (component) and `api/upload.route.test.ts: A valid file adds its entries and reloads the page` (route).
+- Invalid files are refused: covered by `api/upload.route.test.ts: Invalid files are refused (not a markdown file | over 10 MB | with a <script> block | with a <button> block)`.
+- A file without entries is refused: covered by `api/upload.route.test.ts: A file without entries is refused`.
+- A file from Download can be uploaded again: TODO (`@known-bug`), `it.todo` in `api/upload.route.test.ts: A file from Download can be uploaded again`.
 - A failed upload shows nothing to the user: covered by `uploadHistoryButton.test.tsx: handles upload error gracefully`.
 
 **QUESTIONS**
