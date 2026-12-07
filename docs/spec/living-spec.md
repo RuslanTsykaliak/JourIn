@@ -57,11 +57,11 @@ Feature: Reflection questions
 ```
 
 **STATUS**
-- A new user sees the default questions: NO TEST. The Add button is covered by `addQuestionButton.test.tsx: the Add question button is visible after the last question`, but the default titles are not checked.
+- A new user sees the default questions: covered by `questionsUi.test.tsx: A new user sees the default questions` (titles in order, "+ Add question" after the last one) and `addQuestionButton.test.tsx: the Add question button is visible after the last question`.
 - Add question adds a question at the end and focuses it: covered by `addQuestionButton.test.tsx: Add question adds a question at the end and focuses it`.
 - Renaming a question by double-click: covered by `editableTitle.test.tsx: saves new value on Enter key press`, `saves new value on blur` and `reverts to initial value on Escape key press`.
-- US035, all three scenarios: NO TEST. US035 is in progress, and its tests must be named after the scenario titles.
-- Default questions cannot be removed: NO TEST.
+- US035, all three scenarios: covered by `editableTitle.test.tsx`, same names (`Hint appears inside the card on hover`, `Hint appears on keyboard focus`, `Hint does not cover the remove button`).
+- Default questions cannot be removed: covered by `questionsUi.test.tsx: Default questions cannot be removed`.
 - removing an empty question needs no confirmation: covered by `removedQuestion.test.tsx: removing an empty question needs no confirmation`.
 - removing a question with text asks for confirmation…: covered by `removedQuestion.test.tsx`, same name.
 - cancelling the confirmation keeps the question and its answer: covered by `removedQuestion.test.tsx`, same name.
@@ -599,7 +599,7 @@ Feature: Streak
 - a signed-in entry that fails to save does not move the streak: covered by `infiniteEntry.test.tsx`, same name.
 - a saved entry is not reported as unsaved when the streak update fails: covered by `infiniteEntry.test.tsx`, same name.
 - Milestone popup: covered by `milestonePopup.test.tsx: Milestone popup`, plus the US041 scenarios `A signed-in milestone popup does not return the next day`, `Switching between guest and account does not repeat the popup`, `Reaching a milestone again after a broken streak shows the popup`.
-- Question toasts: NO TEST.
+- Question toasts: covered by `questionsUi.test.tsx: Question toasts`.
 
 **QUESTIONS**
 1. "Today" is computed in UTC for guests (`toISOString` in `app/lib/fireUp.ts`) and in server time for signed-in users (`app/api/streak/route.ts`). Both conflict with the local-time-zone decision.

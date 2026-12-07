@@ -1,0 +1,54 @@
+// Default questions on a fresh browser, and the add/remove question toasts (guest).
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { toast } from 'sonner';
+import PromptInputSection from '../app/components/promptInputSection';
+
+jest.mock('sonner', () => ({ toast: { success: jest.fn() } }));
+jest.mock('next-auth/react', () => ({
+  ...jest.requireActual('next-auth/react'),
+  useSession: jest.fn(() => ({ data: null, status: 'unauthenticated' })),
+}));
+
+const DEFAULT_TITLES = ['What went well today?', 'What did I learn today?', 'What would I do differently?', 'What’s my next step?'];
+
+describe('Reflection questions on screen', () => {
+  const onPromptGenerated = jest.fn().mockResolvedValue({ ok: true, entry: {} });
+
+  beforeEach(() => {
+    localStorage.clear();
+    (toast.success as jest.Mock).mockClear();
+  });
+
+  it('A new user sees the default questions', async () => {
+    const { container } = render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
+
+    await screen.findByText(DEFAULT_TITLES[0]);
+    const text = container.textContent ?? '';
+    const positions = ['Time Journaling', ...DEFAULT_TITLES].map(title => text.indexOf(title));
+    expect(positions.every(position => position >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    const add = screen.getByRole('button', { name: /add question/i });
+    expect(add).toHaveTextContent('+ Add question');
+    expect(text.indexOf('Add question')).toBeGreaterThan(positions[positions.length - 1]);
+  });
+
+  it('Default questions cannot be removed', async () => {
+    render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
+
+    await screen.findByText(DEFAULT_TITLES[0]);
+    expect(screen.queryAllByRole('button', { name: /^Remove question/ })).toHaveLength(0);
+  });
+
+  it('Question toasts', async () => {
+    render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /add question/i }));
+    expect(toast.success).toHaveBeenLastCalledWith('Question added!');
+
+    const remove = await screen.findByRole('button', { name: /^Remove question/ });
+    fireEvent.click(remove);
+    await waitFor(() => expect(toast.success).toHaveBeenLastCalledWith('Question removed!'));
+    expect(toast.success).toHaveBeenCalledTimes(2);
+  });
+});
