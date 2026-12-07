@@ -345,10 +345,10 @@ Feature: Turning the entry just written into a post
 **STATUS**
 - Generate Post Prompt saves the entry and shows the Post Prompt: covered by `integration.promptInputSection.test.tsx: should generate prompt correctly for non-auth user with only default entry and no custom fields` and `components/generatedPromptDisplay.test.tsx` (all 4 tests).
 - The Post Prompt contains only answered questions and the goal: covered by `generatePromptText.test.ts: should include the journal entries in the prompt`.
-- Guests are invited to log in for Generate Post: NO TEST.
+- Guests are invited to log in for Generate Post: covered by `generatePostAndGoal.test.tsx: Guests are invited to log in for Generate Post`.
 - Generate Post sends only the entry just written, after it is saved: covered by `promptInputSection.test.tsx`, same name, and by `api/generateDb.route.test.ts: builds the post only from the entry just written`.
 - Generate Post does not run when the entry fails to save: covered by `promptInputSection.test.tsx`, same name.
-- The AI fails after the entry was saved: covered by `generateDb.route.test.ts: returns a clean 500 when the AI call fails`. The UI message has no test.
+- The AI fails after the entry was saved: covered by `generateDb.route.test.ts: returns a clean 500 when the AI call fails` (route) and `generatePostAndGoal.test.tsx: The AI fails after the entry was saved` (UI message).
 - An over-long entry is refused without calling the AI: covered by `generateDb.route.test.ts: rejects input over the size cap without calling the AI`.
 - A signed-out request is refused: covered by `generateDb.route.test.ts: rejects a signed-out request`.
 - Generate Post button does not double journal entries: covered by `integration.promptInputSection.test.tsx`, same name.
@@ -633,7 +633,8 @@ Feature: User goal
 **STATUS**
 - The goal autosaves and survives a reload: covered by `userGoals.test.tsx: should save user goal to localStorage and restore it on reload`.
 - The goal shapes the Post Prompt: covered by `generatePromptText.test.ts: The goal shapes the Post Prompt`.
-- The goal stays after an entry is saved, The goal is sent with Generate Post: NO TEST.
+- The goal stays after an entry is saved: covered by `generatePostAndGoal.test.tsx: The goal stays after an entry is saved`.
+- The goal is sent with Generate Post: covered by `generatePostAndGoal.test.tsx: The goal is sent with Generate Post`.
 
 **QUESTIONS**
 1. The goal is stored only in the browser (known gap).
