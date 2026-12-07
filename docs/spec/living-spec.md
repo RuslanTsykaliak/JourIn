@@ -288,7 +288,7 @@ Feature: Account and session
 - Invalid name or email is refused: covered by `components/auth/register.test.ts: Invalid name or email is refused (a 1-character name | a 51-character name | the email "a@b")`.
 - Successful sign-in opens the journal: covered by `authForm.test.tsx: calls signIn with credentials on form submission`.
 - Failed sign-in shows one generic message: covered by `authForm.test.tsx: displays an error message on failed login`.
-- Signing out: NO TEST. `logout.test.tsx` and `session.test.tsx` are empty.
+- Signing out: covered by `header.test.tsx: Signing out` (Logout calls `signOut`) and `Signing out (signed out: the key button opens /auth)`. `logout.test.tsx` and `session.test.tsx` are still empty.
 - Forgot password: NO TEST.
 - Reset password from a link: NO TEST.
 - Registration is rate-limited: covered by `components/auth/register.test.ts: Registration is rate-limited`.
@@ -905,7 +905,10 @@ Feature: Header
     While the session is loading, the page shows "Loading..."
 ```
 
-**STATUS:** NO TEST for all 3.
+**STATUS**
+- The title shows the streak: covered by `header.test.tsx: The title shows the streak` and `The title shows the streak (no streak yet)` (both also check the tooltip text).
+- The header sentence is editable and remembered: covered by `header.test.tsx: The header sentence is editable and remembered`.
+- Loading state: covered by `header.test.tsx: Loading state`.
 
 **QUESTIONS**
 1. The `headerText` key lacks the `jourin_` prefix and stays after Logout. Is that fine?
