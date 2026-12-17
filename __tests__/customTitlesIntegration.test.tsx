@@ -67,7 +67,7 @@ describe('Custom question titles for guests', () => {
     render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
     const user = userEvent.setup();
 
-    await user.type(await screen.findByLabelText(/My Wins:/i), 'Had a great day at work');
+    await user.type(await screen.findByLabelText(/My Wins:/i, { selector: 'textarea' }), 'Had a great day at work');
     await user.click(screen.getByRole('button', { name: /generate post prompt/i }));
 
     await waitFor(() => {

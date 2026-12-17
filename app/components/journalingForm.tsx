@@ -1,9 +1,19 @@
 
 
 import React, { useState, useEffect, useRef, ChangeEvent } from "react";
+import { Plus, RotateCcw } from "lucide-react";
 import { JournalEntries, CustomTitles } from "../types";
 import EditableTitle from './editableTitle';
-import { NEW_QUESTION_TITLE, hasAnswer } from '@/modules/reflection/domain/entry';
+import {
+  DEFAULT_QUESTION_TITLES,
+  NEW_QUESTION_TITLE,
+  hasAnswer,
+  insertQuestionAfter,
+  isDefaultQuestion,
+  isDefaultTitle,
+  mergeQuestionOrder,
+} from '@/modules/reflection/domain/entry';
+import { loadQuestionOrder, saveQuestionOrder } from '@/modules/reflection/adapters/localQuestionOrder';
 import { useReward } from "../hooks/useReward";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
@@ -20,13 +30,28 @@ interface JournalingFormProps {
   onFieldRemoved?: (fieldName: string) => void;
 }
 
-/** Id of the "Add question" button; focus goes there when no other question is left. */
-export const ADD_QUESTION_ID = 'add-question';
-
 interface SortableItem {
   id: string;
   title: string;
   placeholder: string;
+}
+
+const CARD_BUTTON_CLASS =
+  'group/action relative size-11 shrink-0 inline-flex items-center justify-center rounded-full border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-800';
+
+/**
+ * Short hint above a card button, shown on hover or keyboard focus. Screen readers get the button's
+ * aria-label instead. Right-aligned to the button, so it never runs past the screen edge.
+ */
+function ButtonHint({ children }: { children: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="invisible group-hover/action:visible group-focus-visible/action:visible pointer-events-none absolute bottom-full right-0 z-10 mb-1 whitespace-nowrap rounded-md border border-gray-600 bg-gray-900 px-2 py-1 text-xs font-medium leading-none text-gray-100"
+    >
+      {children}
+    </span>
+  );
 }
 
 function SortableTextareaItem({
@@ -34,15 +59,17 @@ function SortableTextareaItem({
   journalEntries,
   onJournalEntriesChange,
   onCustomTitleChange,
+  handleAddField,
+  handleResetTitle,
   handleRemoveField,
-  isRemovable
 }: {
   item: SortableItem;
   journalEntries: JournalEntries;
   onJournalEntriesChange: (entries: JournalEntries) => void;
   onCustomTitleChange: (key: string, value: string) => void;
+  handleAddField: (afterId: string) => void;
+  handleResetTitle: (id: string) => void;
   handleRemoveField: (fieldName: string) => void;
-  isRemovable: boolean;
 }) {
   const {
     attributes,
@@ -69,7 +96,9 @@ function SortableTextareaItem({
   };
 
   const dragListeners = isFocused ? {} : listeners;
-  const removeLabel = item.title.trim() ? `Remove question "${item.title}"` : 'Remove question';
+  const isDefault = isDefaultQuestion(item.id);
+  const canReset = isDefault && !isDefaultTitle(item.id, item.title);
+  const withTitle = (action: string) => (item.title.trim() ? `${action} "${item.title}"` : action);
 
   return (
     <div
@@ -80,7 +109,7 @@ function SortableTextareaItem({
       data-testid={`sortable-item-${item.id}`}
     >
       <div className="relative">
-        <label {...dragListeners} htmlFor={item.id} className={`block min-h-11 text-sm font-medium text-gray-300 text-center ${isRemovable ? 'px-12' : ''} ${!isFocused ? 'cursor-grab' : ''}`}>
+        <label {...dragListeners} htmlFor={item.id} className={`block min-h-11 text-sm font-medium text-gray-300 text-center pl-2 pr-24 sm:px-24 break-words ${!isFocused ? 'cursor-grab' : ''}`}>
           <EditableTitle
             initialValue={item.title}
             onSave={(newValue) => onCustomTitleChange(item.id, newValue)}
@@ -103,17 +132,41 @@ function SortableTextareaItem({
           />
         </div>
         {/* Outside the <label> that carries the drag listeners, so Enter/Space here never start a drag. */}
-        {isRemovable && (
+        <div className="absolute top-0 right-0 flex gap-1">
+          {isDefault ? (
+            // aria-disabled, not disabled: the button keeps keyboard focus after a reset. Only the icon and
+            // border are dimmed, so the hint stays readable.
+            <button
+              type="button"
+              aria-label={withTitle('Reset question')}
+              aria-disabled={!canReset}
+              onClick={() => handleResetTitle(item.id)}
+              className={`${CARD_BUTTON_CLASS} border-gray-400 text-gray-300 focus-visible:ring-indigo-400 aria-disabled:border-gray-400/50 aria-disabled:text-gray-300/50 aria-disabled:cursor-not-allowed ${canReset ? 'hover:bg-indigo-600 hover:border-indigo-600 hover:text-white' : ''}`}
+            >
+              <RotateCcw aria-hidden="true" className="size-5" />
+              <ButtonHint>Reset question</ButtonHint>
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-label={withTitle('Remove question')}
+              onClick={() => handleRemoveField(item.id)}
+              className={`${CARD_BUTTON_CLASS} border-gray-400 text-gray-300 text-2xl leading-none hover:bg-red-600 hover:border-red-600 hover:text-white focus-visible:ring-red-400`}
+            >
+              -
+              <ButtonHint>Remove question</ButtonHint>
+            </button>
+          )}
           <button
             type="button"
-            aria-label={removeLabel}
-            title={removeLabel}
-            onClick={() => handleRemoveField(item.id)}
-            className="absolute top-0 right-0 size-11 inline-flex items-center justify-center rounded-full border border-gray-400 text-gray-300 text-2xl leading-none hover:bg-red-600 hover:border-red-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-800"
+            aria-label={withTitle('Add question below')}
+            onClick={() => handleAddField(item.id)}
+            className={`${CARD_BUTTON_CLASS} border-gray-400 text-gray-300 hover:bg-indigo-600 hover:border-indigo-600 hover:text-white focus-visible:ring-indigo-400`}
           >
-            -
+            <Plus aria-hidden="true" className="size-5" />
+            <ButtonHint>Add question</ButtonHint>
           </button>
-        )}
+        </div>
       </div>
     </div>
   );
@@ -129,7 +182,7 @@ export default function JournalingForm({
   onFieldRemoved,
 }: JournalingFormProps) {
   const { showReward } = useReward();
-  // Answer field (or button) to focus once the list has re-rendered, e.g. after a remove.
+  // Answer field to focus once the list has re-rendered, e.g. after a remove.
   const focusAfterRenderRef = useRef<string | null>(null);
   const [items, setItems] = useState<SortableItem[]>([]);
 
@@ -150,24 +203,16 @@ export default function JournalingForm({
 
     const allItems = [...defaultItems, ...additionalItems];
 
-    const savedOrderJSON = localStorage.getItem('jourin_dnd_order');
-    if (savedOrderJSON) {
-      const savedOrder = JSON.parse(savedOrderJSON);
-      const orderedItems = savedOrder
-        .map((id: string) => allItems.find(item => item.id === id))
-        .filter((item: SortableItem | undefined): item is SortableItem => !!item);
-
-      const newItems = allItems.filter(item => !savedOrder.includes(item.id));
-      setItems([...orderedItems, ...newItems]);
-    } else {
-      setItems(allItems);
-    }
-
+    const order = mergeQuestionOrder(loadQuestionOrder(), allItems.map(item => item.id));
+    setItems(order.flatMap(id => allItems.find(item => item.id === id) ?? []));
   }, [additionalFields, customTitles, journalEntries]);
 
 
-  const handleAddField = () => {
+  const handleAddField = (afterId: string) => {
     const newFieldName = `customField_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    // Saved before the state changes: the list is rebuilt from the saved order on the next render.
+    const order = mergeQuestionOrder(loadQuestionOrder(), items.map(item => item.id));
+    saveQuestionOrder(insertQuestionAfter(order, afterId, newFieldName));
     setAdditionalFields([...additionalFields, newFieldName]);
     // Store the default title, so a never-renamed question has a real title everywhere (and syncs).
     onCustomTitleChange(`${newFieldName}_title`, NEW_QUESTION_TITLE);
@@ -176,11 +221,16 @@ export default function JournalingForm({
     showReward("Question added!");
   };
 
+  const handleResetTitle = (id: string) => {
+    if (isDefaultTitle(id, customTitles[id])) return;
+    onCustomTitleChange(id, DEFAULT_QUESTION_TITLES[id]);
+  };
+
   const handleRemoveField = (fieldName: string) => {
     // A question with an answer is removed only after the user confirms; nothing changes on cancel.
     if (hasAnswer(journalEntries, fieldName) && !window.confirm('Delete this question and its answer?')) return;
     const index = items.findIndex(item => item.id === fieldName);
-    focusAfterRenderRef.current = items[index - 1]?.id ?? items[index + 1]?.id ?? ADD_QUESTION_ID;
+    focusAfterRenderRef.current = items[index - 1]?.id ?? items[index + 1]?.id ?? null;
     setAdditionalFields(additionalFields.filter(field => field !== fieldName));
     const newEntries = { ...journalEntries };
     delete newEntries[fieldName];
@@ -189,12 +239,8 @@ export default function JournalingForm({
     onFieldRemoved?.(fieldName);
     showReward("Question removed!");
 
-    const savedOrderJSON = localStorage.getItem('jourin_dnd_order');
-    if (savedOrderJSON) {
-      const savedOrder = JSON.parse(savedOrderJSON);
-      const newOrder = savedOrder.filter((id: string) => id !== fieldName);
-      localStorage.setItem('jourin_dnd_order', JSON.stringify(newOrder));
-    }
+    const order = loadQuestionOrder();
+    if (order.includes(fieldName)) saveQuestionOrder(order.filter(id => id !== fieldName));
   };
 
   useEffect(() => {
@@ -222,16 +268,12 @@ export default function JournalingForm({
         const oldIndex = items.findIndex((item) => item.id === active.id);
         const newIndex = items.findIndex((item) => item.id === over.id);
         const newItems = arrayMove(items, oldIndex, newIndex);
-
-        const newOrder = newItems.map(item => item.id);
-        localStorage.setItem('jourin_dnd_order', JSON.stringify(newOrder));
+        saveQuestionOrder(newItems.map(item => item.id));
 
         return newItems;
       });
     }
   }
-
-  const defaultFieldIds = ['whatWentWell', 'whatILearned', 'whatWouldDoDifferently', 'nextStep'];
 
   return (
     <DndContext
@@ -252,26 +294,18 @@ export default function JournalingForm({
                 journalEntries={journalEntries}
                 onJournalEntriesChange={onJournalEntriesChange}
                 onCustomTitleChange={(id, newTitle) => {
-                  if (defaultFieldIds.includes(id)) {
+                  if (isDefaultQuestion(id)) {
                     onCustomTitleChange(id, newTitle);
                   } else {
                     onCustomTitleChange(`${id}_title`, newTitle);
                     onJournalEntriesChange({ ...journalEntries, [`${id}_title`]: newTitle });
                   }
                 }}
+                handleAddField={handleAddField}
+                handleResetTitle={handleResetTitle}
                 handleRemoveField={handleRemoveField}
-                isRemovable={!defaultFieldIds.includes(item.id)}
               />
             ))}
-            {/* Always visible, right after the last question. */}
-            <button
-              type="button"
-              id={ADD_QUESTION_ID}
-              onClick={handleAddField}
-              className="w-full min-h-11 inline-flex items-center justify-center gap-2 rounded-md border-2 border-dashed border-gray-400 px-4 py-2 text-base xs:text-lg sm:text-xl font-medium text-gray-100 hover:border-indigo-400 hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-800"
-            >
-              <span aria-hidden="true">+</span> Add question
-            </button>
           </form>
           {/* End */}
         </div>

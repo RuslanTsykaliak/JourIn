@@ -28,9 +28,8 @@ describe('Reflection questions on screen', () => {
     const positions = ['Time Journaling', ...DEFAULT_TITLES].map(title => text.indexOf(title));
     expect(positions.every(position => position >= 0)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
-    const add = screen.getByRole('button', { name: /add question/i });
-    expect(add).toHaveTextContent('+ Add question');
-    expect(text.indexOf('Add question')).toBeGreaterThan(positions[positions.length - 1]);
+    const addNames = screen.getAllByRole('button', { name: /^Add question/ }).map(add => add.getAttribute('aria-label'));
+    expect(addNames).toEqual(DEFAULT_TITLES.map(title => `Add question below "${title}"`));
   });
 
   it('Default questions cannot be removed', async () => {
@@ -43,7 +42,7 @@ describe('Reflection questions on screen', () => {
   it('Question toasts', async () => {
     render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: /add question/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add question below "What’s my next step?"' }));
     expect(toast.success).toHaveBeenLastCalledWith('Question added!');
 
     const remove = await screen.findByRole('button', { name: /^Remove question/ });

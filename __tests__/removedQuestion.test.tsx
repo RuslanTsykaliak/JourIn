@@ -163,7 +163,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
     storeQuestions(mode, { customTitles: {}, additionalFields: [] });
     render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Add question' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add question below "What went well today?"' }));
     expect(await screen.findByText('New Field')).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText('Description'), { target: { value: 'Ran 5k' } });
     fireEvent.click(screen.getByRole('button', { name: /generate post prompt/i }));
@@ -179,7 +179,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
     storeQuestions(mode, { customTitles: {}, additionalFields: [] });
     render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Add question' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add question below "What went well today?"' }));
     expect(await screen.findByText('New Field')).toBeInTheDocument();
 
     const savedQuestions = (): Questions | null => {

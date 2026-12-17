@@ -1,6 +1,6 @@
 # US037 Living spec: what jourIn does today
 
-**Status: draft. Scrum Master, 2026-12-07. Developer STATUS updates (US037) through `8548406` (US035/036 rework, US038a/b and their QA fixes, US039–US042, US045).** Built from branch `sprint-1-safety-net` (HEAD `e1d71f1`, US036 committed) plus the uncommitted US035/US036 work. I read code and tests only. I edited no files and touched no database.
+**Status: draft. Scrum Master, 2026-12-07. Developer STATUS updates (US037) through `8548406` (US035/036 rework, US038a/b and their QA fixes, US039–US042, US045) and US046 (question card buttons).** Built from branch `sprint-1-safety-net` (HEAD `e1d71f1`, US036 committed) plus the uncommitted US035/US036 work. I read code and tests only. I edited no files and touched no database.
 
 **How to read it**
 - There is one `Feature:` per area. Each scenario describes what the app does today.
@@ -20,9 +20,44 @@ Feature: Reflection questions
     Given a browser with no saved questions
     When the home page loads
     Then the user sees "Time Journaling", "What went well today?", "What did I learn today?", "What would I do differently?" and "What’s my next step?"
-    And a "+ Add question" button follows the last question
+    And each question card except "Time Journaling" has its own add button, with none after the last question
 
-  Scenario: Add question adds a question at the end and focuses it            # reuse US033
+  Scenario: every question card has an add button and there is none at the bottom   # US046
+    Given the four default questions and an extra question "Exercise?"
+    When the home page loads
+    Then each of the five cards shows its own add button without hovering
+    And no "+ Add question" button follows the last question
+
+  Scenario: adding from a card inserts the question directly below it and keeps it there after reload   # US046
+    Given every question is answered
+    When the user clicks add on "What did I learn today?"
+    Then "New Field" appears directly below it, with its answer field focused
+    And the other questions keep their answers and order
+    And the new question is still there after a reload in the same browser
+
+  Scenario: resetting a renamed default question restores its title and keeps the answer   # US046
+    Given "What went well today?" was renamed "Wins today" and answered "Shipped it"
+    When the user clicks reset on it
+    Then the title is "What went well today?" again, without a confirmation
+    And the answer, the order and the other titles are unchanged, also after a reload
+
+  Scenario: reset is available only when the default title was changed        # US046
+    Given a default question with its default title
+    Then its reset button is visible but unavailable
+    And it becomes available when the title is renamed or cleared
+
+  Scenario: the card buttons work with the keyboard and never submit or drag   # US046
+    Given the focus is in a question's answer field
+    When the user moves with Tab and presses Enter or Space on add, reset or remove
+    Then only that button's action happens, with no form submit and no drag
+    And the focus is not lost after a reset
+
+  Scenario: hovering or focusing a card button shows a short hint             # US046
+    Given no card button is hovered or focused
+    Then no button hint is visible
+    When the mouse is over a card button, or it has keyboard focus
+    Then "Add question", "Remove question" or "Reset question" is shown above it, also for an unavailable reset
+
   Scenario: Renaming a question by double-click
     Given a question titled "What went well today?"
     When the user double-clicks the title, types "Wins today" and presses Enter (or leaves the field)
@@ -57,8 +92,8 @@ Feature: Reflection questions
 ```
 
 **STATUS**
-- A new user sees the default questions: covered by `questionsUi.test.tsx: A new user sees the default questions` (titles in order, "+ Add question" after the last one) and `addQuestionButton.test.tsx: the Add question button is visible after the last question`.
-- Add question adds a question at the end and focuses it: covered by `addQuestionButton.test.tsx: Add question adds a question at the end and focuses it`.
+- A new user sees the default questions: covered by `questionsUi.test.tsx: A new user sees the default questions` (titles in order, one add button per card).
+- US046, all six scenarios: covered by `addQuestionButton.test.tsx`, same names; the first four run for guests and signed-in users. They replace the US033 scenario "Add question adds a question at the end and focuses it". What the hint looks like on hover and focus needs a real browser: the test checks its text and CSS classes only.
 - Renaming a question by double-click: covered by `editableTitle.test.tsx: saves new value on Enter key press`, `saves new value on blur` and `reverts to initial value on Escape key press`.
 - US035, all three scenarios: covered by `editableTitle.test.tsx`, same names (`Hint appears inside the card on hover`, `Hint appears on keyboard focus`, `Hint does not cover the remove button`).
 - Default questions cannot be removed: covered by `questionsUi.test.tsx: Default questions cannot be removed`.
@@ -921,7 +956,7 @@ Updated by the Developer (US037) after US038a/b, US039–US042 and US045. Upload
 
 | Feature | Scenarios | Covered | Todo | No test |
 |---|---|---|---|---|
-| Reflection questions | 15 | 15 | 0 | 0 |
+| Reflection questions | 20 | 20 | 0 | 0 |
 | Draft and submit | 8 | 8 | 0 | 0 |
 | Time Journaling | 4 | 4 | 0 | 0 |
 | Guest vs signed-in storage | 10 | 10 | 0 | 0 |
@@ -938,7 +973,7 @@ Updated by the Developer (US037) after US038a/b, US039–US042 and US045. Upload
 | Feedback | 4 | 4 | 0 | 0 |
 | Security rules | 7 | 7 | 0 | 0 |
 | Header / shell | 3 | 3 | 0 | 0 |
-| **Total (active)** | **119** | **116** | **1** | **2** |
+| **Total (active)** | **124** | **121** | **1** | **2** |
 | Habits (ON HOLD) | 7 | 2 (older tests) | 0 | 5 |
 | Coach (ON HOLD) | 3 | 0 | 0 | 3 |
 

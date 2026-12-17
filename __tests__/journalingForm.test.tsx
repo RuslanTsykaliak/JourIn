@@ -35,7 +35,7 @@ const TestJournalingForm = ({ initialJournalEntries = {} }) => {
 describe('JournalingForm', () => {
   it('adds a title and description field when Add question is clicked', () => {
     render(<TestJournalingForm />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add question' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add question below "What went well today?"' }));
     const newFieldTitle = screen.getByText('New Field');
     const descriptionTextarea = screen.getByPlaceholderText('Description');
     expect(newFieldTitle).toBeInTheDocument();
@@ -46,7 +46,7 @@ describe('JournalingForm', () => {
     render(<TestJournalingForm />);
 
     // Add a field
-    fireEvent.click(screen.getByRole('button', { name: 'Add question' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add question below "What went well today?"' }));
 
     // Check that the field is there
     const newFieldTitle = screen.getByText('New Field');

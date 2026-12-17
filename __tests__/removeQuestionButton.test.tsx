@@ -51,7 +51,7 @@ describe('Remove question button', () => {
 
     const button = await screen.findByRole('button', { name: REMOVE_EXERCISE });
     expect(button).toBeVisible();
-    expect(button).toHaveAttribute('title', REMOVE_EXERCISE);
+    expect(button).not.toHaveAttribute('title'); // US046: the short hint replaces the native tooltip
     // Default questions have no remove button.
     expect(screen.getAllByRole('button', { name: /^Remove question/ })).toHaveLength(1);
   });

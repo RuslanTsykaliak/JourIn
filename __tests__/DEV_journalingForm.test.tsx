@@ -41,7 +41,7 @@ describe('DEV_JournalingForm', () => {
   it('the remove button stays visible while I type in the question', () => {
     render(<TestJournalingForm />);
     // Add a custom field
-    fireEvent.click(screen.getByRole('button', { name: 'Add question' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add question below "What went well today?"' }));
 
     const newFieldTextarea = screen.getByPlaceholderText('Description');
     fireEvent.change(newFieldTextarea, { target: { value: 'Some text' } });
@@ -54,7 +54,7 @@ describe('DEV_JournalingForm', () => {
 
   it('names the remove button "Remove question" when the title was cleared', () => {
     render(<TestJournalingForm />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add question' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add question below "What went well today?"' }));
 
     fireEvent.doubleClick(screen.getByText('New Field'));
     const titleInput = screen.getByDisplayValue('New Field');

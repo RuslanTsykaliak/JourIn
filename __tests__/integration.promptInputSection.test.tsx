@@ -88,7 +88,7 @@ describe('PromptInputSection', () => {
     const initialCount = initialTextareas.length;
 
     // Type into the first reflection question (the Time Journaling box comes before it)
-    await user.type(screen.getByLabelText(/What went well today?/i), 'This is a test entry.');
+    await user.type(screen.getByLabelText(/What went well today?/i, { selector: 'textarea' }), 'This is a test entry.');
 
     // Click the Generate Post button
     const generateButton = screen.getByRole('button', { name: /generate post/i });
@@ -125,7 +125,7 @@ describe('PromptInputSection', () => {
     render(<PromptInputSection onPromptGenerated={handlePromptGenerated} />);
     const user = userEvent.setup();
 
-    const whatWentWellTextarea = await screen.findByLabelText(/What went well today?/i);
+    const whatWentWellTextarea = await screen.findByLabelText(/What went well today?/i, { selector: 'textarea' });
     await user.type(whatWentWellTextarea, 'Today was a great day!');
 
     const generateButton = screen.getByRole('button', { name: /generate post/i });

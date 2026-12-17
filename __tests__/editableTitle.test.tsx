@@ -100,7 +100,7 @@ describe('US035: the edit hint stays inside the question card', () => {
   it('Hint does not cover the remove button', async () => {
     const user = userEvent.setup();
     render(<CardForm />);
-    await user.click(screen.getByRole('button', { name: 'Add question' }));
+    await user.click(screen.getByRole('button', { name: 'Add question below "What went well today?"' }));
     const remove = screen.getByRole('button', { name: 'Remove question "New Field"' });
     const hint = hintFor('New Field');
 

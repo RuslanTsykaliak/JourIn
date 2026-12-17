@@ -18,9 +18,14 @@ export const DEFAULT_QUESTION_TITLES: CustomTitles = {
   timeJournaling: 'Time Journaling',
 };
 
-const isDefaultQuestion = (key: string) => (DEFAULT_QUESTION_KEYS as readonly string[]).includes(key);
+export const isDefaultQuestion = (key: string) => (DEFAULT_QUESTION_KEYS as readonly string[]).includes(key);
 const isTitleKey = (key: string) => key.endsWith('_title');
 const titleKey = (key: string) => `${key}_title`;
+
+/** True when the question still has its built-in title. Exact match: any edit, even a space, counts as a change. */
+export function isDefaultTitle(key: string, title: string | undefined): boolean {
+  return isDefaultQuestion(key) && title === DEFAULT_QUESTION_TITLES[key];
+}
 
 /** Title an extra question gets when it is added, until the user renames it. */
 export const NEW_QUESTION_TITLE = 'New Field';
@@ -38,6 +43,21 @@ export function hasAnswer(answers: JournalEntries, key: string): boolean {
 /** The questions on screen: the default questions, then the user's extra questions in order. */
 export function questionKeys(extraKeys: string[]): string[] {
   return [...DEFAULT_QUESTION_KEYS, ...extraKeys];
+}
+
+/**
+ * The saved order without duplicates, then the on-screen questions it doesn't know yet. Saved ids that are
+ * not on screen are kept: they may belong to the account while a guest uses the same browser.
+ */
+export function mergeQuestionOrder(saved: string[], onScreen: string[]): string[] {
+  return [...new Set([...saved, ...onScreen])];
+}
+
+/** Put a new question directly after another one, or at the end when that one is not in the order. */
+export function insertQuestionAfter(order: string[], afterId: string, newId: string): string[] {
+  const index = order.indexOf(afterId);
+  if (index === -1) return [...order, newId];
+  return [...order.slice(0, index + 1), newId, ...order.slice(index + 1)];
 }
 
 /**
