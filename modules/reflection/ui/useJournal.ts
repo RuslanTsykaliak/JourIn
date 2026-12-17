@@ -8,7 +8,11 @@ import { localJournalRepository } from '../adapters/localJournalRepository';
 import { httpJournalRepository } from '../adapters/httpJournalRepository';
 import { localEntryOutbox } from '../adapters/localEntryOutbox';
 import { sendEntry } from '../application/sendEntry';
-import { submitEntry as submitEntryUseCase, type SubmitEntryResult } from '../application/submitEntry';
+import {
+  isFailureOfOneEntry,
+  submitEntry as submitEntryUseCase,
+  type SubmitEntryResult,
+} from '../application/submitEntry';
 import { ENTRY_ID_RANDOM_BYTES, newEntryId } from '../domain/entryId';
 import { insertSaved, isSameEntry, isSameLocalDay, mergeEntries, type IdentifiedEntry } from '../domain/waitingEntries';
 
@@ -150,7 +154,7 @@ export function useJournal({ onEntrySaved }: UseJournalOptions = {}) {
     [addSaved, notifySaved, updateWaiting]
   );
 
-  /** Send this user's waiting entries one at a time, oldest first, until one gets no answer. */
+  /** Send this user's waiting entries one at a time, oldest first. Stops when none of them can be saved now. */
   const retryAll = useCallback(
     async (owner: string, { again = false } = {}) => {
       const running = retryLoopsRef.current.get(owner);
@@ -171,7 +175,7 @@ export function useJournal({ onEntrySaved }: UseJournalOptions = {}) {
           if (!next) break;
           tried.add(next.entry.id);
           const result = await send(owner, next.entry, true);
-          if (!result.ok && result.kind !== 'rejected') break;
+          if (!result.ok && !isFailureOfOneEntry(result)) break;
         }
       } while (loop.again);
       retryLoopsRef.current.delete(owner);
@@ -265,8 +269,8 @@ export function useJournal({ onEntrySaved }: UseJournalOptions = {}) {
       }
 
       const result = await send(userId, identified, backedUp);
-      // Confirmed, or the id belongs to someone else (409): the next submit needs a new id.
-      const idIsSpent = result.ok || result.status === 409;
+      // Confirmed, or our route says the id belongs to someone else (409): the next submit needs a new id.
+      const idIsSpent = result.ok || (result.kind === 'rejected' && result.status === 409);
       if (idIsSpent && unbackedRef.current?.id === identity.id) unbackedRef.current = null;
       return result;
     },

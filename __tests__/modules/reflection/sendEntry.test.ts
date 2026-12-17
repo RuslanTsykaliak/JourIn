@@ -9,6 +9,8 @@ const entry: IdentifiedEntry = {
   id: ID, timestamp: 1000, whatWentWell: 'Shipped it', whatILearned: '', whatWouldDoDifferently: '', nextStep: '',
 };
 const reply = (status: number, body: unknown = {}) => ({ ok: status < 300, status, json: () => Promise.resolve(body) });
+/** An answer from something in front of our route. */
+const html = (status: number) => ({ ok: false, status, json: () => Promise.reject(new SyntaxError()) });
 const saved = () => reply(201, { ...entry, createdAt: new Date(1000).toISOString() });
 const send = () => sendEntry(httpJournalRepository, localEntryOutbox, 'a', entry);
 const backups = () => localEntryOutbox.list('a');
@@ -84,9 +86,19 @@ describe('sendEntry', () => {
     ['too many requests', reply(429), 1, 'retryable', 'waiting'],
     ['a signed-out session', reply(401), 1, 'signed-out', 'waiting'],
     ['another account', reply(403, { code: 'wrong-account' }), 1, 'wrong-account', 'waiting'],
-    ['an invalid entry', reply(400), 1, 'rejected', 'rejected'],
-    ['an id of someone else', reply(409), 1, 'rejected', 'rejected'],
-    ['an entry that is too large', reply(413), 1, 'rejected', 'rejected'],
+    ['a reply without a time', reply(201, { id: ID, createdAt: null }), 2, 'retryable', 'waiting'],
+    ['a reply with a number as time', reply(201, { id: ID, createdAt: 2026 }), 2, 'retryable', 'waiting'],
+    ['a reply with an unreadable time', reply(201, { id: ID, createdAt: 'soon' }), 2, 'retryable', 'waiting'],
+    ['a reply without the id', reply(200, { createdAt: '2026-01-01' }), 2, 'retryable', 'waiting'],
+    ['a reply about another entry', reply(200, { id: `${ID.slice(0, -1)}0`, createdAt: '2026-01-01T10:00:00.000Z' }), 2, 'retryable', 'waiting'],
+    ['a firewall page (403)', html(403), 2, 'retryable', 'waiting'],
+    ['a missing route (404)', html(404), 2, 'retryable', 'waiting'],
+    ['a 403 with another code', reply(403, { error: 'No', code: 'other' }), 2, 'retryable', 'waiting'],
+    ['a 400 that is not ours', html(400), 2, 'retryable', 'waiting'],
+    ['a 409 that is not ours', reply(409, {}), 2, 'retryable', 'waiting'],
+    ['an invalid entry', reply(400, { error: 'Invalid journal entry' }), 1, 'rejected', 'rejected'],
+    ['an id of someone else', reply(409, { error: 'Could not save the entry' }), 1, 'rejected', 'rejected'],
+    ['an entry that is too large', html(413), 1, 'rejected', 'rejected'],
   ])('keeps the backup after %s', async (_case, answer, attempts, kind, status) => {
     fetchMock.mockResolvedValue(answer);
     expect(await send()).toMatchObject({ ok: false, kind });

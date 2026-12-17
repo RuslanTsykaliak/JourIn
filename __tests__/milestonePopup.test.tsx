@@ -195,7 +195,7 @@ describe('Streak milestone popup', () => {
         return Promise.resolve({
           ok: true,
           status: 201,
-          json: () => Promise.resolve({ id: 'e1', whatWentWell: 'Day seven', createdAt: '2026-12-07T12:00:00.000Z' }),
+          json: () => Promise.resolve({ id: JSON.parse(options.body as string).id, whatWentWell: 'Day seven', createdAt: '2026-12-07T12:00:00.000Z' }),
         });
       }
       if (url === '/api/journal') return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });

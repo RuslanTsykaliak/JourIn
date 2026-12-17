@@ -171,6 +171,21 @@ describe('Safe saving', () => {
     expect(screen.getAllByText('Same text')).toHaveLength(1);
   });
 
+  it('a 409 from something in front of the server does not give unchanged text a new id', async () => {
+    save = body => {
+      storeRow(body);
+      return reply(409); // no JSON error of ours
+    };
+    blockBackups();
+    render(<Home />);
+    await submit('Same id, please');
+    await screen.findByRole('alert');
+    save = storeRow;
+    fireEvent.click(promptButton());
+    await waitFor(async () => expect(await field()).toHaveValue(''));
+    expect(rows).toHaveLength(1);
+  });
+
   it('Edited text gets a new id after a failed save without a backup', async () => {
     save = () => reply(500);
     blockBackups();
@@ -313,6 +328,60 @@ describe('Safe saving', () => {
     act(() => void window.dispatchEvent(new Event('online')));
     await waitFor(() => expect(rows).toHaveLength(2));
     expect(rows.map(row => row.whatWentWell)).toEqual(['Older', 'Newer']);
+  });
+
+  it.each([500, 403])('an entry the server always answers with %i does not block newer ones', async status => {
+    localEntryOutbox.put('a', waitingEntry(ID, 'Always fails', 1000));
+    localEntryOutbox.put('a', waitingEntry(ID2, 'Newer', 2000));
+    save = body => (body.id === ID ? reply(status) : storeRow(body));
+    render(<Home />);
+    await waitFor(() => expect(rows.map(row => row.whatWentWell)).toEqual(['Newer']));
+    await settle();
+    expect(sent.map(body => body.whatWentWell)).toEqual(['Always fails', 'Always fails', 'Newer']);
+    expect(backups().map(item => item.entry.id)).toEqual([ID]);
+    expect(screen.getAllByText(BADGE)).toHaveLength(1);
+  });
+
+  it('a round tries each entry once when every one gets a 500', async () => {
+    localEntryOutbox.put('a', waitingEntry(ID, 'Older', 1000));
+    localEntryOutbox.put('a', waitingEntry(ID2, 'Newer', 2000));
+    save = () => reply(500);
+    render(<Home />);
+    await waitFor(() => expect(sent).toHaveLength(4)); // two attempts each
+    await settle();
+    expect(sent).toHaveLength(4);
+  });
+
+  it.each<[string, () => Reply, number]>([
+    ['the server cannot be reached', () => { throw new TypeError('Failed to fetch'); }, 2],
+    ['a Wi-Fi login page answers', () => reply(200, {}), 2],
+    ['the user is signed out', () => reply(401), 1],
+    ['another account is signed in', () => reply(403, { code: 'wrong-account' }), 1],
+  ])('a round stops when %s', async (_case, answer, attempts) => {
+    localEntryOutbox.put('a', waitingEntry(ID, 'Older', 1000));
+    localEntryOutbox.put('a', waitingEntry(ID2, 'Newer', 2000));
+    save = answer;
+    render(<Home />);
+    await waitFor(() => expect(sent).toHaveLength(attempts));
+    await settle();
+    expect(sent.map(body => body.whatWentWell)).toEqual(Array(attempts).fill('Older'));
+  });
+
+  it('the connection returns during a running retry: the entry is sent again after it', async () => {
+    localEntryOutbox.put('a', waitingEntry(ID, 'Back online'));
+    const failures: (() => void)[] = [];
+    save = () => new Promise((_, reject) => failures.push(() => reject(new TypeError('Failed to fetch'))));
+    render(<Home />);
+    await waitFor(() => expect(failures).toHaveLength(1));
+    act(() => void window.dispatchEvent(new Event('online')));
+    await act(async () => failures[0]());
+    await waitFor(() => expect(failures).toHaveLength(2));
+    save = storeRow;
+    await act(async () => failures[1]());
+
+    await waitFor(() => expect(rows).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByText(BADGE)).not.toBeInTheDocument());
+    expect(sent).toHaveLength(3);
   });
 
   it('The badge shows when the history cannot load', async () => {

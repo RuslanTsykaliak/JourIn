@@ -27,28 +27,32 @@ export function toServer(entry: JournalEntryWithTimestamp): JournalEntryWithTime
   return { ...entry, customTitles };
 }
 
+const isValidTime = (value: unknown) => typeof value === 'string' && !Number.isNaN(Date.parse(value));
+
 /** How long one save may take, reply included. */
 export const SAVE_TIMEOUT_MS = 15_000;
 
-async function readError(response: Response): Promise<{ message: string; code?: string }> {
+/** `isOurs`: the body is our route's JSON error, not a page from something in front of it. */
+async function readError(response: Response): Promise<{ message: string; code?: string; isOurs: boolean }> {
   let code: string | undefined;
   try {
     const body = await response.json();
     if (typeof body?.code === 'string') code = body.code;
-    if (typeof body?.error === 'string') return { message: body.error, code };
-    if (typeof body?.message === 'string') return { message: body.message, code };
+    if (typeof body?.error === 'string') return { message: body.error, code, isOurs: true };
+    if (typeof body?.message === 'string') return { message: body.message, code, isOurs: false };
   } catch {
     // Body wasn't JSON; fall through to the status text.
   }
-  if (response.status === 429) return { message: 'Too many requests, please wait a moment', code };
-  return { message: `Server error (${response.status})`, code };
+  if (response.status === 429) return { message: 'Too many requests, please wait a moment', code, isOurs: false };
+  return { message: `Server error (${response.status})`, code, isOurs: false };
 }
 
-function errorKind(status: number, code?: string): SaveErrorKind {
+/** Only a refusal that is certain to repeat is final. A firewall page or a missing route may be gone next time. */
+function errorKind(status: number, isOurs: boolean, code?: string): SaveErrorKind {
   if (status === 401) return 'signed-out';
   if (status === 403 && code === 'wrong-account') return 'wrong-account';
-  if (status >= 500 || status === 408 || status === 429) return 'retryable';
-  return 'rejected';
+  if (status === 413 || (isOurs && (status === 400 || status === 409))) return 'rejected';
+  return 'retryable';
 }
 
 /** Runs `request` for at most `ms`, reading the reply included. */
@@ -93,15 +97,15 @@ export const httpJournalRepository: JournalRepository = {
         throw new SaveEntryError('Could not reach the server', undefined, 'retryable');
       }
       if (!response.ok) {
-        const { message, code } = await readError(response);
-        throw new SaveEntryError(message, response.status, errorKind(response.status, code));
+        const { message, code, isOurs } = await readError(response);
+        throw new SaveEntryError(message, response.status, errorKind(response.status, isOurs, code));
       }
-      const saved = await response.json().then(fromServer).catch(() => null);
-      // Not an entry, such as a Wi-Fi login page: the server has not confirmed anything.
-      if (!saved || Number.isNaN(saved.timestamp)) {
+      const saved: ServerEntry | null = await response.json().catch(() => null);
+      // Not this entry, such as a Wi-Fi login page: the server has not confirmed anything.
+      if (!saved || !isValidTime(saved.createdAt) || (entry.id && saved.id !== entry.id)) {
         throw new SaveEntryError('The server sent an unreadable answer', response.status, 'retryable');
       }
-      return saved;
+      return fromServer(saved);
     });
   },
 };

@@ -14,7 +14,7 @@ export interface JournalRepository {
 
 /**
  * Why the server did not save an entry:
- * - retryable: no usable answer, so sending the same entry again may work;
+ * - retryable: no usable answer, or one that may change, so sending the same entry again may work;
  * - signed-out / wrong-account: works again once the right account is signed in;
  * - rejected: the server will never accept this entry.
  */
