@@ -5,6 +5,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { JsonObject } from "@prisma/client/runtime/library";
 import { rateLimitMiddleware, securityHeadersMiddleware, logSecurityEvent, validateSession } from "@/app/lib/security";
 import { validateJSONInput } from "@/app/lib/input-validation";
+import { isEntryId } from "@/modules/reflection/domain/entryId";
+import { resolveWrittenTime } from "@/modules/reflection/domain/writtenTime";
 import { z } from "zod";
 
 const answerText = z.string().max(20_000);
@@ -20,8 +22,15 @@ const journalEntryBody = z
     nextStep: answerText.optional(),
     timeJournaling: answerText.optional(),
     customTitles: z.record(fieldKey, answerText).optional(),
+    id: z.string().refine(isEntryId).optional(),
+    expectedUserId: z.string().min(1).max(64).optional(),
   })
-  .catchall(z.union([answerText, z.number()])); // timestamp, userGoal, customField_* answers and titles
+  .catchall(z.union([answerText, z.number()])) // timestamp, userGoal, customField_* answers and titles
+  // An id travels together with the written time and the account the entry belongs to (US047).
+  .refine(body => body.id === undefined || (Number.isInteger(body.timestamp) && body.expectedUserId !== undefined));
+
+const isDuplicateId = (error: unknown) =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
 
 export async function GET(request: NextRequest) {
   // Apply rate limiting
@@ -74,6 +83,14 @@ export async function POST(req: NextRequest) {
     return securityHeadersMiddleware(errorResponse);
   }
 
+  const { id, expectedUserId } = parsed.data;
+  // Compared only, never used to choose the owner: another tab may have switched accounts.
+  if (id && expectedUserId !== session.user.id) {
+    return securityHeadersMiddleware(
+      NextResponse.json({ error: 'Another account is signed in', code: 'wrong-account' }, { status: 403 })
+    );
+  }
+
   const { whatWentWell, whatILearned, whatWouldDoDifferently, nextStep, customTitles, timeJournaling } = requestData;
 
   // Process the customTitles to include any custom field titles from the top level
@@ -91,10 +108,15 @@ export async function POST(req: NextRequest) {
     }
   });
 
+  const saveFailed = (status: number) =>
+    securityHeadersMiddleware(NextResponse.json({ error: 'Could not save the entry' }, { status }));
+
   let newEntry;
   try {
     newEntry = await prisma.journalEntry.create({
     data: {
+      // Without an id, the database sets both, as before.
+      ...(id && { id, createdAt: new Date(resolveWrittenTime(Number(parsed.data.timestamp), Date.now())) }),
       whatWentWell,
       whatILearned,
       whatWouldDoDifferently,
@@ -106,8 +128,18 @@ export async function POST(req: NextRequest) {
     },
     });
   } catch (error) {
-    console.error('Failed to save journal entry:', error);
-    return securityHeadersMiddleware(NextResponse.json({ error: 'Could not save the entry' }, { status: 500 }));
+    if (!id || !isDuplicateId(error)) {
+      console.error('Failed to save journal entry:', error);
+      return saveFailed(500);
+    }
+    // The unique _id already exists: a repeated save gets the stored entry, unchanged.
+    try {
+      const stored = await prisma.journalEntry.findFirst({ where: { id, userId: session.user.id } });
+      return stored ? securityHeadersMiddleware(NextResponse.json(stored)) : saveFailed(409);
+    } catch (lookupError) {
+      console.error('Failed to look up a repeated journal entry:', lookupError);
+      return saveFailed(500);
+    }
   }
 
   const response = NextResponse.json(newEntry, { status: 201 });

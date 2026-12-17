@@ -260,6 +260,42 @@ Feature: Where data is stored
 
 ---
 
+## Feature: Safe saving (signed-in users)
+
+```gherkin
+Feature: The server recognises a repeated save                                   # US047
+
+  Scenario: A new entry keeps its id and written time
+    When an entry written at 21:00 arrives at 21:20 with a new id
+    Then it is stored with that id and 21:00
+
+  Scenario: The same id sent twice creates one entry
+    When the same user sends one id twice, in turn or together
+    Then one entry exists and both replies return it
+
+  Scenario: Another user's id reveals nothing
+    When user B sends an id owned by user A
+    Then B gets 409 without any of A's data
+
+  Scenario: A different expected account is refused and nothing is stored
+    Given the entry was written under account A and account B is signed in now
+    Then the reply is 403 with the code "wrong-account"
+
+  Scenario: A malformed id or time is refused
+    Then the reply is 400 and nothing is stored
+
+  Scenario: A future time becomes the server time
+    Given a written time more than 5 minutes ahead (or before 2020, from a reset clock)
+    Then the entry is stored with the arrival time
+
+  Scenario: A request without id and time saves as today
+```
+
+**STATUS**
+- US047, all seven scenarios: covered by `api/journal.route.test.ts`, same names, with a mocked Prisma. The real duplicate error (`P2002` on an explicit `_id`) still has to be checked on the DEV database.
+
+---
+
 ## Feature: Sign-up, sign-in, sign-out and session
 
 ```gherkin
@@ -960,6 +996,7 @@ Updated by the Developer (US037) after US038a/b, US039–US042 and US045. Upload
 | Draft and submit | 8 | 8 | 0 | 0 |
 | Time Journaling | 4 | 4 | 0 | 0 |
 | Guest vs signed-in storage | 10 | 10 | 0 | 0 |
+| Safe saving | 7 | 7 | 0 | 0 |
 | Account and session | 12 | 10 | 0 | 2 (forgot / reset password, waiting for the email-provider story) |
 | Generate Post Prompt / Post | 9 | 9 | 0 | 0 |
 | History | 7 | 7 | 0 | 0 |
@@ -973,7 +1010,7 @@ Updated by the Developer (US037) after US038a/b, US039–US042 and US045. Upload
 | Feedback | 4 | 4 | 0 | 0 |
 | Security rules | 7 | 7 | 0 | 0 |
 | Header / shell | 3 | 3 | 0 | 0 |
-| **Total (active)** | **124** | **121** | **1** | **2** |
+| **Total (active)** | **131** | **128** | **1** | **2** |
 | Habits (ON HOLD) | 7 | 2 (older tests) | 0 | 5 |
 | Coach (ON HOLD) | 3 | 0 | 0 | 3 |
 

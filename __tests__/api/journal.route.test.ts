@@ -8,10 +8,11 @@ import { DEFAULT_QUESTION_TITLES, emptyAnswers, entryTitles } from '@/modules/re
 
 jest.mock('@/app/auth/lib/auth', () => ({ authOptions: {} }));
 jest.mock('next-auth', () => ({ getServerSession: jest.fn() }));
-jest.mock('@/app/lib/prisma', () => ({ journalEntry: { create: jest.fn(), findMany: jest.fn() } }));
+jest.mock('@/app/lib/prisma', () => ({ journalEntry: { create: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() } }));
 
 const mockCreate = prisma.journalEntry.create as jest.Mock;
 const mockFindMany = prisma.journalEntry.findMany as jest.Mock;
+const mockFindFirst = prisma.journalEntry.findFirst as jest.Mock;
 let ip = 0;
 
 function post(body: unknown) {
@@ -99,6 +100,154 @@ describe('POST /api/journal', () => {
     const { data } = mockCreate.mock.calls[0][0];
     expect(data.dynamicFields).toEqual({ customField_1733300000000_k3j9x2abc: 'Ran 5k' });
     expect(data.timeJournaling).toBe('9:00am - 10:00am focus');
+  });
+});
+
+describe('POST /api/journal with the id and written time of the entry (US047)', () => {
+  const ID = '6750a1b2c3d4e5f601234567';
+  const NOW = new Date('2026-12-16T21:20:00.000Z');
+  const WRITTEN = Date.parse('2026-12-16T21:00:00.000Z');
+  type Row = { id: string; userId: string; createdAt: Date; whatWentWell?: string };
+  let rows: Row[];
+
+  const body = (extra: object = {}) => ({
+    id: ID,
+    timestamp: WRITTEN,
+    expectedUserId: 'user-1',
+    whatWentWell: 'Shipped it',
+    customTitles: {},
+    ...extra,
+  });
+  const signInAs = (id: string) => (getServerSession as jest.Mock).mockResolvedValue({ user: { id } });
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: NOW, doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask', 'setTimeout'] });
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    signInAs('user-1');
+    rows = [];
+    // Like MongoDB: the unique _id decides, also between simultaneous requests.
+    mockCreate.mockReset().mockImplementation(async ({ data }) => {
+      if (data.id && rows.some(row => row.id === data.id)) {
+        throw Object.assign(new Error('Unique constraint failed'), { code: 'P2002', meta: { target: '_id_' } });
+      }
+      const row = { id: `auto-${rows.length}`, createdAt: new Date(), ...data };
+      rows.push(row);
+      return row;
+    });
+    mockFindFirst.mockReset().mockImplementation(async ({ where }) =>
+      rows.find(row => row.id === where.id && row.userId === where.userId) ?? null
+    );
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it('A new entry keeps its id and written time', async () => {
+    const res = await POST(post(body()));
+
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ id: ID, createdAt: '2026-12-16T21:00:00.000Z' });
+    expect(rows).toEqual([expect.objectContaining({ id: ID, userId: 'user-1', createdAt: new Date(WRITTEN) })]);
+  });
+
+  it('The same id sent twice creates one entry (in turn)', async () => {
+    await POST(post(body()));
+    const second = await POST(post(body({ whatWentWell: 'Changed', timestamp: WRITTEN + 1000 })));
+
+    expect(second.status).toBe(200);
+    expect(await second.json()).toMatchObject({ id: ID, whatWentWell: 'Shipped it', createdAt: '2026-12-16T21:00:00.000Z' });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].whatWentWell).toBe('Shipped it');
+  });
+
+  it('The same id sent twice creates one entry (together)', async () => {
+    const replies = await Promise.all([POST(post(body())), POST(post(body()))]);
+
+    expect(replies.map(res => res.status).sort()).toEqual([200, 201]);
+    for (const res of replies) expect((await res.json()).id).toBe(ID);
+    expect(rows).toHaveLength(1);
+  });
+
+  it("Another user's id reveals nothing", async () => {
+    await POST(post(body({ whatWentWell: 'Private to A' })));
+    signInAs('user-2');
+
+    const res = await POST(post(body({ expectedUserId: 'user-2' })));
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'Could not save the entry' });
+    expect(rows).toEqual([expect.objectContaining({ userId: 'user-1', whatWentWell: 'Private to A' })]);
+  });
+
+  it('A different expected account is refused and nothing is stored', async () => {
+    const res = await POST(post(body({ expectedUserId: 'user-2' })));
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: 'wrong-account' });
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockFindFirst).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a short id', { id: 'abc' }],
+    ['an upper-case id', { id: ID.toUpperCase() }],
+    ['a number as id', { id: 5 }],
+    ['an empty id', { id: '' }],
+    ['a null id', { id: null }],
+    ['a text time', { timestamp: 'yesterday' }],
+    ['a fractional time', { timestamp: 1.5 }],
+    ['a missing time', { timestamp: undefined }],
+    ['a missing expected account', { expectedUserId: undefined }],
+    ['a number as expected account', { expectedUserId: 1 }],
+  ])('A malformed id or time is refused (%s)', async (_case, extra) => {
+    const res = await POST(post(body(extra)));
+
+    expect(res.status).toBe(400);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['more than 5 minutes ahead', NOW.getTime() + 5 * 60_000 + 1],
+    ['before 2020, from a reset clock', 0],
+    ['beyond any valid date', Number.MAX_SAFE_INTEGER],
+  ])('A future time becomes the server time (%s)', async (_case, timestamp) => {
+    const res = await POST(post(body({ timestamp })));
+
+    expect(res.status).toBe(201);
+    expect(rows[0].createdAt).toEqual(NOW);
+  });
+
+  it('a clock up to 5 minutes fast keeps its written time', async () => {
+    const timestamp = NOW.getTime() + 5 * 60_000;
+    await POST(post(body({ timestamp })));
+    expect(rows[0].createdAt).toEqual(new Date(timestamp));
+  });
+
+  it('A request without id and time saves as today', async () => {
+    const res = await POST(post({ whatWentWell: 'Old client' }));
+
+    expect(res.status).toBe(201);
+    const { data } = mockCreate.mock.calls[0][0];
+    expect(data).not.toHaveProperty('id');
+    expect(data).not.toHaveProperty('createdAt');
+  });
+
+  it('a time without an id is ignored, as before', async () => {
+    await POST(post({ whatWentWell: 'Old client', timestamp: WRITTEN }));
+    expect(mockCreate.mock.calls[0][0].data).not.toHaveProperty('createdAt');
+  });
+
+  it('a failed lookup after a duplicate gives a clean 500', async () => {
+    await POST(post(body()));
+    mockFindFirst.mockRejectedValue(new Error('connection reset at 10.0.0.5'));
+
+    const res = await POST(post(body()));
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Could not save the entry' });
   });
 });
 
