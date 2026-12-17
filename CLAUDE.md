@@ -64,7 +64,13 @@ Do not run `prisma db push` or anything that touches the PROD database without t
   | **architect** | Design note per story: root cause, layer/module, files, technologies, risks | Code or tests |
   | **developer** | The only role that writes code and tests; fixes QA findings | Changes AC or design on its own; edits notes |
   | **qa-reviewer** | Tests and reviews; sends findings back with file:line | Fixes anything, even one line |
-- **The main Claude session is the orchestrator**, not a team member: it runs the loop and relays between roles and the founder, and does not write product code itself. QA reviews a fixed commit in its own `git worktree`, never in the main working tree, so the Developer can keep working in parallel. Loop per story: founder input → scrum-master story → architect design → developer build → qa-reviewer → (CHANGES REQUESTED → developer fixes → qa-reviewer re-tests, repeat) → PASS → scrum-master summary → founder reviews and merges.
+- **The main Claude session is the orchestrator**, not a team member: it runs the loop and relays between roles and the founder, and does not write product code itself. QA reviews a fixed commit in its own `git worktree`, never in the main working tree, so the Developer can keep working in parallel. Follow the founder gates below for every story.
+- **Founder gates (2026-12-16). Stop at each gate and wait for the founder's answer. Silence, or an answer about something else, is not approval.**
+  1. **Questions first.** The orchestrator asks the founder every open question and gets the answers before passing anything to the scrum-master.
+  2. **Story review.** The scrum-master writes the story; the orchestrator saves it in `docs/stories/` and shows the founder which rules come from the founder's ideas and which the team added. No design, code or tests until the founder approves the story.
+  3. **Build.** After approval: architect → developer → qa-reviewer → (CHANGES REQUESTED → developer fixes → qa-reviewer re-tests, repeat) → PASS. If a new question changes what the user sees or what the story promises, stop and ask the founder.
+  4. **Final check.** The founder tries the finished work. Merge or push only when the founder says so.
+- Write for the founder in short, plain words: one page at most, code-style outlines over long text.
 - Each story has a user story, Acceptance Criteria and Gherkin scenarios. Every scenario becomes a Jest test whose name matches the scenario title.
 - One story = one branch = one PR. Commit messages start with the story id: `US0xx: <what changed>`.
 - Definition of Done: all ACs met, `pnpm lint && pnpm test && pnpm exec tsc --noEmit` green, QA review passed, and the founder approves. **Never merge.** The founder merges.
@@ -75,7 +81,7 @@ Simplicity first: a new user must understand what to do in the first 30 seconds.
 
 ## Founder decisions (2026-12-04)
 - **DDD rebuild is happening now, incrementally.** Follow the Architect's migration path: `modules/<context>/{domain,application,ports,adapters}`, with thin route handlers and components. Code in `domain/` imports nothing from React, Next or Prisma. Build new features on the new model; don't patch the old JSON fields.
-- **Content/Coach is paused.** No new work on `/coach`. Generate Post builds the post from **only the entry just written**, never from history.
+- **Content/Coach and Habits are on hold** (Habits added 2026-12-07). No new work on `/coach` or `/habits` (including their tests and specs). Generate Post builds the post from **only the entry just written**, never from history.
 - **Time:** always use the user's local time zone (detected in the browser and stored on the user). Never use server time or UTC for "today", streaks, habit days or export filters.
 - **Approved dependencies:** zod, a shared rate-limit store, an email provider for password reset. Record the exact choice in an ADR.
 - **"Add question" button:** always visible, clearly labelled, placed right after the last question.
