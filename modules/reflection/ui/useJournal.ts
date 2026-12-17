@@ -227,11 +227,12 @@ export function useJournal({ onEntrySaved }: UseJournalOptions = {}) {
   );
 
   /**
-   * Save an entry. Signed in: `onBackedUp` runs synchronously once the backup is written, and from then on the
-   * caller may clear the user's text. If it never runs, the text must stay until this resolves with ok.
+   * Save an entry. Signed in: `onBackedUp` runs synchronously with the entry's id once the backup is written,
+   * and from then on the caller may clear the user's text. If it never runs, the text must stay until this
+   * resolves with ok.
    */
   const submitEntry = useCallback(
-    async (entry: JournalEntryWithTimestamp, onBackedUp?: () => void): Promise<SubmitEntryResult> => {
+    async (entry: JournalEntryWithTimestamp, onBackedUp?: (entryId: string) => void): Promise<SubmitEntryResult> => {
       if (!repository) {
         return { ok: false, error: 'Still loading your account' };
       }
@@ -267,7 +268,7 @@ export function useJournal({ onEntrySaved }: UseJournalOptions = {}) {
         unbackedRef.current = null;
         updateWaiting(items => [...items, { userId, entry: identified, reason: null, sending: true }]);
         try {
-          onBackedUp?.();
+          onBackedUp?.(identified.id);
         } catch (error) {
           console.error('Clearing the fields failed:', error); // the entry must still be sent
         }
@@ -284,6 +285,9 @@ export function useJournal({ onEntrySaved }: UseJournalOptions = {}) {
     [repository, userId, scope, addSaved, notifySaved, send, updateWaiting]
   );
 
+  /** Backed up here and not confirmed by the server yet, whoever is signed in now. Refused entries count too. */
+  const isWaiting = useCallback((entryId: string) => waiting.some(({ entry }) => entry.id === entryId), [waiting]);
+
   const savedEntries = useMemo(() => (saved.scope === scope ? saved.entries : []), [saved, scope]);
   const own = useMemo(
     () =>
@@ -297,5 +301,5 @@ export function useJournal({ onEntrySaved }: UseJournalOptions = {}) {
     [own]
   );
 
-  return { entries, unsaved, waitingForSignIn, loadError, submitEntry, retry, reload };
+  return { entries, unsaved, waitingForSignIn, loadError, submitEntry, isWaiting, retry, reload };
 }

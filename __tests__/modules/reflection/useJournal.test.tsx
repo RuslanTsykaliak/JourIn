@@ -79,4 +79,88 @@ describe('useJournal', () => {
 
     await waitFor(() => expect(result.current.loadError).toMatch(/could not be loaded/));
   });
+
+  describe('what the post needs to know about its entry (US051)', () => {
+    type Reply = { ok: boolean; status: number; json: () => Promise<unknown> };
+    const signInAs = (id: string) =>
+      (useSession as jest.Mock).mockReturnValue({ data: { user: { id } }, status: 'authenticated' });
+    const refuse: Reply = { ok: false, status: 400, json: async () => ({ error: 'Invalid request' }) };
+    let answerSave: (body: JournalEntryWithTimestamp) => Promise<Reply> | Reply;
+    const confirm = (body: JournalEntryWithTimestamp): Reply => ({
+      ok: true,
+      status: 201,
+      json: async () => ({ ...body, createdAt: new Date(body.timestamp).toISOString() }),
+    });
+
+    beforeEach(() => {
+      signInAs('a');
+      answerSave = confirm;
+      global.fetch = jest.fn(async (_url: string, options?: RequestInit) =>
+        options?.method === 'POST'
+          ? answerSave(JSON.parse(options.body as string))
+          : { ok: true, status: 200, json: async () => [] }
+      ) as unknown as typeof fetch;
+    });
+
+    it('onBackedUp gets the id the entry is saved under, while the save is still running', async () => {
+      let finishSave!: () => void;
+      answerSave = body => new Promise(resolve => (finishSave = () => resolve(confirm(body))));
+      const { result } = renderHook(() => useJournal());
+      const onBackedUp = jest.fn();
+      let submitted!: ReturnType<typeof result.current.submitEntry>;
+
+      await act(async () => {
+        submitted = result.current.submitEntry(entry('new', Date.now()), onBackedUp);
+      });
+      expect(onBackedUp).toHaveBeenCalledTimes(1);
+      const [id] = onBackedUp.mock.calls[0];
+      expect(id).toMatch(/^[0-9a-f]{24}$/);
+      expect(result.current.isWaiting(id)).toBe(true);
+
+      await act(async () => {
+        finishSave();
+        expect(await submitted).toMatchObject({ ok: true, entry: { id } });
+      });
+      expect(result.current.isWaiting(id)).toBe(false);
+    });
+
+    it('an entry whose save failed keeps waiting until a later retry is confirmed', async () => {
+      answerSave = () => ({ ok: false, status: 429, json: async () => ({ error: 'Too many requests' }) });
+      const { result } = renderHook(() => useJournal());
+      const onBackedUp = jest.fn();
+      await act(async () => {
+        await result.current.submitEntry(entry('new', Date.now()), onBackedUp);
+      });
+      const [id] = onBackedUp.mock.calls[0];
+      expect(result.current.isWaiting(id)).toBe(true);
+
+      answerSave = confirm;
+      await act(async () => result.current.retry(id));
+      await waitFor(() => expect(result.current.isWaiting(id)).toBe(false));
+    });
+
+    it('a refused entry still counts as waiting', async () => {
+      answerSave = () => refuse;
+      const { result } = renderHook(() => useJournal());
+      const onBackedUp = jest.fn();
+      await act(async () => {
+        await result.current.submitEntry(entry('new', Date.now()), onBackedUp);
+      });
+      expect(result.current.isWaiting(onBackedUp.mock.calls[0][0])).toBe(true);
+    });
+
+    it("another account's waiting entry never looks saved after switching accounts", async () => {
+      answerSave = () => refuse;
+      const { result, rerender } = renderHook(() => useJournal());
+      const onBackedUp = jest.fn();
+      await act(async () => {
+        await result.current.submitEntry(entry('Private to A', Date.now()), onBackedUp);
+      });
+
+      signInAs('b');
+      await act(async () => rerender());
+      expect(result.current.entries).toEqual([]);
+      expect(result.current.isWaiting(onBackedUp.mock.calls[0][0])).toBe(true);
+    });
+  });
 });
