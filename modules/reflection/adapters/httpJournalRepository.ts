@@ -1,4 +1,5 @@
 import type { JournalEntryWithTimestamp } from '@/app/types';
+import { withTimeout } from '@/modules/shared/adapters/withTimeout';
 import { SaveEntryError, type JournalRepository, type SaveErrorKind } from '../ports/JournalRepository';
 
 type ServerEntry = Partial<JournalEntryWithTimestamp> & { createdAt: string };
@@ -55,22 +56,7 @@ function errorKind(status: number, isOurs: boolean, code?: string): SaveErrorKin
   return 'retryable';
 }
 
-/** Runs `request` for at most `ms`, reading the reply included. */
-async function withTimeout<T>(ms: number, request: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      reject(new SaveEntryError('The server did not answer in time', undefined, 'retryable'));
-      controller.abort();
-    }, ms);
-  });
-  try {
-    return await Promise.race([request(controller.signal), timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
+const noAnswerInTime = () => new SaveEntryError('The server did not answer in time', undefined, 'retryable');
 
 /** Signed-in storage through /api/journal. */
 export const httpJournalRepository: JournalRepository = {
@@ -106,6 +92,6 @@ export const httpJournalRepository: JournalRepository = {
         throw new SaveEntryError('The server sent an unreadable answer', response.status, 'retryable');
       }
       return fromServer(saved);
-    });
+    }, noAnswerInTime);
   },
 };
