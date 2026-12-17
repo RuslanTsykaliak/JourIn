@@ -209,6 +209,13 @@ export function useJournal({ onEntrySaved }: UseJournalOptions = {}) {
     };
   }, [userId, retryAll, updateWaiting, addSaved]);
 
+  // Signed out: say that entries are waiting, but not whose or what. Checked again when a late save finishes.
+  const [hasBackups, setHasBackups] = useState(false);
+  useEffect(() => {
+    setHasBackups(status === 'unauthenticated' && localEntryOutbox.hasAny());
+  }, [status, waiting]);
+  const waitingForSignIn = status === 'unauthenticated' && hasBackups;
+
   /** "Try again" on one waiting entry. */
   const retry = useCallback(
     (entryId: string) => {
@@ -290,5 +297,5 @@ export function useJournal({ onEntrySaved }: UseJournalOptions = {}) {
     [own]
   );
 
-  return { entries, unsaved, loadError, submitEntry, retry, reload };
+  return { entries, unsaved, waitingForSignIn, loadError, submitEntry, retry, reload };
 }

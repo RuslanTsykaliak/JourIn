@@ -4,7 +4,7 @@ import { GET, POST } from '@/app/api/journal/route';
 import prisma from '@/app/lib/prisma';
 import { getServerSession } from 'next-auth';
 import { toServer } from '@/modules/reflection/adapters/httpJournalRepository';
-import { DEFAULT_QUESTION_TITLES, emptyAnswers, entryTitles } from '@/modules/reflection/domain/entry';
+import { DEFAULT_QUESTION_TITLES, MAX_ANSWER_LENGTH, emptyAnswers, entryTitles } from '@/modules/reflection/domain/entry';
 
 jest.mock('@/app/auth/lib/auth', () => ({ authOptions: {} }));
 jest.mock('next-auth', () => ({ getServerSession: jest.fn() }));
@@ -58,6 +58,11 @@ describe('POST /api/journal', () => {
     const res = await POST(post({ whatWentWell: { nested: 'object' } }));
     expect(res.status).toBe(400);
     expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('accepts an answer at the shared limit and refuses a longer one', async () => {
+    expect((await POST(post({ whatWentWell: 'x'.repeat(MAX_ANSWER_LENGTH) }))).status).toBe(201);
+    expect((await POST(post({ whatWentWell: 'x'.repeat(MAX_ANSWER_LENGTH + 1) }))).status).toBe(400);
   });
 
   it('rejects malformed JSON', async () => {

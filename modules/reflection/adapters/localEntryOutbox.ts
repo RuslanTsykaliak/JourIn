@@ -59,6 +59,19 @@ export const localEntryOutbox: EntryOutbox = {
     return items;
   },
 
+  hasAny() {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key?.startsWith(OUTBOX_PREFIX)) continue;
+        if (parse(localStorage.getItem(key), key.slice(key.lastIndexOf(':') + 1))) return true;
+      }
+    } catch {
+      // Storage is blocked, so there are no backups to announce.
+    }
+    return false;
+  },
+
   markRejected(userId, entryId) {
     const key = outboxKey(userId, entryId);
     try {

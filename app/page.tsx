@@ -160,6 +160,7 @@ export default function Home() {
           entries={journal.entries}
           unsaved={journal.unsaved}
           onRetry={journal.retry}
+          waitingForSignIn={journal.waitingForSignIn}
           onImported={journal.reload}
         />
       </div>

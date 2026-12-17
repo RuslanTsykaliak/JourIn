@@ -17,13 +17,15 @@ interface JournalHistorySectionProps {
   /** The entries in `entries` that the database does not have yet. */
   unsaved?: UnsavedEntry[];
   onRetry?: (entryId: string) => void;
+  /** Nobody is signed in, and this browser holds entries an account still has to save. */
+  waitingForSignIn?: boolean;
   /** Read the history again, e.g. after an upload added entries. */
   onImported?: () => void;
 }
 
 const INITIAL_DISPLAY_COUNT = 14;
 
-export default function JournalHistorySection({ entries: pastEntries, unsaved = [], onRetry, onImported }: JournalHistorySectionProps) {
+export default function JournalHistorySection({ entries: pastEntries, unsaved = [], onRetry, waitingForSignIn, onImported }: JournalHistorySectionProps) {
 
   const [copyHistorySuccess, setCopyHistorySuccess] = useState<string>('');
   const [displayCount, setDisplayCount] = useState(INITIAL_DISPLAY_COUNT);
@@ -128,6 +130,11 @@ export default function JournalHistorySection({ entries: pastEntries, unsaved = 
             <DownloadHistoryButton />
           </div>
         </div>
+        {waitingForSignIn && (
+          <p className="mb-6 text-base text-gray-300">
+            <a href="/auth" className="underline">Sign in to see entries waiting to be saved</a>
+          </p>
+        )}
         <div className="space-y-6 xs:space-y-7 sm:space-y-8">
           {pastEntries.slice(0, displayCount).map((entry, index) => {
             const id = (entry as { id?: string }).id;

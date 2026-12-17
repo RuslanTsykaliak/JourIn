@@ -5,11 +5,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { JsonObject } from "@prisma/client/runtime/library";
 import { rateLimitMiddleware, securityHeadersMiddleware, logSecurityEvent, validateSession } from "@/app/lib/security";
 import { validateJSONInput } from "@/app/lib/input-validation";
+import { MAX_ANSWER_LENGTH } from "@/modules/reflection/domain/entry";
 import { isEntryId } from "@/modules/reflection/domain/entryId";
 import { resolveWrittenTime } from "@/modules/reflection/domain/writtenTime";
 import { z } from "zod";
 
-const answerText = z.string().max(20_000);
+const answerText = z.string().max(MAX_ANSWER_LENGTH);
 const fieldKey = z.string().regex(/^\w{1,64}$/);
 
 // Structure check only. Answers are plain text and are always rendered escaped, so ordinary

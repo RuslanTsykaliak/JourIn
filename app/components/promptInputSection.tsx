@@ -18,6 +18,8 @@ import {
   clearSubmittedAnswers,
   emptyAnswers,
   entryTitles,
+  findTooLongAnswer,
+  MAX_ANSWER_LENGTH,
   normalizeDraft,
   validateEntry,
 } from '@/modules/reflection/domain/entry';
@@ -332,6 +334,14 @@ export default function PromptInputSection({ onPromptGenerated, hasUnsavedEntrie
       if (validation.reason === 'missing-title') {
         alert('One of your questions has no title. Double-click "Write your question" above your answer to name it.');
       }
+      return null;
+    }
+
+    // Guests keep their entries in the browser, which has no such limit.
+    const tooLong = status === 'authenticated' ? findTooLongAnswer(answers, customTitles, additionalFields) : null;
+    if (tooLong !== null) {
+      const limit = MAX_ANSWER_LENGTH.toLocaleString('en-US');
+      setSubmitError(`Your answer to "${tooLong}" is too long. The limit is ${limit} characters.`);
       return null;
     }
 

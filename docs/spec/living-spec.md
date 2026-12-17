@@ -332,11 +332,22 @@ Feature: Backup, retry and badge                                                
   Scenario: An entry saved on a later day does not move the streak
 
   Scenario: The prompt appears even when the save fails
+
+  Scenario: An expired sign-in shows that entries are waiting without revealing them
+    Given nobody is signed in and this browser holds a waiting entry of any account
+    Then "Your Journey" shows "Sign in to see entries waiting to be saved", linked to "/auth"
+    And never the text, the number of entries or the account
+
+  Scenario: An answer that is too long stays in the field with a message
+    Given a signed-in user with an answer over 20,000 characters
+    When they click "Generate Post Prompt" or "Generate Post"
+    Then nothing is sent, backed up or cleared, and there is no prompt, streak or AI call
+    And 'Your answer to "<question>" is too long. The limit is 20,000 characters.' is shown near the button
 ```
 
 **STATUS**
 - US047, all seven scenarios: covered by `api/journal.route.test.ts`, same names, with a mocked Prisma. The real duplicate error (`P2002` on an explicit `_id`) still has to be checked on the DEV database.
-- US048, all fourteen scenarios: covered by `safeSaving.test.tsx`, same names (page level, with a stand-in server). The attempts and error kinds are covered by `modules/reflection/sendEntry.test.ts`, the backups by `modules/reflection/entryOutbox.test.ts`. "Generate Post does not run when the entry fails to save" is listed under Generate Post and covered there and in `safeSaving.test.tsx`. Blocked storage, real tabs and going offline still need a real browser.
+- US048, all sixteen scenarios: covered by `safeSaving.test.tsx`, same names (page level, with a stand-in server). The attempts and error kinds are covered by `modules/reflection/sendEntry.test.ts`, the backups by `modules/reflection/entryOutbox.test.ts`. "Generate Post does not run when the entry fails to save" is listed under Generate Post and covered there and in `safeSaving.test.tsx`. Blocked storage, real tabs and going offline still need a real browser.
 
 **QUESTIONS**
 1. A rejected entry cannot be dismissed, so its badge and the quiet line stay. Add "Remove" (story suggestion)?
@@ -1044,7 +1055,7 @@ Updated by the Developer (US037) after US038a/b, US039–US042 and US045. Upload
 | Draft and submit | 8 | 8 | 0 | 0 |
 | Time Journaling | 4 | 4 | 0 | 0 |
 | Guest vs signed-in storage | 10 | 10 | 0 | 0 |
-| Safe saving | 21 | 21 | 0 | 0 |
+| Safe saving | 23 | 23 | 0 | 0 |
 | Account and session | 12 | 10 | 0 | 2 (forgot / reset password, waiting for the email-provider story) |
 | Generate Post Prompt / Post | 9 | 9 | 0 | 0 |
 | History | 7 | 7 | 0 | 0 |
@@ -1058,7 +1069,7 @@ Updated by the Developer (US037) after US038a/b, US039–US042 and US045. Upload
 | Feedback | 4 | 4 | 0 | 0 |
 | Security rules | 7 | 7 | 0 | 0 |
 | Header / shell | 3 | 3 | 0 | 0 |
-| **Total (active)** | **145** | **142** | **1** | **2** |
+| **Total (active)** | **147** | **144** | **1** | **2** |
 | Habits (ON HOLD) | 7 | 2 (older tests) | 0 | 5 |
 | Coach (ON HOLD) | 3 | 0 | 0 | 3 |
 

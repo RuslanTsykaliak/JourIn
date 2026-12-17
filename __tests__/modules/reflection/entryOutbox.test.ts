@@ -28,6 +28,15 @@ describe('localEntryOutbox', () => {
     expect(localEntryOutbox.list('a')).toHaveLength(1);
   });
 
+  it('hasAny() answers for every account together, and only for readable backups', () => {
+    expect(localEntryOutbox.hasAny()).toBe(false);
+    localStorage.setItem(key('a', ID), 'not json');
+    localStorage.setItem(`${OUTBOX_PREFIX}a`, 'x');
+    expect(localEntryOutbox.hasAny()).toBe(false);
+    localEntryOutbox.put('b', entry(ID2));
+    expect(localEntryOutbox.hasAny()).toBe(true);
+  });
+
   it('throws when the backup could not be written', () => {
     jest.spyOn(localStorage, 'setItem').mockImplementation(() => {
       throw new Error('QuotaExceededError');

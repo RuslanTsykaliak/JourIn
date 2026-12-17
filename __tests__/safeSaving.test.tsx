@@ -27,9 +27,13 @@ let cookieUser: string;
 let sent: Body[];
 let streakPosts: number;
 let aiCalls: Body[];
+let questions: { customTitles?: Record<string, string>; additionalFields?: string[] };
 let history: () => Promise<Reply> | Reply;
 let save: (body: Body) => Promise<Reply> | Reply;
 let generate: () => Promise<Reply> | Reply;
+/** Answers every unanswered save when its test is over: its real 15 s timer would otherwise resend it into a later test. */
+let endTest: () => void;
+let testEnd: Promise<Reply>;
 
 /** What the real route does (US047). */
 function storeRow(body: Body): Reply {
@@ -74,7 +78,9 @@ describe('Safe saving', () => {
     localStorage.clear();
     rows = [];
     sent = [];
+    testEnd = new Promise(resolve => (endTest = () => resolve(reply(401)))); // 401: no second attempt
     aiCalls = [];
+    questions = {};
     streakPosts = 0;
     history = () => reply(200, rows.filter(row => row.userId === cookieUser).reverse());
     save = storeRow;
@@ -86,9 +92,10 @@ describe('Safe saving', () => {
       if (url === '/api/journal' && post) {
         const body = JSON.parse(options!.body as string);
         sent.push(body);
-        return save(body);
+        return Promise.race([save(body), testEnd]);
       }
       if (url === '/api/journal') return history();
+      if (url === '/api/custom-titles') return reply(200, questions);
       if (url === '/api/streak') {
         if (post) streakPosts += 1;
         return reply(200, { streak: streakPosts });
@@ -101,8 +108,10 @@ describe('Safe saving', () => {
     }) as unknown as typeof fetch;
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     jest.useRealTimers();
+    endTest();
+    await settle();
     jest.restoreAllMocks();
   });
 
@@ -169,6 +178,20 @@ describe('Safe saving', () => {
     expect(rows).toHaveLength(1);
     expect(new Set(sent.map(body => `${body.id} ${body.timestamp}`)).size).toBe(1);
     expect(screen.getAllByText('Same text')).toHaveLength(1);
+  });
+
+  it('our own 409 gives unchanged text a new id', async () => {
+    save = () => reply(409, { error: 'Could not save the entry' }); // the id belongs to someone else
+    blockBackups();
+    render(<Home />);
+    await submit('Same text, new id');
+    await screen.findByRole('alert');
+    save = storeRow;
+    fireEvent.click(promptButton());
+    await waitFor(() => expect(rows).toHaveLength(1));
+    expect(sent).toHaveLength(2);
+    expect(sent[1].id).not.toBe(sent[0].id);
+    expect(rows[0].whatWentWell).toBe('Same text, new id');
   });
 
   it('a 409 from something in front of the server does not give unchanged text a new id', async () => {
@@ -611,6 +634,135 @@ describe('Safe saving', () => {
     expect(await screen.findByText('Streak Milestone Achieved')).toBeInTheDocument();
     await act(async () => checks.forEach(finish => finish()));
     expect(screen.getByText('Streak Milestone Achieved')).toBeInTheDocument();
+  });
+
+  describe('An expired sign-in shows that entries are waiting without revealing them', () => {
+    const LINE = /Sign in to see entries waiting to be saved/;
+    const signOut = () => (useSession as jest.Mock).mockReturnValue({ data: null, status: 'unauthenticated' });
+
+    it('An expired sign-in shows that entries are waiting without revealing them', async () => {
+      save = () => reply(401);
+      const { rerender } = render(<Home />);
+      await submit('Private to A');
+      await screen.findByText(BADGE);
+      expect(screen.queryByText(LINE)).not.toBeInTheDocument();
+
+      signOut(); // the app notices that the sign-in expired
+      rerender(<Home />);
+      const line = await screen.findByText(LINE);
+      expect(line.closest('a')).toHaveAttribute('href', '/auth');
+      expect(line.textContent).toBe('Sign in to see entries waiting to be saved'); // no number, no account
+      expect(screen.queryByText('Private to A')).not.toBeInTheDocument();
+      expect(screen.queryByText(BADGE)).not.toBeInTheDocument();
+
+      save = storeRow;
+      signInAs('a');
+      rerender(<Home />);
+      expect(screen.queryByText(LINE)).not.toBeInTheDocument();
+      await waitFor(() => expect(rows).toHaveLength(1));
+    });
+
+    it('the line looks the same for several entries of several accounts, and goes with the last backup', async () => {
+      let confirm!: () => void;
+      save = body => new Promise(resolve => (confirm = () => resolve(storeRow(body))));
+      const { rerender } = render(<Home />);
+      await submit('Still sending');
+      localEntryOutbox.put('b', waitingEntry(ID, 'Private to B'));
+      signOut();
+      rerender(<Home />);
+      expect((await screen.findByText(LINE)).textContent).toBe('Sign in to see entries waiting to be saved');
+
+      localEntryOutbox.remove('b', ID);
+      await act(async () => confirm()); // the request sent before the sign-out still succeeds
+      expect(backups()).toEqual([]);
+      expect(screen.queryByText(LINE)).not.toBeInTheDocument();
+    });
+
+    it('nothing is shown while the session is loading, without backups, or for unreadable ones alone', async () => {
+      localStorage.setItem(`${OUTBOX_PREFIX}a:${ID}`, 'not json');
+      signOut();
+      const guest = render(<Home />);
+      await field();
+      await settle();
+      expect(screen.queryByText(LINE)).not.toBeInTheDocument();
+      guest.unmount();
+
+      localEntryOutbox.put('a', waitingEntry(ID2, 'Private to A'));
+      (useSession as jest.Mock).mockReturnValue({ data: null, status: 'loading' });
+      render(<Home />);
+      await settle();
+      expect(screen.queryByText(LINE)).not.toBeInTheDocument();
+    });
+
+    it('a guest still saves to the browser while entries wait for a sign-in', async () => {
+      localEntryOutbox.put('a', waitingEntry(ID, 'Private to A'));
+      signOut();
+      render(<Home />);
+      await submit('Guest thought');
+      expect(await screen.findByText('Guest thought')).toBeInTheDocument();
+      expect(screen.getByText(LINE)).toBeInTheDocument();
+      expect(sent).toEqual([]);
+      expect(backups()).toHaveLength(1);
+    });
+  });
+
+  describe('An answer that is too long stays in the field with a message', () => {
+    const LIMIT = 20_000;
+    const draft = (answers: object) => localStorage.setItem('jourin_current_draft', JSON.stringify(answers));
+    const expectNothingHappened = async () => {
+      await settle();
+      expect(sent).toEqual([]);
+      expect(backups()).toEqual([]);
+      expect(streakPosts).toBe(0);
+      expect(aiCalls).toEqual([]);
+      expect(screen.queryByText('Generated Prompt')).not.toBeInTheDocument();
+    };
+
+    it.each([/generate post prompt/i, /^generate post$/i])(
+      'An answer that is too long stays in the field with a message (%s)',
+      async name => {
+        const long = 'x'.repeat(LIMIT + 1);
+        render(<Home />);
+        await write(long);
+        fireEvent.click(screen.getByRole('button', { name }));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+          'Your answer to "What went well today?" is too long. The limit is 20,000 characters.'
+        );
+        expect(await field()).toHaveValue(long);
+        await expectNothingHappened();
+
+        await write('x'.repeat(LIMIT)); // exactly the limit is fine
+        fireEvent.click(screen.getByRole('button', { name }));
+        await waitFor(() => expect(rows).toHaveLength(1));
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      }
+    );
+
+    it.each([
+      ['Time Journaling', { timeJournaling: 'x'.repeat(LIMIT + 1) }, 'Time Journaling'],
+      ['an extra question', { whatWentWell: 'ok', customField_1: 'x'.repeat(LIMIT + 1) }, 'Exercise?'],
+      ['a renamed question', { whatILearned: 'x'.repeat(LIMIT + 1) }, 'Lessons'],
+    ])('names the question: %s', async (_case, answers, title) => {
+      questions = {
+        customTitles: { whatILearned: 'Lessons', customField_1_title: 'Exercise?' },
+        additionalFields: ['customField_1'],
+      };
+      draft(answers);
+      render(<Home />);
+      await field();
+      fireEvent.click(promptButton());
+      expect(await screen.findByRole('alert')).toHaveTextContent(`Your answer to "${title}" is too long.`);
+      await expectNothingHappened();
+    });
+
+    it('a guest can still save a long answer', async () => {
+      (useSession as jest.Mock).mockReturnValue({ data: null, status: 'unauthenticated' });
+      render(<Home />);
+      await submit('x'.repeat(LIMIT + 1));
+      await waitFor(async () => expect(await field()).toHaveValue(''));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
   });
 
   it('guests save as before, without a backup', async () => {

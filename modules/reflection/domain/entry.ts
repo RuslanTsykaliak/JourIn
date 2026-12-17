@@ -108,6 +108,21 @@ export function validateEntry(answers: JournalEntries, customTitles: CustomTitle
   return hasAnswer ? { ok: true } : { ok: false, reason: 'empty' };
 }
 
+/** The longest answer the server stores. The browser checks it before sending and the route checks it again. */
+export const MAX_ANSWER_LENGTH = 20_000;
+
+/** The title of the first question on screen whose answer is too long, or null. */
+export function findTooLongAnswer(answers: JournalEntries, customTitles: CustomTitles, extraKeys: string[]): string | null {
+  const key = questionKeys(extraKeys).find(key => {
+    const value = answers[key];
+    return typeof value === 'string' && value.length > MAX_ANSWER_LENGTH;
+  });
+  if (!key) return null;
+  return isDefaultQuestion(key)
+    ? (customTitles[key] ?? DEFAULT_QUESTION_TITLES[key])
+    : ((answers[titleKey(key)] as string | undefined) ?? NEW_QUESTION_TITLE);
+}
+
 /**
  * Titles stored with the entry: the current question titles plus each extra question's title and answer.
  * Titles of questions that are not on screen are dropped. The history view reads extra questions from
