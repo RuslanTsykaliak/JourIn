@@ -63,9 +63,14 @@ export async function POST(req: NextRequest) {
   try {
     const chatCompletion = await groq.chat.completions.create({
       messages: [{ role: 'user', content: prompt }],
-      model: 'llama-3.1-8b-instant',
+      model: 'openai/gpt-oss-20b',
+      include_reasoning: false,
     });
-    return NextResponse.json({ post: chatCompletion.choices[0]?.message?.content || '' });
+    const generatedPost = chatCompletion.choices[0]?.message?.content;
+    if (!generatedPost?.trim()) {
+      throw new Error('The model returned an empty post');
+    }
+    return NextResponse.json({ post: generatedPost });
   } catch (error) {
     console.error('Error generating post:', error);
     return NextResponse.json({ error: 'Failed to generate post' }, { status: 500 });

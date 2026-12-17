@@ -82,6 +82,32 @@ describe('POST /api/generate/db', () => {
     expect(await res.json()).toEqual({ error: 'Failed to generate post' });
   });
 
+  it('asks Groq for openai/gpt-oss-20b', async () => {
+    await POST(post({ entry: { whatWentWell: 'x' } }));
+    expect(mockCreateCompletion.mock.calls[0][0].model).toBe('openai/gpt-oss-20b');
+  });
+
+  it("returns only the post text, never the model's reasoning", async () => {
+    mockCreateCompletion.mockResolvedValue({
+      choices: [{ message: { content: 'A post', reasoning: 'The user wants a post' } }],
+    });
+    const res = await POST(post({ entry: { whatWentWell: 'x' } }));
+    expect(mockCreateCompletion.mock.calls[0][0].include_reasoning).toBe(false);
+    expect(await res.json()).toEqual({ post: 'A post' });
+  });
+
+  it.each([
+    ['an empty string', { choices: [{ message: { content: '' } }] }],
+    ['only whitespace', { choices: [{ message: { content: ' \n ' } }] }],
+    ['null with reasoning', { choices: [{ message: { content: null, reasoning: 'The user wants a post' } }] }],
+    ['no choices', { choices: [] }],
+  ])('treats an empty answer from the model as a failure: %s', async (_case, completion) => {
+    mockCreateCompletion.mockResolvedValue(completion);
+    const res = await POST(post({ entry: { whatWentWell: 'x' } }));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Failed to generate post' });
+  });
+
   it('rejects input over the size cap without calling the AI', async () => {
     const res = await POST(post({ entry: { whatWentWell: 'a'.repeat(15_000), whatILearned: 'b'.repeat(15_001) } }));
     expect(res.status).toBe(413);
