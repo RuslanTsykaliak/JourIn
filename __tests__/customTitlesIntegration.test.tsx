@@ -74,7 +74,8 @@ describe('Custom question titles for guests', () => {
       expect(onPromptGenerated).toHaveBeenCalledWith(
         expect.stringContaining('My Wins:: Had a great day at work'),
         expect.objectContaining({ whatWentWell: 'Had a great day at work' }),
-        expect.objectContaining(customTitles)
+        expect.objectContaining(customTitles),
+        expect.any(Function)
       );
     });
   });

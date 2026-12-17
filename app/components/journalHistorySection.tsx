@@ -8,17 +8,22 @@ import DynamicJournalEntryItem from './DynamicJournalEntryItem';
 import { weeklyPromptTemplate } from '../lib/weeklyPromptTemplate';
 import DownloadHistoryButton from './DownloadHistoryButton';
 import UploadHistoryButton from './UploadHistoryButton';
+import UnsavedEntryNotice from './unsavedEntryNotice';
+import type { UnsavedEntry } from '@/modules/reflection/ui/useJournal';
 
 interface JournalHistorySectionProps {
   /** Newest first. Loading and saving live in useJournal; this section only displays. */
   entries: JournalEntryWithTimestamp[];
+  /** The entries in `entries` that the database does not have yet. */
+  unsaved?: UnsavedEntry[];
+  onRetry?: (entryId: string) => void;
   /** Read the history again, e.g. after an upload added entries. */
   onImported?: () => void;
 }
 
 const INITIAL_DISPLAY_COUNT = 14;
 
-export default function JournalHistorySection({ entries: pastEntries, onImported }: JournalHistorySectionProps) {
+export default function JournalHistorySection({ entries: pastEntries, unsaved = [], onRetry, onImported }: JournalHistorySectionProps) {
 
   const [copyHistorySuccess, setCopyHistorySuccess] = useState<string>('');
   const [displayCount, setDisplayCount] = useState(INITIAL_DISPLAY_COUNT);
@@ -124,12 +129,16 @@ export default function JournalHistorySection({ entries: pastEntries, onImported
           </div>
         </div>
         <div className="space-y-6 xs:space-y-7 sm:space-y-8">
-          {pastEntries.slice(0, displayCount).map((entry, index) => (
-            <DynamicJournalEntryItem 
-              key={(entry as { id?: string }).id || `${entry.timestamp}-${index}`} 
-              entry={entry} 
-            />
-          ))}
+          {pastEntries.slice(0, displayCount).map((entry, index) => {
+            const id = (entry as { id?: string }).id;
+            const notice = id ? unsaved.find(item => item.id === id) : undefined;
+            return (
+              <div key={id || `${entry.timestamp}-${index}`} data-testid={notice && 'unsaved-entry'}>
+                {notice && <UnsavedEntryNotice notice={notice} onRetry={onRetry} />}
+                <DynamicJournalEntryItem entry={entry} />
+              </div>
+            );
+          })}
         </div>
         <div className="mt-6 flex items-center justify-between">
           <button

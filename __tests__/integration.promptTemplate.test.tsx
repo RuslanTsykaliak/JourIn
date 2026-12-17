@@ -35,7 +35,8 @@ describe('PromptInputSection with custom prompt template', () => {
       expect(handlePromptGenerated).toHaveBeenCalledWith(
         'My custom template: I learned to code!',
         expect.any(Object),
-        expect.any(Object)
+        expect.any(Object),
+        expect.any(Function)
       );
     });
   });

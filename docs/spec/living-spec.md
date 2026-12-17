@@ -1,6 +1,6 @@
 # US037 Living spec: what jourIn does today
 
-**Status: draft. Scrum Master, 2026-12-07. Developer STATUS updates (US037) through `8548406` (US035/036 rework, US038a/b and their QA fixes, US039–US042, US045) and US046 (question card buttons).** Built from branch `sprint-1-safety-net` (HEAD `e1d71f1`, US036 committed) plus the uncommitted US035/US036 work. I read code and tests only. I edited no files and touched no database.
+**Status: draft. Scrum Master, 2026-12-07. Developer STATUS updates (US037) through `8548406` (US035/036 rework, US038a/b and their QA fixes, US039–US042, US045) and US046 (question card buttons), US047/US048 (safe saving).** Built from branch `sprint-1-safety-net` (HEAD `e1d71f1`, US036 committed) plus the uncommitted US035/US036 work. I read code and tests only. I edited no files and touched no database.
 
 **How to read it**
 - There is one `Feature:` per area. Each scenario describes what the app does today.
@@ -137,12 +137,12 @@ Feature: Draft and submit
 
   Scenario: A saved entry clears the draft and appears first in the history
     Given an answered entry
-    When the save succeeds
+    When the save succeeds (guest), or the entry is backed up in this browser (signed in, US048)
     Then the submitted answers are cleared, the question titles stay
     And the entry is first in "Your Journey"
 
   Scenario: A failed save keeps the writing and explains
-    Given the save fails (server error or full browser storage)
+    Given the save fails and there is no backup (a guest's full browser storage, or a signed-in user's blocked backup)
     Then the answers stay on screen
     And "Your entry was not saved (<reason>). Your writing is still here, so you can try again." is shown
 
@@ -156,7 +156,7 @@ Feature: Draft and submit
 - Submit is disabled until something is answered: covered by `promptInputSection.test.tsx: should disable generate button when no entries are filled` and `should enable generate button when an entry is filled`.
 - An answer under a question with no title blocks the save: covered by `promptInputSection.test.tsx: should not generate a prompt if an entry has content but no title`.
 - A saved entry clears the draft and appears first in the history: covered by `infiniteEntry.test.tsx: a saved entry clears the draft and appears in the history`.
-- A failed save keeps the writing and explains: covered by `infiniteEntry.test.tsx: a full browser storage keeps the entry on screen`.
+- A failed save keeps the writing and explains: covered by `infiniteEntry.test.tsx: a full browser storage keeps the entry on screen` (guest) and `safeSaving.test.tsx: trying again with unchanged text after a lost reply reuses the id and the time` (signed in). With a backup, see "Safe saving" (US048).
 - ignores a second click while the entry is still saving: covered by `promptInputSection.test.tsx`, same name.
 - text appended during a save keeps only the new part: covered by `promptInputSection.test.tsx` and `modules/reflection/entry.test.ts`, same name.
 - a removed question is not in the saved entry or the Post Prompt: covered by `removedQuestion.test.tsx`, same name.
@@ -289,10 +289,58 @@ Feature: The server recognises a repeated save                                  
     Then the entry is stored with the arrival time
 
   Scenario: A request without id and time saves as today
+
+Feature: Backup, retry and badge                                                # US048
+
+  Scenario: The fields clear only after the backup is written
+    When a signed-in user submits an entry
+    Then it is backed up in "jourin_outbox:<userId>:<entryId>" before the fields and the draft clear
+    And it is at the top of "Your Journey" while it is being sent
+
+  Scenario: A blocked backup keeps the text until the server confirms
+
+  Scenario: Edited text gets a new id after a failed save without a backup
+    But trying again with unchanged text reuses the id
+
+  Scenario: A second reflection can be submitted while the first is sending
+
+  Scenario: No answer twice shows the badge
+    Given the server does not answer
+    When two 15 s attempts pass
+    Then "Not saved to database yet", "Try again" and one quiet line near the button appear
+    # 429 gets no automatic second attempt
+
+  Scenario Outline: A waiting entry is sent again on <trigger>
+    Then it is saved, shown once, and its backup and badge are gone
+    Examples: app open | reconnect | Try again
+
+  Scenario: The badge shows when the history cannot load
+
+  Scenario: A signed-out save asks to sign in again
+
+  Scenario: A rejected entry offers Copy text and is not retried
+
+  Scenario: A backup never reaches another account
+    Given A has a waiting entry and another tab signs in as B
+    When A's tab retries
+    Then nothing is saved or shown under B
+
+  Scenario: Two tabs retrying save one entry
+
+  Scenario: A retry does not count the streak twice
+
+  Scenario: An entry saved on a later day does not move the streak
+
+  Scenario: The prompt appears even when the save fails
 ```
 
 **STATUS**
 - US047, all seven scenarios: covered by `api/journal.route.test.ts`, same names, with a mocked Prisma. The real duplicate error (`P2002` on an explicit `_id`) still has to be checked on the DEV database.
+- US048, all fourteen scenarios: covered by `safeSaving.test.tsx`, same names (page level, with a stand-in server). The attempts and error kinds are covered by `modules/reflection/sendEntry.test.ts`, the backups by `modules/reflection/entryOutbox.test.ts`. "Generate Post does not run when the entry fails to save" is listed under Generate Post and covered there and in `safeSaving.test.tsx`. Blocked storage, real tabs and going offline still need a real browser.
+
+**QUESTIONS**
+1. A rejected entry cannot be dismissed, so its badge and the quiet line stay. Add "Remove" (story suggestion)?
+2. When the sign-in check itself fails, the page switches to guest and a new entry goes to the guest history (design note, flag 4).
 
 ---
 
@@ -382,7 +430,7 @@ Feature: Turning the entry just written into a post
   Scenario: Generate Post Prompt saves the entry and shows the Post Prompt
     Given an answered entry
     When the user clicks "Generate Post Prompt"
-    Then the entry is saved first
+    Then a guest's entry is saved first; a signed-in user sees the prompt at once, even if the save fails (US048)
     And "Generated Prompt" shows the Post Prompt with "Copy Prompt" and "Hide"
 
   Scenario: The Post Prompt contains only answered questions and the goal
@@ -996,7 +1044,7 @@ Updated by the Developer (US037) after US038a/b, US039–US042 and US045. Upload
 | Draft and submit | 8 | 8 | 0 | 0 |
 | Time Journaling | 4 | 4 | 0 | 0 |
 | Guest vs signed-in storage | 10 | 10 | 0 | 0 |
-| Safe saving | 7 | 7 | 0 | 0 |
+| Safe saving | 21 | 21 | 0 | 0 |
 | Account and session | 12 | 10 | 0 | 2 (forgot / reset password, waiting for the email-provider story) |
 | Generate Post Prompt / Post | 9 | 9 | 0 | 0 |
 | History | 7 | 7 | 0 | 0 |
@@ -1010,7 +1058,7 @@ Updated by the Developer (US037) after US038a/b, US039–US042 and US045. Upload
 | Feedback | 4 | 4 | 0 | 0 |
 | Security rules | 7 | 7 | 0 | 0 |
 | Header / shell | 3 | 3 | 0 | 0 |
-| **Total (active)** | **131** | **128** | **1** | **2** |
+| **Total (active)** | **145** | **142** | **1** | **2** |
 | Habits (ON HOLD) | 7 | 2 (older tests) | 0 | 5 |
 | Coach (ON HOLD) | 3 | 0 | 0 | 3 |
 

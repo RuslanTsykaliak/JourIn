@@ -27,8 +27,18 @@ import GeneratePostPromptButtonDB from './generatePostPromptButtonDB';
 import GeneratedPostDisplayDB from './generatedPostDisplayDB';
 
 interface PromptInputSectionProps {
-  /** Saves the entry. The draft is cleared only when this resolves with ok. */
-  onPromptGenerated: (prompt: string, entry: JournalEntries, customTitles: CustomTitles) => Promise<SubmitEntryResult>;
+  /**
+   * Saves the entry. The fields are cleared when `onBackedUp` runs (the text is safe in this browser), or else
+   * only when this resolves with ok.
+   */
+  onPromptGenerated: (
+    prompt: string,
+    entry: JournalEntries,
+    customTitles: CustomTitles,
+    onBackedUp: () => void
+  ) => Promise<SubmitEntryResult>;
+  /** Some entries are kept in this browser because the database does not have them yet. */
+  hasUnsavedEntries?: boolean;
 }
 
 interface SubmittedEntry {
@@ -36,7 +46,7 @@ interface SubmittedEntry {
   customTitles: CustomTitles;
 }
 
-export default function PromptInputSection({ onPromptGenerated }: PromptInputSectionProps) {
+export default function PromptInputSection({ onPromptGenerated, hasUnsavedEntries = false }: PromptInputSectionProps) {
   const { status } = useSession();
   const [journalEntries, setJournalEntries] = useState<JournalEntries>(emptyAnswers);
 
@@ -49,6 +59,11 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
   const [generatedPostDB, setGeneratedPostDB] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  // The answers that were cleared last: a click handled before the page re-rendered still sees them.
+  const clearedAnswersRef = useRef<JournalEntries | null>(null);
+  // Generate Post clicks, numbered, so a slow AI answer never replaces a newer one.
+  const postRequestRef = useRef(0);
+  const shownPostRef = useRef(0);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [generatePostError, setGeneratePostError] = useState<string | null>(null);
   // Questions are saved to the server only after they were loaded from it successfully, so the
@@ -301,11 +316,13 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
   };
 
   /**
-   * Validate, build the prompt, and save the entry. The draft is cleared only after the save succeeds;
-   * if it fails, the user's writing stays on screen with an error.
+   * Validate, build the prompt, and save the entry. The fields are cleared as soon as the entry is backed up
+   * in this browser. Without a backup they are cleared only after the save succeeds; if it fails, the user's
+   * writing stays on screen with an error.
    */
   const submitCurrentEntry = async (): Promise<SubmittedEntry | null> => {
     if (submittingRef.current) return null; // ignore double clicks while a save is in flight
+    if (journalEntries === clearedAnswersRef.current) return null; // already submitted
     setSubmitError(null);
 
     // Only the questions on screen count; leftovers of removed questions are never validated or saved.
@@ -331,18 +348,50 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
     const titles = entryTitles(answers, customTitles, additionalFields);
     const submittedAnswers = answers;
 
+    // Clear what was submitted, but keep anything typed while the save was in flight.
+    const clearSubmitted = () => {
+      debouncedSaveDraft.cancel();
+      const cleared = clearSubmittedAnswers(latestEntriesRef.current, submittedAnswers);
+      clearedAnswersRef.current = journalEntries;
+      setJournalEntries(cleared);
+      try {
+        localStorage.setItem('jourin_current_draft', JSON.stringify(cleared));
+      } catch (error) {
+        console.error('Failed to clear the saved draft:', error);
+      }
+    };
+
+    // Each submission releases the button once, so a slow one never unlocks it for a later one.
+    let holdsLock = true;
+    const unlock = () => {
+      if (!holdsLock) return;
+      holdsLock = false;
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    };
+    let backedUp = false;
+    const handleBackedUp = () => {
+      if (backedUp) return;
+      backedUp = true;
+      clearSubmitted();
+      unlock();
+    };
+
     submittingRef.current = true;
     setIsSubmitting(true);
     let result: SubmitEntryResult;
     try {
-      result = await onPromptGenerated(prompt, entry, titles);
+      result = await onPromptGenerated(prompt, entry, titles, handleBackedUp);
     } catch {
       result = { ok: false, error: 'Something went wrong' };
     } finally {
-      submittingRef.current = false;
-      setIsSubmitting(false);
+      unlock();
     }
 
+    if (backedUp) {
+      // The entry lives in Your Journey now; a failed save shows there and in the quiet line below.
+      return result?.ok ? { entry, customTitles: titles } : null;
+    }
     if (!result?.ok) {
       setSubmitError(
         `Your entry was not saved${result?.error ? ` (${result.error})` : ''}. Your writing is still here, so you can try again.`
@@ -350,11 +399,7 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
       return null;
     }
 
-    // Saved: clear what was submitted, but keep anything typed while the save was in flight.
-    debouncedSaveDraft.cancel();
-    const cleared = clearSubmittedAnswers(latestEntriesRef.current, submittedAnswers);
-    localStorage.setItem('jourin_current_draft', JSON.stringify(cleared));
-    setJournalEntries(cleared);
+    clearSubmitted();
     return { entry, customTitles: titles };
   };
 
@@ -365,6 +410,7 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
   /** Generate Post uses only the entry just written, never the rest of the history. */
   const handleGeneratePostDB = async () => {
     setGeneratePostError(null);
+    const request = ++postRequestRef.current;
     const submitted = await submitCurrentEntry();
     if (!submitted) {
       return;
@@ -388,9 +434,12 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
       }
 
       const { post } = await response.json();
+      if (request < shownPostRef.current) return; // a newer post is already shown
+      shownPostRef.current = request;
       setGeneratedPostDB(post);
     } catch (error) {
       console.error('Error generating post:', error);
+      if (request !== postRequestRef.current) return; // the user has moved on to a newer post
       setGeneratePostError('Your entry was saved, but the post could not be generated. Please try again later.');
     }
   };
@@ -445,6 +494,11 @@ export default function PromptInputSection({ onPromptGenerated }: PromptInputSec
         {submitError && (
           <p role="alert" className="mb-3 w-full rounded-md bg-red-900/60 p-3 text-base xs:text-lg text-red-100">
             {submitError}
+          </p>
+        )}
+        {hasUnsavedEntries && (
+          <p role="status" className="mb-3 w-full text-base text-gray-300">
+            Not saved to the database yet. Your writing is kept in this browser, under Your Journey.
           </p>
         )}
         <GeneratePostPromptButton

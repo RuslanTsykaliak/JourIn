@@ -109,7 +109,8 @@ describe('PromptInputSection', () => {
           whatILearned: 'What did I learn today?',
           whatWouldDoDifferently: 'What would I do differently?',
           nextStep: 'What’s my next step?',
-        })
+        }),
+        expect.any(Function)
       );
     });
 

@@ -125,8 +125,10 @@ describe('Saving a journal entry', () => {
     fireEvent.change(textarea, { target: { value: 'Signed-in entry' } });
     fireEvent.click(screen.getByRole('button', { name: /Generate Post Prompt/i }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/not saved \(Could not save the entry\)/);
-    expect(textarea).toHaveValue('Signed-in entry');
+    // Backed up in this browser, so the text moved from the field to Your Journey (US048).
+    expect(await screen.findByText('Not saved to database yet')).toBeInTheDocument();
+    expect(screen.getByText('Signed-in entry')).toBeInTheDocument();
+    expect(textarea).toHaveValue('');
     expect(fetchMock).not.toHaveBeenCalledWith('/api/streak', expect.objectContaining({ method: 'POST' }));
   });
 });
