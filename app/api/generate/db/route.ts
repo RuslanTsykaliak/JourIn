@@ -6,6 +6,7 @@ import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/app/auth/lib/auth';
 import { generatePromptText } from '@/app/utils/generatePromptText';
 import { rateLimitMiddleware } from '@/app/lib/security';
+import { isPromptTooLong, MAX_POST_PROMPT_CHARS } from '@/modules/posts/domain/postPrompt';
 
 const groq = new Groq({
   apiKey: process.env.GROQ_API_KEY,
@@ -13,20 +14,20 @@ const groq = new Groq({
 
 const fieldKey = z.string().regex(/^\w{1,64}$/, 'Invalid field name');
 
-// One day's entry is far below this; the cap keeps a single call from spending a large AI budget.
-const MAX_PROMPT_INPUT_CHARS = 30_000;
-const totalChars = (...records: (Record<string, string> | string | undefined)[]) =>
-  records.reduce<number>((sum, value) => {
-    if (!value) return sum;
-    if (typeof value === 'string') return sum + value.length;
-    return sum + Object.values(value).reduce((inner, text) => inner + text.length, 0);
-  }, 0);
+/** Seconds the host may run this route: the AI call below, plus a little for the rest. */
+export const maxDuration = 30;
+const AI_TIMEOUT_MS = 25_000;
+
+// No field can be longer than the whole Post Prompt. The built prompt is measured below.
+const fieldText = z.string().max(MAX_POST_PROMPT_CHARS);
+
+const tooLongReply = () => NextResponse.json({ error: 'Entry is too long to turn into a post' }, { status: 413 });
 
 // The post is built only from the entry the user just wrote, never from their history.
 const generatePostBody = z.object({
-  entry: z.record(fieldKey, z.string().max(20_000)).refine(fields => Object.keys(fields).length <= 100, 'Too many fields'),
-  customTitles: z.record(fieldKey, z.string().max(20_000)).optional(),
-  promptTemplate: z.string().max(20_000).optional(),
+  entry: z.record(fieldKey, fieldText).refine(fields => Object.keys(fields).length <= 100, 'Too many fields'),
+  customTitles: z.record(fieldKey, fieldText).optional(),
+  promptTemplate: fieldText.optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -45,9 +46,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
   }
   const { entry, customTitles, promptTemplate } = parsed.data;
-  if (totalChars(entry, customTitles, promptTemplate) > MAX_PROMPT_INPUT_CHARS) {
-    return NextResponse.json({ error: 'Entry is too long to turn into a post' }, { status: 413 });
-  }
 
   let prompt: string;
   try {
@@ -59,20 +57,35 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Please fill out at least one journal entry' }, { status: 400 });
   }
+  if (isPromptTooLong(prompt)) {
+    return tooLongReply();
+  }
 
   try {
-    const chatCompletion = await groq.chat.completions.create({
-      messages: [{ role: 'user', content: prompt }],
-      model: 'openai/gpt-oss-20b',
-      include_reasoning: false,
-    });
-    const generatedPost = chatCompletion.choices[0]?.message?.content;
+    const chatCompletion = await groq.chat.completions.create(
+      {
+        messages: [{ role: 'user', content: prompt }],
+        model: 'openai/gpt-oss-20b',
+        include_reasoning: false,
+      },
+      // The user can try again, so the SDK must not: its own retries would outlast the browser's 30 seconds.
+      { maxRetries: 0, signal: AbortSignal.timeout(AI_TIMEOUT_MS) }
+    );
+    const choice = chatCompletion.choices[0];
+    if (choice?.finish_reason === 'length') {
+      throw new Error('The model cut the post off');
+    }
+    const generatedPost = choice?.message?.content;
     if (!generatedPost?.trim()) {
       throw new Error('The model returned an empty post');
     }
     return NextResponse.json({ post: generatedPost });
   } catch (error) {
     console.error('Error generating post:', error);
+    // Groq's own limit can be lower than ours.
+    if ((error as { status?: unknown } | null)?.status === 413) {
+      return tooLongReply();
+    }
     return NextResponse.json({ error: 'Failed to generate post' }, { status: 500 });
   }
 }

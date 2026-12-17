@@ -11,7 +11,7 @@ jest.mock('next-auth/next', () => ({ getServerSession: jest.fn() }));
 jest.mock('@/app/lib/prisma', () => ({ journalEntry: { findMany: jest.fn() } }));
 
 // Imported after the mocks so the route's Groq client is the mock.
-const { POST } = require('@/app/api/generate/db/route');
+const { POST, maxDuration } = require('@/app/api/generate/db/route');
 const prisma = require('@/app/lib/prisma');
 
 function post(body: unknown, ip = '10.2.0.1') {
@@ -112,6 +112,95 @@ describe('POST /api/generate/db', () => {
     const res = await POST(post({ entry: { whatWentWell: 'a'.repeat(15_000), whatILearned: 'b'.repeat(15_001) } }));
     expect(res.status).toBe(413);
     expect(mockCreateCompletion).not.toHaveBeenCalled();
+  });
+
+  it('counts an extra answer once, although its text is also sent with the titles', async () => {
+    const answer = 'a'.repeat(16_000);
+    const res = await POST(
+      post({
+        entry: { customField_1: answer, customField_1_title: 'Exercise?' },
+        customTitles: { customField_1: answer, customField_1_title: 'Exercise?' },
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(promptSent().split(answer)).toHaveLength(2);
+  });
+
+  it.each([
+    [30_000, 200],
+    [30_001, 413],
+  ])('measures the built prompt: %i characters get %i', async (length, status) => {
+    const promptTemplate = 'Write: {{journalEntries}}';
+    const start = 'Write: Wins: ';
+    const res = await POST(
+      post({
+        entry: { whatWentWell: 'a'.repeat(length - start.length) },
+        customTitles: { whatWentWell: 'Wins' },
+        promptTemplate,
+      })
+    );
+    expect(res.status).toBe(status);
+    expect(mockCreateCompletion).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+    if (status === 200) expect(promptSent()).toHaveLength(length);
+  });
+
+  it('accepts a long goal or template while the built prompt fits', async () => {
+    const goal = await POST(post({ entry: { whatWentWell: 'x', userGoal: 'g'.repeat(25_000) } }));
+    const template = await POST(
+      post({ entry: { whatWentWell: 'x' }, promptTemplate: `${'t'.repeat(25_000)} {{journalEntries}}` })
+    );
+    expect([goal.status, template.status]).toEqual([200, 200]);
+  });
+
+  it('A cut-off post counts as a failed attempt', async () => {
+    mockCreateCompletion.mockResolvedValue({
+      choices: [{ finish_reason: 'length', message: { content: 'A post that stops in the mid' } }],
+    });
+    const res = await POST(post({ entry: { whatWentWell: 'x' } }));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Failed to generate post' });
+  });
+
+  it('returns a post the model finished', async () => {
+    mockCreateCompletion.mockResolvedValue({ choices: [{ finish_reason: 'stop', message: { content: 'A post' } }] });
+    const res = await POST(post({ entry: { whatWentWell: 'x' } }));
+    expect(await res.json()).toEqual({ post: 'A post' });
+  });
+
+  it("Groq's own 413 is answered as too long", async () => {
+    mockCreateCompletion.mockRejectedValue(Object.assign(new Error('Request too large for org_123'), { status: 413 }));
+    const res = await POST(post({ entry: { whatWentWell: 'x' } }));
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: 'Entry is too long to turn into a post' });
+  });
+
+  it.each([400, 429, 503])('another Groq error (%i) stays a 500', async status => {
+    mockCreateCompletion.mockRejectedValue(Object.assign(new Error('Groq'), { status }));
+    expect((await POST(post({ entry: { whatWentWell: 'x' } }))).status).toBe(500);
+  });
+
+  it('asks Groq once per click and gives up after 25 seconds', async () => {
+    const limit = new AbortController();
+    const timeout = jest.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+    mockCreateCompletion.mockImplementation(
+      (_body, { signal }) =>
+        new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('Request was aborted.'))))
+    );
+
+    const pending = POST(post({ entry: { whatWentWell: 'x' } }));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(mockCreateCompletion.mock.calls[0][1].maxRetries).toBe(0);
+    expect(timeout).toHaveBeenCalledWith(25_000);
+    limit.abort();
+
+    const res = await pending;
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Failed to generate post' });
+    expect(mockCreateCompletion).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows the host to run the route for 30 seconds', () => {
+    expect(maxDuration).toBe(30);
   });
 
   it('rate-limits repeated calls from one address', async () => {
