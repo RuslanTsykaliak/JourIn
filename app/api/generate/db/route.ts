@@ -6,7 +6,7 @@ import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/app/auth/lib/auth';
 import { generatePromptText } from '@/app/utils/generatePromptText';
 import { rateLimitMiddleware } from '@/app/lib/security';
-import { isPromptTooLong, MAX_POST_PROMPT_CHARS } from '@/modules/posts/domain/postPrompt';
+import { MAX_POST_PROMPT_CHARS, PromptTooLongError } from '@/modules/posts/domain/postPrompt';
 
 const groq = new Groq({
   apiKey: process.env.GROQ_API_KEY,
@@ -18,7 +18,7 @@ const fieldKey = z.string().regex(/^\w{1,64}$/, 'Invalid field name');
 export const maxDuration = 30;
 const AI_TIMEOUT_MS = 25_000;
 
-// No field can be longer than the whole Post Prompt. The built prompt is measured below.
+// No field can be longer than the whole Post Prompt. The prompt itself is measured while it is built.
 const fieldText = z.string().max(MAX_POST_PROMPT_CHARS);
 
 const tooLongReply = () => NextResponse.json({ error: 'Entry is too long to turn into a post' }, { status: 413 });
@@ -52,13 +52,14 @@ export async function POST(req: NextRequest) {
     prompt = generatePromptText(
       { whatWentWell: '', whatILearned: '', whatWouldDoDifferently: '', nextStep: '', ...entry },
       customTitles,
-      promptTemplate || undefined
+      promptTemplate || undefined,
+      MAX_POST_PROMPT_CHARS
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof PromptTooLongError) {
+      return tooLongReply();
+    }
     return NextResponse.json({ error: 'Please fill out at least one journal entry' }, { status: 400 });
-  }
-  if (isPromptTooLong(prompt)) {
-    return tooLongReply();
   }
 
   try {

@@ -144,6 +144,23 @@ describe('POST /api/generate/db', () => {
     if (status === 200) expect(promptSent()).toHaveLength(length);
   });
 
+  it('a small request that repeats {{journalEntries}} is too long, and the AI is not called', async () => {
+    const res = await POST(
+      post({ entry: { whatWentWell: 'a'.repeat(20_000) }, promptTemplate: '{{journalEntries}}'.repeat(1_600) })
+    );
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: 'Entry is too long to turn into a post' });
+    expect(mockCreateCompletion).not.toHaveBeenCalled();
+  });
+
+  it('chained placeholders in answers reach the AI as plain text', async () => {
+    const entry: Record<string, string> = { f20: 'x'.repeat(100) };
+    for (let i = 0; i < 20; i += 1) entry[`f${i}`] = `{{f${i + 1}}}{{f${i + 1}}}`;
+    const res = await POST(post({ entry, promptTemplate: 'Write: {{f0}}' }));
+    expect(res.status).toBe(200);
+    expect(promptSent()).toBe('Write: {{f1}}{{f1}}');
+  });
+
   it('accepts a long goal or template while the built prompt fits', async () => {
     const goal = await POST(post({ entry: { whatWentWell: 'x', userGoal: 'g'.repeat(25_000) } }));
     const template = await POST(

@@ -1,5 +1,7 @@
 import { generatePromptText } from '../app/utils/generatePromptText';
 import { JournalEntries } from '../app/types';
+import { defaultPromptTemplate } from '../app/lib/promptTemplate';
+import { PromptTooLongError } from '../modules/posts/domain/postPrompt';
 
 describe('generatePromptText', () => {
   it('should include the journal entries in the prompt', () => {
@@ -90,5 +92,89 @@ describe('generatePromptText', () => {
 
     expect(generatePromptText(entries)).toContain("User's Goal for this post: Find a full-stack position.");
     expect(generatePromptText({ ...entries, userGoal: '' })).not.toContain("User's Goal for this post");
+  });
+
+  describe('placeholders are filled once, in the template only (US051)', () => {
+    const answers = (text: string, more: Partial<JournalEntries> = {}): JournalEntries => ({
+      whatWentWell: text,
+      whatILearned: '',
+      whatWouldDoDifferently: '',
+      nextStep: '',
+      ...more,
+    });
+
+    it('the default template gets every answer, the goal and nothing else', () => {
+      const prompt = generatePromptText(
+        answers('Fixed the bug', {
+          timeJournaling: '9:00am - 10:00am deep work',
+          customField_1: 'Ran 5k',
+          customField_1_title: 'Exercise?',
+          userGoal: 'Find a job',
+        }),
+        { whatWentWell: 'Wins' }
+      );
+      const [start, end] = defaultPromptTemplate.split('{{journalEntries}}\n{{goalSection}}');
+      expect(prompt).toBe(
+        `${start}Wins: Fixed the bug\n\nTime Journaling: 9:00am - 10:00am deep work\n\nExercise?: Ran 5k\n` +
+          "\n\nUser's Goal for this post: Find a job. Please tailor the tone and content of the LinkedIn post to align with this goal, making it relevant and appealing to an audience that can help achieve it." +
+          end
+      );
+    });
+
+    it('placeholders inside answers, titles and the goal stay as plain text', () => {
+      const prompt = generatePromptText(
+        answers('I typed {{nextStep}}', { nextStep: 'SECRET', userGoal: 'Learn {{whatWentWell}} and {{goalSection}}' }),
+        { whatWentWell: 'Title {{nextStep}}' },
+        '{{whatWentWell}} | {{journalEntries}} | {{goalSection}}'
+      );
+      expect(prompt).toContain('I typed {{nextStep}} | Title {{nextStep}}: I typed {{nextStep}}\n\n');
+      expect(prompt).toContain('this post: Learn {{whatWentWell}} and {{goalSection}}.');
+      expect(prompt.split('SECRET')).toHaveLength(2); // only its own answer in {{journalEntries}}
+    });
+
+    it('a placeholder in the template that no answer fills stays as written', () => {
+      expect(generatePromptText(answers('Win'), {}, '{{unknown}} {{userGoal}} {{{whatWentWell}}} [{{nextStep}}] {{')).toBe(
+        '{{unknown}} {{userGoal}} {Win} [] {{'
+      );
+    });
+
+    it('dollar signs in answers arrive as they were typed', () => {
+      const text = "Saved $$ and $& and $1 and $` and $'";
+      expect(generatePromptText(answers(text), { whatWentWell: 'Win' }, '{{journalEntries}}|{{whatWentWell}}')).toBe(
+        `Win: ${text}|${text}`
+      );
+    });
+
+    it('chained placeholders in answers do not multiply the text', () => {
+      const chain = answers('');
+      for (let i = 0; i < 20; i += 1) chain[`f${i}`] = `{{f${i + 1}}}{{f${i + 1}}}`;
+      chain.f20 = 'x'.repeat(100);
+      expect(generatePromptText(chain, {}, '{{f0}}')).toBe('{{f1}}{{f1}}');
+      expect(generatePromptText(chain, {}, '{{journalEntries}}').length).toBeLessThan(1000);
+    });
+
+    it('a repeated {{journalEntries}} stops building at the limit', () => {
+      const entry = answers('a'.repeat(25_000));
+      let error: unknown;
+      try {
+        generatePromptText(entry, {}, '{{journalEntries}}'.repeat(1_600), 30_000);
+      } catch (caught) {
+        error = caught;
+      }
+      expect(error).toBeInstanceOf(PromptTooLongError);
+      expect((error as PromptTooLongError).builtChars).toBeGreaterThan(25_000);
+      expect((error as PromptTooLongError).builtChars).toBeLessThanOrEqual(30_000);
+    });
+
+    it('the limit itself still fits, and the text after the last placeholder counts too', () => {
+      const entry = answers('abc');
+      expect(generatePromptText(entry, {}, '{{whatWentWell}}12345', 8)).toBe('abc12345');
+      expect(() => generatePromptText(entry, {}, '{{whatWentWell}}123456', 8)).toThrow(PromptTooLongError);
+    });
+
+    it('without a limit a long prompt is complete', () => {
+      const long = 'a'.repeat(100_000);
+      expect(generatePromptText(answers(long), {}, '{{whatWentWell}}')).toBe(long);
+    });
   });
 });
