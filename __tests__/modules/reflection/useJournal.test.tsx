@@ -149,6 +149,45 @@ describe('useJournal', () => {
       expect(result.current.isWaiting(onBackedUp.mock.calls[0][0])).toBe(true);
     });
 
+    it('a confirmed save retries the older waiting entries at once, without an online event', async () => {
+      const sent: string[] = [];
+      let down = true;
+      answerSave = body => {
+        sent.push(body.whatWentWell);
+        return down ? { ok: false, status: 500, json: async () => ({ error: 'Database down' }) } : confirm(body);
+      };
+      const { result } = renderHook(() => useJournal());
+      const older = jest.fn();
+      await act(async () => {
+        await result.current.submitEntry(entry('Older', Date.now() - 1000), older);
+      });
+      expect(sent).toEqual(['Older', 'Older']);
+
+      down = false;
+      await act(async () => {
+        await result.current.submitEntry(entry('Newer', Date.now()), jest.fn());
+      });
+      await waitFor(() => expect(result.current.isWaiting(older.mock.calls[0][0])).toBe(false));
+      expect(sent).toEqual(['Older', 'Older', 'Newer', 'Older']);
+    });
+
+    it('a failed save does not start a retry round', async () => {
+      const sent: string[] = [];
+      answerSave = body => {
+        sent.push(body.whatWentWell);
+        return { ok: false, status: 500, json: async () => ({}) };
+      };
+      const { result } = renderHook(() => useJournal());
+      await act(async () => {
+        await result.current.submitEntry(entry('Older', Date.now() - 1000), jest.fn());
+      });
+      await act(async () => {
+        await result.current.submitEntry(entry('Newer', Date.now()), jest.fn());
+      });
+      await act(async () => new Promise(resolve => setTimeout(resolve, 20)));
+      expect(sent).toEqual(['Older', 'Older', 'Newer', 'Newer']);
+    });
+
     it("another account's waiting entry never looks saved after switching accounts", async () => {
       answerSave = () => refuse;
       const { result, rerender } = renderHook(() => useJournal());

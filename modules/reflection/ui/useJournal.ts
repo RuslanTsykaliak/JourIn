@@ -280,9 +280,11 @@ export function useJournal({ onEntrySaved }: UseJournalOptions = {}) {
       // Confirmed, or our route says the id belongs to someone else (409): the next submit needs a new id.
       const idIsSpent = result.ok || (result.kind === 'rejected' && result.status === 409);
       if (idIsSpent && unbackedRef.current?.id === identity.id) unbackedRef.current = null;
+      // The database is back, though the browser may never have been offline: send the older waiting entries now.
+      if (result.ok) void retryAll(userId);
       return result;
     },
-    [repository, userId, scope, addSaved, notifySaved, send, updateWaiting]
+    [repository, userId, scope, addSaved, notifySaved, send, updateWaiting, retryAll]
   );
 
   /** Backed up here and not confirmed by the server yet, whoever is signed in now. Refused entries count too. */

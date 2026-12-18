@@ -407,6 +407,22 @@ describe('Safe saving', () => {
     expect(sent).toHaveLength(3);
   });
 
+  it('Saving a new entry retries the older waiting ones', async () => {
+    save = () => reply(500); // the database is down, the browser stays online
+    render(<Home />);
+    await submit('Older');
+    await screen.findByText(BADGE);
+    expect(sent.map(body => body.whatWentWell)).toEqual(['Older', 'Older']);
+
+    save = storeRow; // the database is back; no 'online' event
+    await submit('Newer');
+
+    await waitFor(() => expect(rows.map(row => row.whatWentWell).sort()).toEqual(['Newer', 'Older']));
+    await waitFor(() => expect(screen.queryByText(BADGE)).not.toBeInTheDocument());
+    expect(sent.map(body => body.whatWentWell)).toEqual(['Older', 'Older', 'Newer', 'Older']);
+    expect(backups()).toEqual([]);
+  });
+
   it('The badge shows when the history cannot load', async () => {
     localEntryOutbox.put('a', waitingEntry(ID, 'Still here'));
     history = () => reply(500);
