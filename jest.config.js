@@ -12,6 +12,8 @@ const customJestConfig = {
   testEnvironment: 'jest-environment-jsdom',
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/$1',
+    // jsdom picks the package's ESM "browser" build, which Jest can't run; use its CommonJS build.
+    '^@vercel/analytics/next$': '<rootDir>/node_modules/@vercel/analytics/dist/next/index.js',
   },
   testPathIgnorePatterns: [
     '<rootDir>/__tests__/test-utils.tsx'
