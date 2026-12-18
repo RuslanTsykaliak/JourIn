@@ -161,6 +161,22 @@ describe('POST /api/generate/db', () => {
     expect(promptSent()).toBe('Write: {{f1}}{{f1}}');
   });
 
+  it.each([
+    ['an answer', { entry: { whatWentWell: 'x', whatILearned: 'a'.repeat(30_001) } }],
+    ['a goal', { entry: { whatWentWell: 'x', userGoal: 'g'.repeat(30_001) } }],
+    ['a title', { entry: { whatWentWell: 'x' }, customTitles: { whatWentWell: 't'.repeat(30_001) } }],
+    ['the template', { entry: { whatWentWell: 'x' }, promptTemplate: 't'.repeat(30_001) }],
+  ])('refuses %s over 30,000 characters without calling the AI', async (_case, body) => {
+    const res = await POST(post(body));
+    expect(res.status).toBe(400);
+    expect(mockCreateCompletion).not.toHaveBeenCalled();
+  });
+
+  it('accepts a goal of exactly 30,000 characters that the template leaves out', async () => {
+    const res = await POST(post({ entry: { whatWentWell: 'x', userGoal: 'g'.repeat(30_000) }, promptTemplate: '{{journalEntries}}' }));
+    expect(res.status).toBe(200);
+  });
+
   it('accepts a long goal or template while the built prompt fits', async () => {
     const goal = await POST(post({ entry: { whatWentWell: 'x', userGoal: 'g'.repeat(25_000) } }));
     const template = await POST(
