@@ -166,6 +166,8 @@ describe('Generate Post', () => {
     expect(line.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(link).toHaveAttribute('target', '_blank');
     expect(link.getAttribute('rel')).toMatch(/noopener/);
+    expect(link).toHaveAccessibleDescription('We copy your prompt. Paste it into the chat.');
+    expect(link.textContent).toBe(chat === 'ChatGPT' ? 'ChatGPT already typed in' : chat); // a real space, as Chrome reads it
     if (chat === 'ChatGPT') {
       expect(new URL(link.getAttribute('href')!).searchParams.get('q')).toContain('What went well today?: Shipped the fix');
     } else {
@@ -177,6 +179,17 @@ describe('Generate Post', () => {
     expect(clipboard.mock.calls[0][0]).toContain('What went well today?: Shipped the fix');
     expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
     expect(await screen.findByText('Copied!')).toBeInTheDocument();
+  });
+
+  it('ChatGPT has no "already typed in" note when the prompt is too long for the link', async () => {
+    render(<Home />);
+    await submit('ж'.repeat(1_000)); // 6 characters each in a link: over 6,000
+    await screen.findByText('An AI post');
+    fireEvent.click(screen.getByRole('button', { name: /Open in Chat/ }));
+
+    const link = screen.getByRole('link', { name: /ChatGPT/ });
+    expect(link.textContent).toBe('ChatGPT');
+    expect(link).toHaveAttribute('href', 'https://chatgpt.com/');
   });
 
   it('A finished post cannot be generated again', async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { chatLink, type Chat } from '@/modules/posts/domain/chatLinks';
 
 const CHATS: { chat: Chat; name: string }[] = [
@@ -23,6 +23,8 @@ export default function OpenInChatMenu({ prompt, onOpen, buttonClassName }: Open
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  // Every link points to the line, so someone who Tabs straight to a link still hears it.
+  const lineId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -61,7 +63,7 @@ export default function OpenInChatMenu({ prompt, onOpen, buttonClassName }: Open
       </button>
       {open && (
         <div className="absolute left-0 z-10 mt-1 w-max max-w-[calc(100vw-2rem)] rounded-md border border-gray-600 bg-gray-800 py-1 shadow-lg">
-          <p className="px-4 py-2 text-sm text-gray-300">We copy your prompt. Paste it into the chat.</p>
+          <p id={lineId} className="px-4 py-2 text-sm text-gray-300">We copy your prompt. Paste it into the chat.</p>
           <ul>
             {CHATS.map(({ chat, name }) => {
               const { href, prefilled } = chatLink(chat, prompt);
@@ -71,6 +73,7 @@ export default function OpenInChatMenu({ prompt, onOpen, buttonClassName }: Open
                     href={href}
                     target="_blank"
                     rel="noopener noreferrer"
+                    aria-describedby={lineId}
                     onClick={() => {
                       onOpen();
                       setOpen(false);
@@ -78,7 +81,12 @@ export default function OpenInChatMenu({ prompt, onOpen, buttonClassName }: Open
                     className="block px-4 py-2 text-base xs:text-lg text-gray-100 hover:bg-gray-700"
                   >
                     {name}
-                    {prefilled && <span className="ml-2 text-sm text-gray-400">{PREFILLED_NOTE}</span>}
+                    {prefilled && (
+                      <>
+                        {' '}
+                        <span className="text-sm text-gray-400">{PREFILLED_NOTE}</span>
+                      </>
+                    )}
                   </a>
                 </li>
               );
