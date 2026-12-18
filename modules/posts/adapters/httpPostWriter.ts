@@ -13,6 +13,8 @@ async function askRoute(request: PostRequest, signal: AbortSignal): Promise<Post
     signal,
   });
   if (response.status === 413) return { kind: 'too-long' };
+  // Our route checked the request and said no; the same request gets the same answer.
+  if (response.status === 400) return { kind: 'refused' };
   if (!response.ok) return { kind: 'failed' };
   const post: unknown = (await response.json())?.post;
   return typeof post === 'string' && post.trim() ? { kind: 'post', post } : { kind: 'failed' };

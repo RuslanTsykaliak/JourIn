@@ -15,6 +15,11 @@ describe('startWriting', () => {
     expect(startWriting(noPost, 'a'.repeat(30_001))).toEqual({ kind: 'tooLong' });
   });
 
+  it('a goal too long for the route is too long, also when the template does not use it', () => {
+    expect(startWriting(noPost, PROMPT, ['g'.repeat(30_001)])).toEqual({ kind: 'tooLong' });
+    expect(startWriting(noPost, PROMPT, ['g'.repeat(30_000)]).kind).toBe('writing');
+  });
+
   it('trying again keeps the count of failed attempts', () => {
     expect(startWriting({ kind: 'failed', failed: 2 }, PROMPT)).toEqual({ kind: 'writing', failed: 2 });
   });
@@ -46,6 +51,10 @@ describe('finishWriting', () => {
 
   it('too long is final, also when the server says it', () => {
     expect(finishWriting(writingAfter(0), { kind: 'too-long' })).toEqual({ kind: 'tooLong' });
+  });
+
+  it('a refusal that would repeat ends the attempts at once', () => {
+    expect(finishWriting(writingAfter(0), { kind: 'refused' })).toEqual({ kind: 'unavailable' });
   });
 
   it.each<PostState>([noPost, { kind: 'ready', post: 'First' }, { kind: 'failed', failed: 1 }, { kind: 'unavailable' }])(

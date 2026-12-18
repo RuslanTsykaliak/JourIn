@@ -30,9 +30,14 @@ describe('httpPostWriter', () => {
     expect(await write()).toEqual({ kind: 'too-long' });
   });
 
-  it.each([400, 401, 429, 500, 504])('a %i is a failed attempt', async status => {
+  it.each([401, 403, 429, 500, 504])('a %i is a failed attempt', async status => {
     answerWith(reply(status, { error: 'No', post: 'not a post' }));
     expect(await write()).toEqual({ kind: 'failed' });
+  });
+
+  it('a 400 from our route is a refusal: sending the same again would not help', async () => {
+    answerWith(reply(400, { error: 'Invalid request' }));
+    expect(await write()).toEqual({ kind: 'refused' });
   });
 
   it.each([
