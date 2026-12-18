@@ -80,6 +80,11 @@ describe('US052: visitor analytics', () => {
     expect(stripUrlQueryAndHash({ type: 'pageview' as const, url: '/auth?token=abc' }).url).toBe('/auth');
   });
 
+  it('A URL with only a hash reaches the event without it', () => {
+    expect(stripUrlQueryAndHash({ type: 'pageview' as const, url: 'https://jour-in.vercel.app/auth#x' }).url).toBe('https://jour-in.vercel.app/auth');
+    expect(stripUrlQueryAndHash({ type: 'pageview' as const, url: '/auth#x' }).url).toBe('/auth');
+  });
+
   it('A plain path is unchanged', () => {
     const event = { type: 'pageview' as const, url: 'https://jour-in.vercel.app/auth' };
     expect(stripUrlQueryAndHash(event)).toEqual(event);
