@@ -510,7 +510,7 @@ Feature: Turning the entry just written into a post
 
 **QUESTIONS**
 1. The post is not saved on the server and is lost after a reload (founder decision, backlog 18).
-2. The Claude, ChatGPT and Gemini links have to be checked by hand in real browsers (prefill, link length, copying when the new tab takes focus).
+2. Open in Chat: the menu says "We copy your prompt. Paste it into the chat." before the choice. Only ChatGPT opens with the prompt typed in (marked "already typed in"; it does not send by itself, checked by the founder). Claude opens empty, because claude.ai warns about malicious content for every prefilled link, and Gemini opens empty. Link length and copying when the new tab takes focus still need a check by hand in Safari and on a phone.
 
 ---
 

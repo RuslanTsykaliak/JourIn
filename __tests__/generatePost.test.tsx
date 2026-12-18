@@ -148,10 +148,10 @@ describe('Generate Post', () => {
   });
 
   it.each([
-    ['Claude', 'https://claude.ai/new?q='],
-    ['ChatGPT', 'https://chatgpt.com/?q='],
-    ['Gemini', 'https://gemini.google.com/app'],
-  ])('%s opens in a new tab and the prompt is copied', async (chat, href) => {
+    ['Claude', /^Claude$/, 'https://claude.ai/new'],
+    ['ChatGPT', /^ChatGPT already typed in$/, 'https://chatgpt.com/?q='],
+    ['Gemini', /^Gemini$/, 'https://gemini.google.com/app'],
+  ])('%s opens in a new tab and the prompt is copied', async (chat, name, href) => {
     render(<Home />);
     await submit('Shipped the fix');
     await screen.findByText('An AI post');
@@ -160,18 +160,22 @@ describe('Generate Post', () => {
 
     fireEvent.click(menuButton);
     expect(menuButton).toHaveAttribute('aria-expanded', 'true');
-    const link = screen.getByRole('link', { name: chat });
+    const line = screen.getByText('We copy your prompt. Paste it into the chat.');
+    expect(line.closest('a')).toBeNull(); // plain text, seen before choosing
+    const link = screen.getByRole('link', { name });
+    expect(line.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(link).toHaveAttribute('target', '_blank');
     expect(link.getAttribute('rel')).toMatch(/noopener/);
-    expect(link.getAttribute('href')!.startsWith(href)).toBe(true);
-    if (chat !== 'Gemini') {
+    if (chat === 'ChatGPT') {
       expect(new URL(link.getAttribute('href')!).searchParams.get('q')).toContain('What went well today?: Shipped the fix');
+    } else {
+      expect(link).toHaveAttribute('href', href); // opens empty: the user pastes
     }
 
     fireEvent.click(link);
     expect(clipboard).toHaveBeenCalledTimes(1);
     expect(clipboard.mock.calls[0][0]).toContain('What went well today?: Shipped the fix');
-    expect(screen.queryByRole('link', { name: chat })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
     expect(await screen.findByText('Copied!')).toBeInTheDocument();
   });
 

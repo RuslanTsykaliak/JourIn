@@ -8,6 +8,8 @@ const CHATS: { chat: Chat; name: string }[] = [
   { chat: 'chatgpt', name: 'ChatGPT' },
   { chat: 'gemini', name: 'Gemini' },
 ];
+/** Shown inside a link whose chat gets the prompt already typed in, so nobody pastes a second copy. */
+const PREFILLED_NOTE = 'already typed in';
 
 interface OpenInChatMenuProps {
   prompt: string;
@@ -58,24 +60,31 @@ export default function OpenInChatMenu({ prompt, onOpen, buttonClassName }: Open
         Open in Chat <span aria-hidden="true">▾</span>
       </button>
       {open && (
-        <ul className="absolute left-0 z-10 mt-1 w-max max-w-[calc(100vw-2rem)] rounded-md border border-gray-600 bg-gray-800 py-1 shadow-lg">
-          {CHATS.map(({ chat, name }) => (
-            <li key={chat}>
-              <a
-                href={chatLink(chat, prompt).href}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => {
-                  onOpen();
-                  setOpen(false);
-                }}
-                className="block px-4 py-2 text-base xs:text-lg text-gray-100 hover:bg-gray-700"
-              >
-                {name}
-              </a>
-            </li>
-          ))}
-        </ul>
+        <div className="absolute left-0 z-10 mt-1 w-max max-w-[calc(100vw-2rem)] rounded-md border border-gray-600 bg-gray-800 py-1 shadow-lg">
+          <p className="px-4 py-2 text-sm text-gray-300">We copy your prompt. Paste it into the chat.</p>
+          <ul>
+            {CHATS.map(({ chat, name }) => {
+              const { href, prefilled } = chatLink(chat, prompt);
+              return (
+                <li key={chat}>
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => {
+                      onOpen();
+                      setOpen(false);
+                    }}
+                    className="block px-4 py-2 text-base xs:text-lg text-gray-100 hover:bg-gray-700"
+                  >
+                    {name}
+                    {prefilled && <span className="ml-2 text-sm text-gray-400">{PREFILLED_NOTE}</span>}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
     </div>
   );

@@ -1,9 +1,6 @@
 import { chatLink, type Chat } from '@/modules/posts/domain/chatLinks';
 
-const PREFILLS: [Chat, string, string][] = [
-  ['claude', 'https://claude.ai/new', 'https://claude.ai/new?q='],
-  ['chatgpt', 'https://chatgpt.com/', 'https://chatgpt.com/?q='],
-];
+const PREFILLS: [Chat, string, string][] = [['chatgpt', 'https://chatgpt.com/', 'https://chatgpt.com/?q=']];
 
 describe('chatLink', () => {
   it.each(PREFILLS)('%s opens with the prompt filled in', (chat, _plain, start) => {
@@ -13,8 +10,11 @@ describe('chatLink', () => {
     expect(new URL(href).searchParams.get('q')).toBe('Wins & "more" = 100%?\n#життя');
   });
 
-  it('Gemini opens without the prompt', () => {
-    expect(chatLink('gemini', 'Hi')).toEqual({ href: 'https://gemini.google.com/app', prefilled: false });
+  it.each<[Chat, string]>([
+    ['claude', 'https://claude.ai/new'], // claude.ai warns about every prefilled link
+    ['gemini', 'https://gemini.google.com/app'],
+  ])('%s opens without the prompt', (chat, href) => {
+    expect(chatLink(chat, 'Hi')).toEqual({ href, prefilled: false });
   });
 
   it.each(PREFILLS)('%s: a link over 6,000 characters opens without the prompt', (chat, plain, start) => {
@@ -24,11 +24,11 @@ describe('chatLink', () => {
   });
 
   it('the length counts after encoding', () => {
-    expect(chatLink('claude', 'ж'.repeat(990)).prefilled).toBe(true); // 6 characters each
-    expect(chatLink('claude', 'ж'.repeat(1000)).prefilled).toBe(false);
+    expect(chatLink('chatgpt', 'ж'.repeat(990)).prefilled).toBe(true); // 6 characters each
+    expect(chatLink('chatgpt', 'ж'.repeat(1000)).prefilled).toBe(false);
   });
 
   it('half an emoji opens the chat without the prompt', () => {
-    expect(chatLink('claude', 'Broken \ud83d')).toEqual({ href: 'https://claude.ai/new', prefilled: false });
+    expect(chatLink('chatgpt', 'Broken \ud83d')).toEqual({ href: 'https://chatgpt.com/', prefilled: false });
   });
 });

@@ -2,9 +2,13 @@
 
 export type Chat = 'claude' | 'chatgpt' | 'gemini';
 
-/** `prefill` is missing when the chat can't take the prompt from a link. */
+/**
+ * `prefill` is missing when the chat can't take the prompt from a link, or shouldn't: claude.ai shows a
+ * warning about malicious content for every prefilled link, so Claude opens empty and the user pastes.
+ * ChatGPT types the prompt in but doesn't send it (checked by the founder).
+ */
 const CHATS: Record<Chat, { url: string; prefill?: string }> = {
-  claude: { url: 'https://claude.ai/new', prefill: 'https://claude.ai/new?q=' },
+  claude: { url: 'https://claude.ai/new' },
   chatgpt: { url: 'https://chatgpt.com/', prefill: 'https://chatgpt.com/?q=' },
   gemini: { url: 'https://gemini.google.com/app' },
 };
