@@ -39,12 +39,12 @@ describe('Saving a journal entry', () => {
     (useSession as jest.Mock).mockReturnValue({ data: null, status: 'unauthenticated' });
   });
 
-  test('should not create endless entries when "Generate Post Prompt" is clicked', async () => {
+  test('should not create endless entries when "Generate Post" is clicked', async () => {
     render(<Home />);
 
     const textarea = await screen.findByPlaceholderText(PLACEHOLDER);
     fireEvent.change(textarea, { target: { value: 'Test entry' } });
-    fireEvent.click(screen.getByRole('button', { name: /Generate Post Prompt/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
 
     await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
     await new Promise(resolve => setTimeout(resolve, 1000));
@@ -56,7 +56,7 @@ describe('Saving a journal entry', () => {
 
     const textarea = await screen.findByPlaceholderText(PLACEHOLDER);
     fireEvent.change(textarea, { target: { value: 'Shipped the fix' } });
-    fireEvent.click(screen.getByRole('button', { name: /Generate Post Prompt/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
 
     await waitFor(() => expect(textarea).toHaveValue(''));
     expect(screen.getByText('Shipped the fix')).toBeInTheDocument();
@@ -80,7 +80,7 @@ describe('Saving a journal entry', () => {
 
       const textarea = await screen.findByPlaceholderText(PLACEHOLDER);
       fireEvent.change(textarea, { target: { value: 'Do not lose me' } });
-      fireEvent.click(screen.getByRole('button', { name: /Generate Post Prompt/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
 
       expect(await screen.findByRole('alert')).toHaveTextContent(/not saved \(Browser storage is full\)/);
       expect(textarea).toHaveValue('Do not lose me');
@@ -99,7 +99,7 @@ describe('Saving a journal entry', () => {
 
     const textarea = await screen.findByPlaceholderText(PLACEHOLDER);
     fireEvent.change(textarea, { target: { value: 'Saved anyway' } });
-    fireEvent.click(screen.getByRole('button', { name: /Generate Post Prompt/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
 
     await waitFor(() => expect(textarea).toHaveValue(''));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -123,7 +123,7 @@ describe('Saving a journal entry', () => {
     render(<Home />);
     const textarea = await screen.findByPlaceholderText(PLACEHOLDER);
     fireEvent.change(textarea, { target: { value: 'Signed-in entry' } });
-    fireEvent.click(screen.getByRole('button', { name: /Generate Post Prompt/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
 
     // Backed up in this browser, so the text moved from the field to Your Journey (US048).
     expect(await screen.findByText('Not saved to database yet')).toBeInTheDocument();

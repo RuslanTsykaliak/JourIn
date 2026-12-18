@@ -44,9 +44,9 @@ describe('Generate Post and the user goal', () => {
   it('Guests are invited to log in for Generate Post', async () => {
     render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
 
-    const invite = await screen.findByRole('button', { name: 'Log in to Generate a Post' });
-    expect(invite.closest('a')).toHaveAttribute('href', '/auth');
-    expect(screen.queryByRole('button', { name: /^generate post$/i })).not.toBeInTheDocument();
+    const invite = await screen.findByRole('link', { name: 'Sign in to get your post written here' });
+    expect(invite).toHaveAttribute('href', '/auth');
+    expect(screen.queryByRole('button', { name: 'Log in to Generate a Post' })).not.toBeInTheDocument();
   });
 
   it('The AI fails after the entry was saved', async () => {
@@ -59,9 +59,8 @@ describe('Generate Post and the user goal', () => {
     fireEvent.change(await screen.findByPlaceholderText(ANSWER_PLACEHOLDER), { target: { value: 'Shipped the fix' } });
     fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Your entry was saved, but the post could not be generated. Please try again later.'
-    );
+    expect(await screen.findByText("We couldn't write your post.")).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('button', { name: 'Try again to write your post' })).toBeInTheDocument();
     expect(onPromptGenerated).toHaveBeenCalledTimes(1);
   });
 
@@ -72,7 +71,7 @@ describe('Generate Post and the user goal', () => {
     const goal = screen.getByPlaceholderText(GOAL_PLACEHOLDER);
     fireEvent.change(goal, { target: { value: 'Find a full-stack position' } });
     fireEvent.change(answer, { target: { value: 'Shipped the fix' } });
-    fireEvent.click(screen.getByRole('button', { name: /generate post prompt/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
 
     await waitFor(() => expect(answer).toHaveValue(''));
     expect(goal).toHaveValue('Find a full-stack position');

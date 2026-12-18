@@ -62,7 +62,7 @@ describe('Unreadable guest history', () => {
 
     const textarea = await screen.findByPlaceholderText(PLACEHOLDER);
     fireEvent.change(textarea, { target: { value: 'A fresh start' } });
-    fireEvent.click(screen.getByRole('button', { name: /Generate Post Prompt/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
 
     await waitFor(() => expect(textarea).toHaveValue(''));
     expect(screen.getByText('A fresh start')).toBeInTheDocument();
@@ -83,7 +83,7 @@ describe('Unreadable guest history', () => {
 
       const textarea = await screen.findByPlaceholderText(PLACEHOLDER);
       fireEvent.change(textarea, { target: { value: 'Do not lose me' } });
-      fireEvent.click(screen.getByRole('button', { name: /Generate Post Prompt/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
 
       expect(await screen.findByText(/not saved \(Browser storage is full\)/)).toBeInTheDocument();
       await expect(saveSpy.mock.results[0].value).rejects.toBeInstanceOf(SaveEntryError);

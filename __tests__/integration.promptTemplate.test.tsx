@@ -12,9 +12,13 @@ describe('PromptInputSection with custom prompt template', () => {
     const handlePromptGenerated = jest.fn().mockResolvedValue({ ok: true, entry: {} });
     render(<PromptInputSection onPromptGenerated={handlePromptGenerated} />);
 
-    // Assume there is a button to open the prompt editor
-    const customizeButton = await screen.findByRole('button', { name: /customize prompt/i });
-    fireEvent.click(customizeButton);
+    // Customize Prompt is inside the shown prompt of a first reflection (US051)
+    fireEvent.change(await screen.findByPlaceholderText('Reflect on your achievements and positive experiences...'), {
+      target: { value: 'First' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show prompt' }));
+    fireEvent.click(screen.getByRole('button', { name: /customize prompt/i }));
 
     const newTemplate = 'My custom template: {{whatWentWell}}';
     const textarea = screen.getByRole('textbox', { name: /prompt template/i });
@@ -25,10 +29,11 @@ describe('PromptInputSection with custom prompt template', () => {
 
     // Fill in a journal entry
     const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
+    await waitFor(() => expect(whatWentWellTextarea).toHaveValue(''));
     fireEvent.change(whatWentWellTextarea, { target: { value: 'I learned to code!' } });
 
     // Generate the prompt
-    const generateButton = screen.getByRole('button', { name: /generate post prompt/i });
+    const generateButton = screen.getByRole('button', { name: /^generate post$/i });
     fireEvent.click(generateButton);
 
     await waitFor(() => {

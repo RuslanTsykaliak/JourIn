@@ -87,7 +87,7 @@ describe('Time Journaling with an entry', () => {
 
     const textarea = await screen.findByPlaceholderText(TIME_PLACEHOLDER);
     fireEvent.change(textarea, { target: { value: '9:00 am - 10:00 am\nDeep work' } });
-    fireEvent.click(screen.getByRole('button', { name: /Generate Post Prompt/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
 
     await waitFor(() => expect(textarea).toHaveValue(''));
     expect(JSON.parse(localStorage.getItem('jourin_past_entries') as string)[0].timeJournaling).toBe(

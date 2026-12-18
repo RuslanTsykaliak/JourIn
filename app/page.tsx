@@ -5,7 +5,6 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import Header from './components/header';
 import PromptInputSection from './components/promptInputSection';
-import GeneratedPromptDisplay from './components/generatedPromptDisplay';
 import JournalHistorySection from './components/journalHistorySection';
 import RewardPopup from './components/rewardPopup';
 import { getStreakData, updateStreak } from './lib/fireUp';
@@ -17,8 +16,6 @@ import type { MilestoneScope } from '@/modules/engagement/adapters/localMileston
 
 export default function Home() {
   const { data: session, status } = useSession();
-  const [generatedPrompt, setGeneratedPrompt] = useState<string>('');
-  const [copyPromptSuccess, setCopyPromptSuccess] = useState<string>('');
   const [currentStreak, setCurrentStreak] = useState(0);
 
   // Whose milestones: guest and each account are remembered apart. Unknown while loading.
@@ -108,30 +105,9 @@ export default function Home() {
     prompt: string,
     entry: JournalEntries,
     customTitles: CustomTitles,
-    onBackedUp?: () => void
-  ): Promise<SubmitEntryResult> => {
-    const showPrompt = () => {
-      setGeneratedPrompt(prompt);
-      setCopyPromptSuccess('');
-    };
-    // The prompt is built in the browser. Signed-in users get it even when the save is slow or fails.
-    const signedIn = status === 'authenticated';
-    if (signedIn) showPrompt();
-    const result = await journal.submitEntry({ ...entry, timestamp: Date.now(), customTitles }, onBackedUp);
-    if (!signedIn && result.ok) showPrompt();
-    return result;
-  };
-
-  const copyGeneratedPromptToClipboard = async () => {
-    try {
-      await navigator.clipboard.writeText(generatedPrompt);
-      setCopyPromptSuccess('Copied!');
-      setTimeout(() => setCopyPromptSuccess(''), 2000);
-    } catch (err) {
-      setCopyPromptSuccess('Failed to copy!');
-      console.error('Failed to copy prompt: ', err);
-    }
-  };
+    onBackedUp?: (entryId: string) => void
+  ): Promise<SubmitEntryResult> =>
+    journal.submitEntry({ ...entry, timestamp: Date.now(), customTitles }, onBackedUp);
 
   if (status === 'loading') {
     return <div className="flex justify-center items-center h-screen">Loading...</div>;
@@ -143,14 +119,11 @@ export default function Home() {
     <div className="min-h-screen bg-gray-900 flex flex-col items-center justify-center py-4 xs:py-6 sm:py-8 md:py-10 lg:py-12 px-0 xs:px-0 sm:px-0 md:px-0 lg:px-0">
       <div className="w-full mx-auto px-0 xs:px-0 sm:px-0 md:px-0 lg:px-0 xs:max-w-none sm:max-w-none md:max-w-none lg:max-w-none space-y-6 xs:space-y-7 sm:space-y-8 text-center bg-gray-800 p-4 xs:p-5 sm:p-6 md:p-7 lg:p-8 rounded-lg shadow-lg text-gray-100">
         <Header />
-        <PromptInputSection onPromptGenerated={handlePromptGenerated} hasUnsavedEntries={journal.unsaved.length > 0} />
-        {generatedPrompt && (
-          <GeneratedPromptDisplay
-            prompt={generatedPrompt}
-            onCopy={copyGeneratedPromptToClipboard}
-            copySuccess={copyPromptSuccess}
-          />
-        )}
+        <PromptInputSection
+          onPromptGenerated={handlePromptGenerated}
+          hasUnsavedEntries={journal.unsaved.length > 0}
+          isWaiting={journal.isWaiting}
+        />
         {journal.loadError && (
           <p role="alert" className="rounded-md bg-red-900/60 p-3 text-base xs:text-lg text-red-100">
             {journal.loadError}

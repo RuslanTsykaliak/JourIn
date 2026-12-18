@@ -74,7 +74,7 @@ describe('Streak Counter Integration', () => {
     const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
     fireEvent.change(whatWentWellTextarea, { target: { value: 'Test entry' } });
 
-    const generateButton = screen.getByRole('button', { name: /Generate Post Prompt/i });
+    const generateButton = screen.getByRole('button', { name: /^generate post$/i });
 
     await act(async () => {
       fireEvent.click(generateButton);

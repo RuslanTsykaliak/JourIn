@@ -7,7 +7,8 @@ import { useSession } from 'next-auth/react';
 import JournalingForm from './journalingForm';
 import TimeJournalingSection from './timeJournalingSection';
 
-import GeneratePostPromptButton from './generatePostPromptButton';
+import GeneratePostButton from './generatePostButton';
+import PostResult from './postResult';
 import PromptTemplateEditor from './promptTemplateEditor';
 import { JournalEntries, CustomTitles } from '../types';
 import { debounce } from '../utils/debounce';
@@ -24,9 +25,7 @@ import {
   validateEntry,
 } from '@/modules/reflection/domain/entry';
 import type { SubmitEntryResult } from '@/modules/reflection/application/submitEntry';
-
-import GeneratePostPromptButtonDB from './generatePostPromptButtonDB';
-import GeneratedPostDisplayDB from './generatedPostDisplayDB';
+import { usePostResult } from '@/modules/posts/ui/usePostResult';
 
 interface PromptInputSectionProps {
   /**
@@ -37,19 +36,23 @@ interface PromptInputSectionProps {
     prompt: string,
     entry: JournalEntries,
     customTitles: CustomTitles,
-    onBackedUp: () => void
+    onBackedUp: (entryId: string) => void
   ) => Promise<SubmitEntryResult>;
   /** Some entries are kept in this browser because the database does not have them yet. */
   hasUnsavedEntries?: boolean;
+  /** Is this entry still waiting for the database? Without it, only the save of the click counts. */
+  isWaiting?: (entryId: string) => boolean;
 }
 
-interface SubmittedEntry {
-  entry: JournalEntries;
-  customTitles: CustomTitles;
-}
-
-export default function PromptInputSection({ onPromptGenerated, hasUnsavedEntries = false }: PromptInputSectionProps) {
-  const { status } = useSession();
+export default function PromptInputSection({
+  onPromptGenerated,
+  hasUnsavedEntries = false,
+  isWaiting,
+}: PromptInputSectionProps) {
+  const { data: session, status } = useSession();
+  // Whose result it is, like the journal's scope: a post is never shown under another account.
+  const owner = status === 'authenticated' ? `user:${session?.user?.id ?? ''}` : status === 'unauthenticated' ? 'guest' : null;
+  const posts = usePostResult(owner);
   const [journalEntries, setJournalEntries] = useState<JournalEntries>(emptyAnswers);
 
   const [userGoal, setUserGoal] = useState<string>('');
@@ -58,16 +61,11 @@ export default function PromptInputSection({ onPromptGenerated, hasUnsavedEntrie
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [hasHydrated, setHasHydrated] = useState(false);
   const [additionalFields, setAdditionalFields] = useState<string[]>([]);
-  const [generatedPostDB, setGeneratedPostDB] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
   // The answers that were cleared last: a click handled before the page re-rendered still sees them.
   const clearedAnswersRef = useRef<JournalEntries | null>(null);
-  // Generate Post clicks, numbered, so a slow AI answer never replaces a newer one.
-  const postRequestRef = useRef(0);
-  const shownPostRef = useRef(0);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [generatePostError, setGeneratePostError] = useState<string | null>(null);
   // Questions are saved to the server only after they were loaded from it successfully, so the
   // defaults (or guest questions) on screen can never overwrite a signed-in user's real questions.
   const [questionsLoadFailed, setQuestionsLoadFailed] = useState(false);
@@ -318,13 +316,13 @@ export default function PromptInputSection({ onPromptGenerated, hasUnsavedEntrie
   };
 
   /**
-   * Validate, build the prompt, and save the entry. The fields are cleared as soon as the entry is backed up
-   * in this browser. Without a backup they are cleared only after the save succeeds; if it fails, the user's
-   * writing stays on screen with an error.
+   * "Generate Post": validate, build the prompt, open the result and save the entry. The fields are cleared as
+   * soon as the entry is backed up in this browser, and jourIn AI starts then. Without a backup both wait for
+   * the save; if it fails, the user's writing stays on screen with an error and no post is written.
    */
-  const submitCurrentEntry = async (): Promise<SubmittedEntry | null> => {
-    if (submittingRef.current) return null; // ignore double clicks while a save is in flight
-    if (journalEntries === clearedAnswersRef.current) return null; // already submitted
+  const handleGenerateClick = async () => {
+    if (submittingRef.current) return; // ignore double clicks while a save is in flight
+    if (journalEntries === clearedAnswersRef.current) return; // already submitted
     setSubmitError(null);
 
     // Only the questions on screen count; leftovers of removed questions are never validated or saved.
@@ -334,29 +332,38 @@ export default function PromptInputSection({ onPromptGenerated, hasUnsavedEntrie
       if (validation.reason === 'missing-title') {
         alert('One of your questions has no title. Double-click "Write your question" above your answer to name it.');
       }
-      return null;
+      return;
     }
 
     // Guests keep their entries in the browser, which has no such limit.
-    const tooLong = status === 'authenticated' ? findTooLongAnswer(answers, customTitles, additionalFields) : null;
+    const signedIn = status === 'authenticated';
+    const tooLong = signedIn ? findTooLongAnswer(answers, customTitles, additionalFields) : null;
     if (tooLong !== null) {
       const limit = MAX_ANSWER_LENGTH.toLocaleString('en-US');
       setSubmitError(`Your answer to "${tooLong}" is too long. The limit is ${limit} characters.`);
-      return null;
+      return;
     }
 
     const entry: JournalEntries = { ...answers, userGoal };
     let prompt: string;
     try {
-      prompt = generatePromptText(entry, customTitles, promptTemplate);
+      // An empty template means the default one, as on the server.
+      prompt = generatePromptText(entry, customTitles, promptTemplate || undefined);
     } catch (error) {
       if (error instanceof Error) {
         alert(error.message);
       }
-      return null;
+      return;
     }
     const titles = entryTitles(answers, customTitles, additionalFields);
     const submittedAnswers = answers;
+
+    // The post is built only from this entry, never from the history. A new click replaces the old result.
+    const run = posts.open({
+      prompt,
+      request: { entry: toStringFields(entry), customTitles: titles, promptTemplate },
+      writes: signedIn,
+    });
 
     // Clear what was submitted, but keep anything typed while the save was in flight.
     const clearSubmitted = () => {
@@ -380,11 +387,12 @@ export default function PromptInputSection({ onPromptGenerated, hasUnsavedEntrie
       setIsSubmitting(false);
     };
     let backedUp = false;
-    const handleBackedUp = () => {
+    const handleBackedUp = (entryId: string) => {
       if (backedUp) return;
       backedUp = true;
       clearSubmitted();
       unlock();
+      posts.backedUp(run, entryId);
     };
 
     submittingRef.current = true;
@@ -397,62 +405,20 @@ export default function PromptInputSection({ onPromptGenerated, hasUnsavedEntrie
     } finally {
       unlock();
     }
+    posts.saved(run, !!result?.ok, result?.ok && typeof result.entry.id === 'string' ? result.entry.id : undefined);
 
-    if (backedUp) {
-      // The entry lives in Your Journey now; a failed save shows there and in the quiet line below.
-      return result?.ok ? { entry, customTitles: titles } : null;
-    }
+    // Backed up: the entry lives in Your Journey now; a failed save shows there and in the quiet line below.
+    if (backedUp) return;
     if (!result?.ok) {
       setSubmitError(
         `Your entry was not saved${result?.error ? ` (${result.error})` : ''}. Your writing is still here, so you can try again.`
       );
-      return null;
-    }
-
-    clearSubmitted();
-    return { entry, customTitles: titles };
-  };
-
-  const handleGenerateClick = async () => {
-    await submitCurrentEntry();
-  };
-
-  /** Generate Post uses only the entry just written, never the rest of the history. */
-  const handleGeneratePostDB = async () => {
-    setGeneratePostError(null);
-    const request = ++postRequestRef.current;
-    const submitted = await submitCurrentEntry();
-    if (!submitted) {
       return;
     }
-
-    try {
-      const response = await fetch('/api/generate/db', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          entry: toStringFields(submitted.entry),
-          customTitles: submitted.customTitles,
-          promptTemplate,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to generate post');
-      }
-
-      const { post } = await response.json();
-      if (request < shownPostRef.current) return; // a newer post is already shown
-      shownPostRef.current = request;
-      setGeneratedPostDB(post);
-    } catch (error) {
-      console.error('Error generating post:', error);
-      if (request !== postRequestRef.current) return; // the user has moved on to a newer post
-      setGeneratePostError('Your entry was saved, but the post could not be generated. Please try again later.');
-    }
+    clearSubmitted();
   };
+
+  const result = posts.result;
 
   if (!hasHydrated) {
     return <div>Loading...</div>;
@@ -511,41 +477,23 @@ export default function PromptInputSection({ onPromptGenerated, hasUnsavedEntrie
             Not saved to the database yet. Your writing is kept in this browser, under Your Journey.
           </p>
         )}
-        <GeneratePostPromptButton
+        <GeneratePostButton
           onClick={handleGenerateClick}
           disabled={isGenerationDisabled || isSubmitting}
+          signedIn={status === 'authenticated'}
         />
-        {status === 'unauthenticated' && (
-          <a href="/auth" className="mt-3 xs:mt-4 sm:mt-5 w-full">
-            <button
-              className="w-full flex justify-center py-2 xs:py-3 sm:py-4 md:py-5 px-3 xs:px-4 sm:px-5 md:px-6 border border-transparent rounded-md shadow-sm text-base xs:text-lg sm:text-xl md:text-2xl font-medium text-white bg-green-700 hover:bg-green-800  focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
-            >
-              Log in to Generate a Post
-            </button>
-          </a>
+        {result && (
+          <PostResult
+            key={result.runId}
+            prompt={result.prompt}
+            post={result.post}
+            saved={result.saveOk || (!!result.entryId && !!isWaiting && !isWaiting(result.entryId))}
+            savingWithoutBackup={result.writes && result.saving && !result.backedUp}
+            onTryAgain={posts.tryAgain}
+            onCustomize={() => setIsEditorOpen(true)}
+          />
         )}
-        {status === 'authenticated' && (
-          <div className="mt-3 xs:mt-4 sm:mt-5 w-full">
-            <GeneratePostPromptButtonDB
-              onClick={handleGeneratePostDB}
-              disabled={isGenerationDisabled || isSubmitting}
-            />
-            {generatePostError && (
-              <p role="alert" className="mt-2 text-base text-red-300">
-                {generatePostError}
-              </p>
-            )}
-          </div>
-        )}
-        <button
-          onClick={() => setIsEditorOpen(true)}
-          className="mt-2 text-base xs:text-lg sm:text-xl md:text-2xl text-blue-500 hover:underline"
-        >
-          Customize Prompt
-        </button>
       </div>
-
-      {generatedPostDB && <GeneratedPostDisplayDB post={generatedPostDB} />}
 
       {isEditorOpen && (
         <PromptTemplateEditor

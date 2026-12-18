@@ -20,11 +20,11 @@ jest.mock('next/navigation', () => ({
 const POPUP = 'Streak Milestone Achieved';
 const PLACEHOLDER = 'Reflect on your achievements and positive experiences...';
 
-/** Write an answer and save it with "Generate Post Prompt". */
+/** Write an answer and save it with "Generate Post". */
 async function saveEntry(text: string) {
   const textarea = await screen.findByPlaceholderText(PLACEHOLDER);
   fireEvent.change(textarea, { target: { value: text } });
-  fireEvent.click(screen.getByRole('button', { name: /Generate Post Prompt/i }));
+  fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
   await waitFor(() => expect(textarea).toHaveValue(''));
 }
 

@@ -71,7 +71,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
 
   const submit = async () => {
     fireEvent.change(await screen.findByPlaceholderText(WENT_WELL), { target: { value: 'Shipped the fix' } });
-    fireEvent.click(screen.getByRole('button', { name: /generate post prompt/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
   };
 
   it('a removed question does not block submit', async () => {
@@ -166,7 +166,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add question below "What went well today?"' }));
     expect(await screen.findByText('New Field')).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText('Description'), { target: { value: 'Ran 5k' } });
-    fireEvent.click(screen.getByRole('button', { name: /generate post prompt/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
 
     await waitFor(() => expect(onPromptGenerated).toHaveBeenCalledTimes(1));
     expect(alertSpy).not.toHaveBeenCalled();
@@ -204,7 +204,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
     render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
     // The cleared title shows the placeholder, matching what validation sees.
     expect(await screen.findByText('Write your question')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /generate post prompt/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
 
     expect(alertSpy).toHaveBeenCalledWith(
       'One of your questions has no title. Double-click "Write your question" above your answer to name it.'
@@ -327,7 +327,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
       expect(await screen.findByDisplayValue('Ran 5k')).toBeInTheDocument();
 
       await submit();
-      const button = screen.getByRole('button', { name: /generate post prompt/i });
+      const button = screen.getByRole('button', { name: /^generate post$/i });
       expect(button).toBeDisabled();
       fireEvent.click(await removeButton());
       resolveSave({ ok: true, entry: {} });
@@ -378,7 +378,7 @@ describe('Removed questions when the question list could not be loaded (signed-i
     expect(JSON.parse(localStorage.getItem(DRAFT_KEY) as string).customField_1).toBe('Not on screen, but not lost');
 
     // Submitting saves only what is on screen; the hidden answer stays in the draft.
-    fireEvent.click(screen.getByRole('button', { name: /generate post prompt/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
     await waitFor(() => expect(onPromptGenerated).toHaveBeenCalledTimes(1));
     const [prompt, entry, titles] = onPromptGenerated.mock.calls[0];
     expect(prompt).toContain('typing');

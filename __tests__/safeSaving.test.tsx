@@ -55,7 +55,7 @@ const waitingEntry = (id: string, text: string, timestamp = Date.now()): Identif
 });
 const backups = (userId = 'a') => localEntryOutbox.list(userId);
 const field = () => screen.findByPlaceholderText(PLACEHOLDER) as Promise<HTMLTextAreaElement>;
-const promptButton = () => screen.getByRole('button', { name: /generate post prompt/i });
+const promptButton = () => screen.getByRole('button', { name: /^generate post$/i });
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
 
 async function write(text: string) {
@@ -604,7 +604,8 @@ describe('Safe saving', () => {
       if (blocked) blockBackups();
       render(<Home />);
       await submit('Prompt me');
-      expect(await screen.findByText('Generated Prompt')).toBeInTheDocument();
+      fireEvent.click(await screen.findByRole('button', { name: 'Show prompt' }));
+      expect(screen.getByText(/What went well today\?: Prompt me/)).toBeInTheDocument();
       await settle();
       expect(rows).toEqual([]);
     }
@@ -612,13 +613,13 @@ describe('Safe saving', () => {
 
   it('Generate Post does not run when the entry fails to save', async () => {
     save = () => reply(500);
+    blockBackups(); // with a backup the post is written anyway (US051)
     render(<Home />);
     await write('No post');
     fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
-    await screen.findByText(BADGE);
+    expect(await screen.findByText(/Your writing is still here/)).toBeInTheDocument();
     await settle();
     expect(aiCalls).toEqual([]);
-    expect(screen.queryByText(/Your writing is still here/)).not.toBeInTheDocument(); // it moved to Your Journey
   });
 
   it('a late AI post never replaces a newer one', async () => {
@@ -630,6 +631,8 @@ describe('Safe saving', () => {
       fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
       await waitFor(() => expect(posts).toHaveLength(text === 'First' ? 1 : 2));
     }
+    await act(async () => posts[0]('Older post'));
+    expect(screen.queryByText('Older post')).not.toBeInTheDocument(); // the old result went with the new click
     await act(async () => posts[1]('Newer post'));
     expect(await screen.findByText('Newer post')).toBeInTheDocument();
     await act(async () => posts[0]('Older post'));
@@ -731,29 +734,27 @@ describe('Safe saving', () => {
       expect(backups()).toEqual([]);
       expect(streakPosts).toBe(0);
       expect(aiCalls).toEqual([]);
-      expect(screen.queryByText('Generated Prompt')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Show prompt' })).not.toBeInTheDocument();
     };
 
-    it.each([/generate post prompt/i, /^generate post$/i])(
-      'An answer that is too long stays in the field with a message (%s)',
-      async name => {
-        const long = 'x'.repeat(LIMIT + 1);
-        render(<Home />);
-        await write(long);
-        fireEvent.click(screen.getByRole('button', { name }));
+    it('An answer that is too long stays in the field with a message', async () => {
+      const name = /^generate post$/i;
+      const long = 'x'.repeat(LIMIT + 1);
+      render(<Home />);
+      await write(long);
+      fireEvent.click(screen.getByRole('button', { name }));
 
-        expect(await screen.findByRole('alert')).toHaveTextContent(
-          'Your answer to "What went well today?" is too long. The limit is 20,000 characters.'
-        );
-        expect(await field()).toHaveValue(long);
-        await expectNothingHappened();
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Your answer to "What went well today?" is too long. The limit is 20,000 characters.'
+      );
+      expect(await field()).toHaveValue(long);
+      await expectNothingHappened();
 
-        await write('x'.repeat(LIMIT)); // exactly the limit is fine
-        fireEvent.click(screen.getByRole('button', { name }));
-        await waitFor(() => expect(rows).toHaveLength(1));
-        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-      }
-    );
+      await write('x'.repeat(LIMIT)); // exactly the limit is fine
+      fireEvent.click(screen.getByRole('button', { name }));
+      await waitFor(() => expect(rows).toHaveLength(1));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
 
     it.each([
       ['Time Journaling', { timeJournaling: 'x'.repeat(LIMIT + 1) }, 'Time Journaling'],

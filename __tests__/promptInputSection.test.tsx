@@ -54,7 +54,7 @@ describe('PromptInputSection', () => {
     });
 
     // Click the generate button
-    const generateButton = screen.getByRole('button', { name: /generate post prompt/i });
+    const generateButton = screen.getByRole('button', { name: /^generate post$/i });
     fireEvent.click(generateButton);
 
     // Assert that alert was called
@@ -76,7 +76,7 @@ describe('PromptInputSection', () => {
     const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
     fireEvent.change(whatWentWellTextarea, { target: { value: 'Test entry' } });
 
-    const generateButton = screen.getByRole('button', { name: /generate post prompt/i });
+    const generateButton = screen.getByRole('button', { name: /^generate post$/i });
     fireEvent.click(generateButton);
 
     expect(alertSpy).not.toHaveBeenCalled();
@@ -90,7 +90,7 @@ describe('PromptInputSection', () => {
         expect(screen.getByText('What went well today?')).toBeInTheDocument();
     });
 
-    const generateButton = screen.getByRole('button', { name: /generate post prompt/i });
+    const generateButton = screen.getByRole('button', { name: /^generate post$/i });
     expect(generateButton).toBeDisabled();
   });
 
@@ -104,7 +104,7 @@ describe('PromptInputSection', () => {
     const whatWentWellTextarea = screen.getByPlaceholderText('Reflect on your achievements and positive experiences...');
     fireEvent.change(whatWentWellTextarea, { target: { value: 'Test entry' } });
 
-    const generateButton = screen.getByRole('button', { name: /generate post prompt/i });
+    const generateButton = screen.getByRole('button', { name: /^generate post$/i });
     expect(generateButton).not.toBeDisabled();
   });
 
@@ -123,7 +123,7 @@ describe('PromptInputSection', () => {
       fireEvent.change(await screen.findByPlaceholderText('Reflect on your achievements and positive experiences...'), {
         target: { value: 'Once only' },
       });
-      const button = screen.getByRole('button', { name: /generate post prompt/i });
+      const button = screen.getByRole('button', { name: /^generate post$/i });
       fireEvent.click(button);
       fireEvent.click(button);
 
@@ -138,10 +138,10 @@ describe('PromptInputSection', () => {
 
       const wentWell = await screen.findByPlaceholderText('Reflect on your achievements and positive experiences...');
       fireEvent.change(wentWell, { target: { value: 'Shipped the fix' } });
-      fireEvent.click(screen.getByRole('button', { name: /generate post prompt/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^generate post$/i }));
 
       // The user keeps writing before the save finishes.
-      const button = screen.getByRole('button', { name: /generate post prompt/i });
+      const button = screen.getByRole('button', { name: /^generate post$/i });
       fireEvent.change(wentWell, { target: { value: 'Shipped the fix. Also wrote tests' } });
       expect(button).toBeDisabled();
       save.resolve({ ok: true, entry: {} });
@@ -159,7 +159,7 @@ describe('PromptInputSection', () => {
 
       const wentWell = await screen.findByPlaceholderText('Reflect on your achievements and positive experiences...');
       fireEvent.change(wentWell, { target: { value: 'Shipped the fix' } });
-      const button = screen.getByRole('button', { name: /generate post prompt/i });
+      const button = screen.getByRole('button', { name: /^generate post$/i });
       fireEvent.click(button);
       fireEvent.change(wentWell, { target: { value: 'Shipped the big fix' } });
       save.resolve({ ok: true, entry: {} });
