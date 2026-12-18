@@ -37,8 +37,17 @@ export default function OpenInChatMenu({ prompt, onOpen, buttonClassName }: Open
     buttonRef.current?.focus({ preventScroll: true });
   };
 
+  /**
+   * Tab past the last link closes the menu. A blur to nowhere is left alone: some browsers (Safari) don't focus a
+   * clicked link, and closing then would swallow the click. A click outside is handled above.
+   */
+  const closeWhenFocusLeaves = (event: React.FocusEvent) => {
+    const next = event.relatedTarget as Node | null;
+    if (next && !rootRef.current?.contains(next)) setOpen(false);
+  };
+
   return (
-    <div ref={rootRef} className="relative" onKeyDown={closeOnEscape}>
+    <div ref={rootRef} className="relative" onKeyDown={closeOnEscape} onBlur={closeWhenFocusLeaves}>
       <button
         ref={buttonRef}
         type="button"

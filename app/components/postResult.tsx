@@ -119,9 +119,9 @@ export default function PostResult({ prompt, post, saved, savingWithoutBackup, o
       </div>
 
       {post.kind === 'ready' && (
-        <pre className="mt-3 whitespace-pre-wrap break-words rounded-md bg-gray-700 p-4 text-base xs:text-lg sm:text-xl text-gray-100">
+        <p className="mt-3 whitespace-pre-wrap break-words rounded-md bg-gray-700 p-4 text-base xs:text-lg sm:text-xl text-gray-100">
           {post.post}
-        </pre>
+        </p>
       )}
     </div>
   );

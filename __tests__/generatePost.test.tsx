@@ -530,6 +530,38 @@ describe('Generate Post', () => {
     expect(screen.queryByRole('link', { name: 'Claude' })).not.toBeInTheDocument();
   });
 
+  it('the chat menu closes when the focus leaves it, and a click on a link still copies', async () => {
+    render(<Home />);
+    await submit('Shipped the fix');
+    await screen.findByText('An AI post');
+    const menuButton = screen.getByRole('button', { name: /Open in Chat/ });
+    fireEvent.click(menuButton);
+
+    // Moving between the button and the links keeps it open; so does a click in a browser that doesn't focus links.
+    fireEvent.blur(menuButton, { relatedTarget: screen.getByRole('link', { name: 'Claude' }) });
+    fireEvent.blur(screen.getByRole('link', { name: 'Claude' }), { relatedTarget: null });
+    fireEvent.click(screen.getByRole('link', { name: 'Gemini' }));
+    expect(clipboard).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(menuButton);
+    const gemini = screen.getByRole('link', { name: 'Gemini' });
+    fireEvent.blur(gemini, { relatedTarget: screen.getByRole('button', { name: 'Copy prompt' }) }); // Tab past the last link
+    expect(screen.queryByRole('link', { name: 'Gemini' })).not.toBeInTheDocument();
+    expect(menuButton).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('the post is shown in the normal font, with its line breaks', async () => {
+    generate = () => reply(200, { post: 'Line one\n\nLine two <b>not bold</b>' });
+    render(<Home />);
+    await submit('Shipped the fix');
+    const post = await screen.findByText(/Line one/);
+    expect(post.tagName).not.toBe('PRE');
+    expect(post.closest('pre')).toBeNull();
+    expect(post).toHaveClass('whitespace-pre-wrap', 'break-words');
+    expect(post.textContent).toBe('Line one\n\nLine two <b>not bold</b>');
+    expect(post.querySelector('b')).toBeNull(); // escaped, never HTML
+  });
+
   it('switching accounts drops the post that is being written', async () => {
     const answer = later();
     generate = () => answer.promise;
