@@ -125,13 +125,13 @@ Feature: Draft and submit
 
   Scenario: Submit is disabled until something is answered
     Given every answer is empty
-    Then "Generate Post Prompt" (and "Generate Post" when signed in) is disabled
+    Then "Generate Post" is disabled
     When the user types an answer
     Then the button is enabled
 
   Scenario: An answer under a question with no title blocks the save
     Given an extra question with an answer and an empty title
-    When the user clicks "Generate Post Prompt"
+    When the user clicks "Generate Post"
     Then an alert asks the user to name the question
     And nothing is saved
 
@@ -340,14 +340,14 @@ Feature: Backup, retry and badge                                                
 
   Scenario: An answer that is too long stays in the field with a message
     Given a signed-in user with an answer over 20,000 characters
-    When they click "Generate Post Prompt" or "Generate Post"
+    When they click "Generate Post"
     Then nothing is sent, backed up or cleared, and there is no prompt, streak or AI call
     And 'Your answer to "<question>" is too long. The limit is 20,000 characters.' is shown near the button
 ```
 
 **STATUS**
 - US047, all seven scenarios: covered by `api/journal.route.test.ts`, same names, with a mocked Prisma. The real duplicate error (`P2002` on an explicit `_id`) still has to be checked on the DEV database.
-- US048, all sixteen scenarios: covered by `safeSaving.test.tsx`, same names (page level, with a stand-in server). The attempts and error kinds are covered by `modules/reflection/sendEntry.test.ts`, the backups by `modules/reflection/entryOutbox.test.ts`. "Generate Post does not run when the entry fails to save" is listed under Generate Post and covered there and in `safeSaving.test.tsx`. Blocked storage, real tabs and going offline still need a real browser.
+- US048, all sixteen scenarios: covered by `safeSaving.test.tsx`, same names (page level, with a stand-in server). The attempts and error kinds are covered by `modules/reflection/sendEntry.test.ts`, the backups by `modules/reflection/entryOutbox.test.ts`. "Generate Post does not run when the entry fails to save" now applies only when there is no backup either (US051); it is covered in `safeSaving.test.tsx`. "Saving a new entry retries the older waiting ones" (US051) is covered there too and in `modules/reflection/useJournal.test.tsx`. Blocked storage, real tabs and going offline still need a real browser.
 
 **QUESTIONS**
 1. A rejected entry cannot be dismissed, so its badge and the quiet line stay. Add "Remove" (story suggestion)?
@@ -433,37 +433,62 @@ Feature: Account and session
 
 ---
 
-## Feature: Generate Post Prompt and Generate Post
+## Feature: Generate Post (US051)
+
+One button after the last question saves the reflection, builds the Post Prompt and, signed in, writes the post with jourIn AI. The result opens right under it:
+
+```
+[ Generate Post ]
+For professional stories you want to share. AI turns your reflection into a post.
+
+✓ Reflection saved
+[Show prompt] [Copy prompt] [Open in Chat ▾]          [Copy post]
+(the post, full width)
+```
 
 ```gherkin
 Feature: Turning the entry just written into a post
 
-  Scenario: Generate Post Prompt saves the entry and shows the Post Prompt
-    Given an answered entry
-    When the user clicks "Generate Post Prompt"
-    Then a guest's entry is saved first; a signed-in user sees the prompt at once, even if the save fails (US048)
-    And "Generated Prompt" shows the Post Prompt with "Copy Prompt" and "Hide"
+  Scenario: One click saves the entry and writes the post
+  Scenario: The page does not scroll when the result opens
+  Scenario: Show prompt opens and hides the prompt above the post
+  Scenario Outline: <chat> opens in a new tab and the prompt is copied
+    Examples: Claude | ChatGPT | Gemini
+  Scenario: A finished post cannot be generated again
+  Scenario: A guest can use the prompt but jourIn AI is not called
+  Scenario: The post is written while the entry is only backed up
+  Scenario: No post is written when the entry is neither saved nor backed up
+  Scenario: Reflection saved appears only after the save succeeds
+  Scenario: Copy post appears only with a post
+  Scenario: Writing your post shows while the AI works
+  Scenario: Try again after a failure writes the post without a second entry
+  Scenario: The third failure points to another AI chat
+  Scenario: Writing stops after 30 seconds and can be tried again
+  Scenario: A cut-off post counts as a failed attempt
+  Scenario: A reflection too long for jourIn AI is saved and points to another AI chat
+  Scenario: A guest sees the sign-in line before clicking
+  Scenario: A new reflection removes the old post
+  Scenario: A late post never appears under a newer entry
+  Scenario: Customize Prompt is inside the shown prompt
+  Scenario: Saving your reflection shows while a save without backup runs
+  Scenario: Saving a new entry retries the older waiting ones
 
   Scenario: The Post Prompt contains only answered questions and the goal
     Given "What went well today?" is answered and a goal is set
     Then the Post Prompt lists "What went well today?: <answer>" and "User's Goal for this post: <goal>"
     And empty questions are left out
 
-  Scenario: Guests are invited to log in for Generate Post
-    Given a guest
-    Then a "Log in to Generate a Post" button links to "/auth"
+  Scenario: Generate Post sends only the entry just written, after it is saved or backed up
+  Scenario: Generate Post does not run when the entry fails to save              # only without a backup (US051)
 
-  Scenario: Generate Post sends only the entry just written, after it is saved   # reuse Sprint 1
-  Scenario: Generate Post does not run when the entry fails to save              # reuse Sprint 1
+  Scenario: A Post Prompt that is too long is refused without calling the AI
+    Given the built Post Prompt is longer than 30,000 characters, or one field sent with it is
+    Then the route answers 413 "Entry is too long to turn into a post" (400 for a single field over 30,000)
+    And the page shows "This reflection is too long for jourIn AI. Open your prompt in another AI chat." without sending it
 
-  Scenario: The AI fails after the entry was saved
-    Given the entry was saved and the AI call fails
-    Then the route returns 500 "Failed to generate post"
-    And the user sees "Your entry was saved, but the post could not be generated. Please try again later."
-
-  Scenario: An over-long entry is refused without calling the AI
-    Given the entry, titles and template exceed 30,000 characters
-    Then the response is 413 "Entry is too long to turn into a post"
+  Scenario: A request the route refuses ends the attempts at once
+    Given the route answers 400
+    Then the page shows "jourIn AI isn't available right now. Open your prompt in another AI chat." and no "Try again"
 
   Scenario: A signed-out request is refused
     When "/api/generate/db" is called without a session
@@ -473,19 +498,19 @@ Feature: Turning the entry just written into a post
 ```
 
 **STATUS**
-- Generate Post Prompt saves the entry and shows the Post Prompt: covered by `integration.promptInputSection.test.tsx: should generate prompt correctly for non-auth user with only default entry and no custom fields` and `components/generatedPromptDisplay.test.tsx` (all 4 tests).
-- The Post Prompt contains only answered questions and the goal: covered by `generatePromptText.test.ts: should include the journal entries in the prompt`.
-- Guests are invited to log in for Generate Post: covered by `generatePostAndGoal.test.tsx: Guests are invited to log in for Generate Post`.
-- Generate Post sends only the entry just written, after it is saved: covered by `promptInputSection.test.tsx`, same name, and by `api/generateDb.route.test.ts: builds the post only from the entry just written`.
-- Generate Post does not run when the entry fails to save: covered by `promptInputSection.test.tsx`, same name.
-- The AI fails after the entry was saved: covered by `generateDb.route.test.ts: returns a clean 500 when the AI call fails` (route) and `generatePostAndGoal.test.tsx: The AI fails after the entry was saved` (UI message).
-- An over-long entry is refused without calling the AI: covered by `generateDb.route.test.ts: rejects input over the size cap without calling the AI`.
-- A signed-out request is refused: covered by `generateDb.route.test.ts: rejects a signed-out request`.
+- All 22 US051 scenarios: covered by `generatePost.test.tsx`, same names (page level, with a stand-in server). "Saving a new entry retries the older waiting ones" is covered by `safeSaving.test.tsx` and `modules/reflection/useJournal.test.tsx`. "A cut-off post counts as a failed attempt" is covered by `api/generateDb.route.test.ts` as well. The one-post rules are covered by `modules/posts/postState.test.ts`, the chat links by `modules/posts/chatLinks.test.ts`, the call and the 30 s limit by `modules/posts/httpPostWriter.test.ts`, and the run handling by `modules/posts/usePostResult.test.tsx`.
+- Rule 15 (buttons wrap, the post stays full width on a phone) is checked by hand.
+- The Post Prompt contains only answered questions and the goal: covered by `generatePromptText.test.ts: should include the journal entries in the prompt` and `the default template gets every answer, the goal and nothing else`.
+- Generate Post sends only the entry just written: covered by `promptInputSection.test.tsx: Generate Post sends only the entry just written, after it is saved` and `api/generateDb.route.test.ts: builds the post only from the entry just written`.
+- Generate Post does not run when the entry fails to save: covered by `promptInputSection.test.tsx` and `safeSaving.test.tsx`, same name.
+- A Post Prompt that is too long is refused without calling the AI: covered by `api/generateDb.route.test.ts: measures the built prompt…`, `refuses … over 30,000 characters…`, `a small request that repeats {{journalEntries}} is too long…` and `generatePost.test.tsx: a goal too long for jourIn AI is not sent…`.
+- A request the route refuses ends the attempts at once: covered by `generatePost.test.tsx: an answer the route refuses ends the attempts at once`.
+- A signed-out request is refused: covered by `api/generateDb.route.test.ts: rejects a signed-out request`.
 - Generate Post button does not double journal entries: covered by `integration.promptInputSection.test.tsx`, same name.
 
 **QUESTIONS**
-1. This complies with the founder decision: the post is built from the current entry only. The generated post is not saved anywhere and is lost on reload. Is that intended?
-2. The button labels "Generate Post Prompt" and "Generate Post" sit side by side, which may confuse a new user in the first 30 seconds.
+1. The post is not saved on the server and is lost after a reload (founder decision, backlog 18).
+2. The Claude, ChatGPT and Gemini links have to be checked by hand in real browsers (prefill, link length, copying when the new tab takes focus).
 
 ---
 
@@ -839,12 +864,13 @@ Feature: Habits
 Feature: Customize the Post Prompt template
 
   Scenario: Customize Prompt opens the editor with the current template
-    When the user clicks "Customize Prompt"
+    Given a result whose prompt is shown with "Show prompt" (US051)
+    When the user clicks "Customize Prompt" in the shown prompt
     Then "Customize the Prompt Template" shows the current template
 
   Scenario: A saved template is used for the next Post Prompt and Generate Post
     When the user edits the template and clicks "Save template"
-    Then it is stored in "jourin_prompt_template" and used next time
+    Then it is stored in "jourin_prompt_template" and used from the next post; the result on screen stays as it was
 
   Scenario: Reset to default
     When the user clicks "Reset to default"
@@ -859,7 +885,7 @@ Feature: Customize the Post Prompt template
 
 **STATUS**
 - Customize Prompt opens the editor with the current template: covered by `PromptTemplateEditor.test.tsx: should render with the initial template`.
-- A saved template is used for the next Post Prompt and Generate Post: covered by `PromptTemplateEditor.test.tsx: should allow the user to edit and save the template` and `integration.promptTemplate.test.tsx: should use a custom prompt template when provided`.
+- A saved template is used for the next Post Prompt and Generate Post: covered by `PromptTemplateEditor.test.tsx: should allow the user to edit and save the template`, `integration.promptTemplate.test.tsx: should use a custom prompt template when provided` and `generatePost.test.tsx: Customize Prompt is inside the shown prompt`.
 - Reset to default: covered by `PromptTemplateEditor.test.tsx: should reset the template to the default`.
 - Cancel or × closes without saving: covered by `PromptTemplateEditor.test.tsx: should call onClose when the close button is clicked` and `…cancel button…`.
 - Placeholders are filled: covered by `generatePromptText.test.ts: Placeholders are filled`.
@@ -938,7 +964,7 @@ Feature: Feedback
 1. `FeedbackForm` is not rendered on any page, so users cannot send feedback today.
 2. The API is open to anyone, with no rate limit and no type or size check. This is a spam risk.
 3. Malformed JSON throws before the try block, so it returns an unhandled 500.
-4. Other dead components: `SortablePromptItem`, `journalingTextarea`, `generatePostButtonDB`.
+4. Other dead components: `SortablePromptItem`, `journalingTextarea`. (`generatePostButtonDB` was deleted in US051.)
 
 ---
 
@@ -1057,7 +1083,7 @@ Updated by the Developer (US037) after US038a/b, US039–US042 and US045. Upload
 | Guest vs signed-in storage | 10 | 10 | 0 | 0 |
 | Safe saving | 23 | 23 | 0 | 0 |
 | Account and session | 12 | 10 | 0 | 2 (forgot / reset password, waiting for the email-provider story) |
-| Generate Post Prompt / Post | 9 | 9 | 0 | 0 |
+| Generate Post (US051) | 29 | 29 | 0 | 0 (rule 15 by hand) |
 | History | 7 | 7 | 0 | 0 |
 | Download (export) | 6 | 6 | 0 | 0 |
 | Upload (import) | 6 | 6 | 0 | 0 (scenarios need a rewrite after US038a/b) |
@@ -1069,7 +1095,7 @@ Updated by the Developer (US037) after US038a/b, US039–US042 and US045. Upload
 | Feedback | 4 | 4 | 0 | 0 |
 | Security rules | 7 | 7 | 0 | 0 |
 | Header / shell | 3 | 3 | 0 | 0 |
-| **Total (active)** | **147** | **144** | **1** | **2** |
+| **Total (active)** | **167** | **164** | **1** | **2** |
 | Habits (ON HOLD) | 7 | 2 (older tests) | 0 | 5 |
 | Coach (ON HOLD) | 3 | 0 | 0 | 3 |
 
@@ -1084,7 +1110,7 @@ Route tests use `/** @jest-environment node */`, a real `Request` and mocked Pri
 6. **`/api/journal` GET**: newest first, scoped by session id.
 7. **`/api/feedback`**: 201, 400, 500.
 8. **`/api/register`**: invalid name and email, rate limit, once US036 is merged.
-9. UI gaps: signed-in history (extra questions), Time Journaling, user goal in the Post Prompt and kept after save, milestone popup and toasts, template placeholders, Logout and header, guest "Log in to Generate a Post".
+9. UI gaps: signed-in history (extra questions), Time Journaling, user goal in the Post Prompt and kept after save, milestone popup and toasts, template placeholders, Logout and header.
 10. Skip Habits and Coach (ON HOLD, founder 2026-12-07: no tests, no work) and forgot/reset password, which will change with the email-provider story.
 
 ### Suggestions: candidate stories from this spec (founder decides; not part of US037)
