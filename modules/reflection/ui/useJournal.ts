@@ -281,7 +281,8 @@ export function useJournal({ onEntrySaved }: UseJournalOptions = {}) {
       const idIsSpent = result.ok || (result.kind === 'rejected' && result.status === 409);
       if (idIsSpent && unbackedRef.current?.id === identity.id) unbackedRef.current = null;
       // The database is back, though the browser may never have been offline: send the older waiting entries now.
-      if (result.ok) void retryAll(userId);
+      // A round that is already running (say, stuck on a slow request) goes round once more instead.
+      if (result.ok) void retryAll(userId, { again: true });
       return result;
     },
     [repository, userId, scope, addSaved, notifySaved, send, updateWaiting, retryAll]

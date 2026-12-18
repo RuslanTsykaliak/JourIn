@@ -2,6 +2,7 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { useSession } from 'next-auth/react';
 import { useJournal } from '@/modules/reflection/ui/useJournal';
 import type { JournalEntryWithTimestamp } from '@/app/types';
+import { localEntryOutbox } from '@/modules/reflection/adapters/localEntryOutbox';
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }));
 
@@ -169,6 +170,32 @@ describe('useJournal', () => {
       });
       await waitFor(() => expect(result.current.isWaiting(older.mock.calls[0][0])).toBe(false));
       expect(sent).toEqual(['Older', 'Older', 'Newer', 'Older']);
+    });
+
+    it('a confirmed save during a running retry round makes that round go once more', async () => {
+      const OLDER = '6750a1b2c3d4e5f601234567';
+      localEntryOutbox.put('a', { ...entry('Older', Date.now() - 1000), id: OLDER });
+      const sent: string[] = [];
+      const fail: Reply = { ok: false, status: 500, json: async () => ({ error: 'Database down' }) };
+      let release!: () => void;
+      let olderCalls = 0;
+      answerSave = body => {
+        sent.push(body.whatWentWell);
+        if (body.whatWentWell !== 'Older') return confirm(body);
+        olderCalls += 1;
+        if (olderCalls === 1) return new Promise(resolve => (release = () => resolve(fail))); // the page-load round hangs
+        return olderCalls === 2 ? fail : confirm(body);
+      };
+      const { result } = renderHook(() => useJournal());
+      await waitFor(() => expect(sent).toEqual(['Older']));
+
+      await act(async () => {
+        await result.current.submitEntry(entry('Newer', Date.now()), jest.fn());
+      });
+      await act(async () => release());
+
+      await waitFor(() => expect(result.current.isWaiting(OLDER)).toBe(false));
+      expect(sent).toEqual(['Older', 'Newer', 'Older', 'Older']);
     });
 
     it('a failed save does not start a retry round', async () => {
