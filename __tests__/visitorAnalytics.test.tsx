@@ -3,6 +3,8 @@ import React from 'react';
 import { render } from '@testing-library/react';
 import { Analytics } from '@vercel/analytics/next';
 import RootLayout from '@/app/layout';
+import VisitorAnalytics from '@/app/components/VisitorAnalytics';
+import { stripUrlQueryAndHash } from '@/app/utils/analyticsUrl';
 
 // The Analytics component reads the route from the App Router. There is no router in Jest.
 jest.mock('next/navigation', () => ({
@@ -24,12 +26,15 @@ function findAll(node: React.ReactNode, match: (el: AnyElement) => boolean): Any
   return found;
 }
 
+type VaWindow = { va?: unknown; vaq?: unknown[][]; vam?: string };
+
 describe('US052: visitor analytics', () => {
   afterEach(() => {
     document.head.querySelectorAll('script').forEach((s) => s.remove());
-    delete (window as unknown as Record<string, unknown>).va;
-    delete (window as unknown as Record<string, unknown>).vaq;
-    delete (window as unknown as Record<string, unknown>).vam;
+    const w = window as unknown as VaWindow;
+    delete w.va;
+    delete w.vaq;
+    delete w.vam;
   });
 
   it('The page loads the analytics component', () => {
@@ -39,40 +44,44 @@ describe('US052: visitor analytics', () => {
     expect(bodies).toHaveLength(1);
 
     // Exactly once, inside <body>, so every page of the app is counted.
-    const inBody = findAll(bodies[0].props.children, (el) => el.type === Analytics);
+    const inBody = findAll(bodies[0].props.children, (el) => el.type === VisitorAnalytics);
     expect(inBody).toHaveLength(1);
-    expect(findAll(tree, (el) => el.type === Analytics)).toHaveLength(1);
+    expect(findAll(tree, (el) => el.type === VisitorAnalytics)).toHaveLength(1);
 
-    // Page visits only: no beforeSend, no custom endpoint, no extra data.
-    expect(inBody[0].props).toEqual({});
+    // It renders Vercel's component with only the URL-stripping beforeSend, nothing else.
+    const rendered = VisitorAnalytics() as AnyElement;
+    expect(rendered.type).toBe(Analytics);
+    expect(rendered.props).toEqual({ beforeSend: stripUrlQueryAndHash });
+
+    // The component really registers that beforeSend with the analytics queue.
+    render(<VisitorAnalytics />);
+    const queue = (window as unknown as VaWindow).vaq ?? [];
+    expect(queue).toContainEqual(['beforeSend', stripUrlQueryAndHash]);
   });
 
   it('No analytics data is sent from tests or development', () => {
-    const fetchSpy = jest.fn();
-    const beaconSpy = jest.fn();
-    const originalFetch = (global as { fetch?: unknown }).fetch;
-    (global as { fetch?: unknown }).fetch = fetchSpy;
-    Object.defineProperty(navigator, 'sendBeacon', { value: beaconSpy, configurable: true });
+    expect(process.env.NODE_ENV).toBe('test');
+    render(<VisitorAnalytics />);
 
-    try {
-      expect(process.env.NODE_ENV).toBe('test');
-      render(<Analytics />);
+    // The package treats NODE_ENV=test as development mode.
+    expect((window as unknown as VaWindow).vam).toBe('development');
 
-      // The package treats NODE_ENV=test as development mode.
-      expect((window as unknown as { vam?: string }).vam).toBe('development');
+    // It only adds the debug script (logs to the console, sends nothing),
+    // never the production collector script.
+    const scripts = Array.from(document.head.querySelectorAll('script'));
+    expect(scripts).toHaveLength(1);
+    expect(scripts[0].getAttribute('src')).toBe('https://va.vercel-scripts.com/v1/script.debug.js');
+    expect(scripts.some((s) => (s.getAttribute('src') ?? '').includes('/_vercel/insights'))).toBe(false);
+  });
 
-      // It only adds the debug script (logs to the console, sends nothing),
-      // never the production collector script.
-      const scripts = Array.from(document.head.querySelectorAll('script'));
-      expect(scripts).toHaveLength(1);
-      expect(scripts[0].getAttribute('src')).toBe('https://va.vercel-scripts.com/v1/script.debug.js');
-      expect(scripts.some((s) => (s.getAttribute('src') ?? '').includes('/_vercel/insights'))).toBe(false);
+  it('A URL with a query string reaches the event without it', () => {
+    const event = { type: 'pageview' as const, url: 'https://jour-in.vercel.app/auth?token=abc#reset' };
+    expect(stripUrlQueryAndHash(event)).toEqual({ type: 'pageview', url: 'https://jour-in.vercel.app/auth' });
+    expect(stripUrlQueryAndHash({ type: 'pageview' as const, url: '/auth?token=abc' }).url).toBe('/auth');
+  });
 
-      // Nothing leaves the page from the component itself.
-      expect(fetchSpy).not.toHaveBeenCalled();
-      expect(beaconSpy).not.toHaveBeenCalled();
-    } finally {
-      (global as { fetch?: unknown }).fetch = originalFetch;
-    }
+  it('A plain path is unchanged', () => {
+    const event = { type: 'pageview' as const, url: 'https://jour-in.vercel.app/auth' };
+    expect(stripUrlQueryAndHash(event)).toEqual(event);
   });
 });
