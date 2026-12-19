@@ -15,6 +15,9 @@ const customJestConfig = {
     // jsdom picks the package's ESM "browser" build, which Jest can't run; use its CommonJS build.
     '^@vercel/analytics/next$': '<rootDir>/node_modules/@vercel/analytics/dist/next/index.js',
   },
+  // US053: each worker's heap grew from ~60 MB to ~460 MB over a full run, and a worker once
+  // crashed (SIGSEGV) on a busy Mac. Restart a worker between test files once it passes 512 MB.
+  workerIdleMemoryLimit: '512MB',
   testPathIgnorePatterns: [
     '<rootDir>/__tests__/test-utils.tsx'
   ],
