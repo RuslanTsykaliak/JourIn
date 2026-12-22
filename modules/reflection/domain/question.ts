@@ -25,7 +25,7 @@ export const NEW_QUESTION_TITLE = 'New Field';
 
 /**
  * One Reflection Question of a user. `id` is the key its Answer is stored under (a Default Question key or
- * a `customField_*` id). `focuses` holds Focus ids; it stays empty until Focuses exist (US055).
+ * a `customField_*` id). `focuses` holds the ids of its Focuses; empty means it shows in every Focus.
  */
 export type Question = {
   id: string;
@@ -60,8 +60,8 @@ function legacyOwnIds(additionalFields: unknown): string[] {
   return [...new Set(ids)];
 }
 
-function ownQuestion(id: string, title: string, index: number): Question {
-  return { id, title, isDefault: false, order: DEFAULT_QUESTION_KEYS.length + index, focuses: [] };
+function ownQuestion(id: string, title: string, index: number, focuses: string[] = []): Question {
+  return { id, title, isDefault: false, order: DEFAULT_QUESTION_KEYS.length + index, focuses };
 }
 
 /**
@@ -113,16 +113,16 @@ export function isMoved(questions: unknown): questions is Question[] {
 
 /**
  * The same Default Questions, with these Own Questions in this order. A kept Own Question keeps its title
- * and focuses; a new one gets NEW_QUESTION_TITLE.
+ * and focuses; a new one gets NEW_QUESTION_TITLE and `focusesForNew`.
  */
-export function withOwnQuestionIds(questions: Question[], ids: string[]): Question[] {
+export function withOwnQuestionIds(questions: Question[], ids: string[], focusesForNew: string[] = []): Question[] {
   const byId = new Map(questions.map(question => [question.id, question]));
   const defaults = inOrder(questions).filter(question => question.isDefault);
   const own = legacyOwnIds(ids).map((id, index) => {
     const kept = byId.get(id);
     return kept && !kept.isDefault
       ? { ...kept, order: DEFAULT_QUESTION_KEYS.length + index }
-      : ownQuestion(id, NEW_QUESTION_TITLE, index);
+      : ownQuestion(id, NEW_QUESTION_TITLE, index, [...focusesForNew]);
   });
   return [...defaults, ...own];
 }

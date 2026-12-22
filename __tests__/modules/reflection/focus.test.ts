@@ -1,0 +1,129 @@
+// US055: the Focus rules, without a page or a database.
+import {
+  applyFocusChanges,
+  checkFocusName,
+  focusChanges,
+  isFocusName,
+  isShownIn,
+  keepFocuses,
+  MAX_FOCUSES,
+  withoutUnknownFocuses,
+  withTicks,
+  type Focus,
+  type QuestionsAndFocuses,
+} from '@/modules/reflection/domain/focus';
+import { questionsFromLegacy, withOwnQuestionIds, withTitle, type Question } from '@/modules/reflection/domain/question';
+
+const CAREER: Focus = { id: 'focus_1', name: 'Career Capital' };
+const JOB: Focus = { id: 'focus_2', name: 'Job search' };
+const questions = questionsFromLegacy(null, ['customField_1']);
+const ticksOf = (list: Question[], id: string) => list.find(q => q.id === id)?.focuses;
+
+describe('Focus names', () => {
+  it.each([
+    ['empty', '', { reason: 'empty' }],
+    ['only spaces', '   ', { reason: 'empty' }],
+    ['31 characters', 'x'.repeat(31), { reason: 'too-long' }],
+    ['All', ' aLL ', { reason: 'all' }],
+    ['the same name', 'Job search', { reason: 'duplicate', existing: 'Job search' }],
+    ['the same name in another case', 'JOB SEARCH', { reason: 'duplicate', existing: 'Job search' }],
+    ['the same name with other spaces', '  Job   search ', { reason: 'duplicate', existing: 'Job search' }],
+    ['the same name without spaces', 'jobsearch', { reason: 'duplicate', existing: 'Job search' }],
+  ])('A duplicate or empty focus name is refused (%s)', (_case, text, problem) => {
+    expect(checkFocusName(text, [CAREER, JOB])).toEqual({ ok: false, ...problem });
+  });
+
+  it('trims a good name and accepts 1 to 30 characters', () => {
+    expect(checkFocusName('  Leadership ', [CAREER])).toEqual({ ok: true, name: 'Leadership' });
+    expect(checkFocusName('x', []).ok).toBe(true);
+    expect(checkFocusName('x'.repeat(30), []).ok).toBe(true);
+    expect(checkFocusName('🚀'.repeat(30), []).ok).toBe(true); // characters, not code units
+  });
+
+  it('allows at most 100 focuses', () => {
+    const many = Array.from({ length: MAX_FOCUSES }, (_, i) => ({ id: `focus_${i}`, name: `Focus ${i}` }));
+    expect(checkFocusName('One more', many.slice(1)).ok).toBe(true);
+    expect(checkFocusName('One more', many)).toEqual({ ok: false, reason: 'too-many' });
+  });
+
+  it('a renamed focus may keep its own name', () => {
+    expect(checkFocusName('job search', [CAREER, JOB], JOB.id).ok).toBe(true);
+    expect(checkFocusName('career capital', [CAREER, JOB], JOB.id).ok).toBe(false);
+  });
+
+  it('checks one name on its own for the server', () => {
+    expect(isFocusName('Career Capital')).toBe(true);
+    expect(isFocusName('All')).toBe(false);
+    expect(isFocusName('x'.repeat(31))).toBe(false);
+  });
+});
+
+describe('Ticks', () => {
+  it('a question shows in All, in its focuses, and everywhere without one', () => {
+    const [ticked, free] = withTicks(questions, 'whatWentWell', [CAREER.id, CAREER.id]);
+    expect(ticked.focuses).toEqual([CAREER.id]);
+    expect([null, CAREER.id, JOB.id].map(id => isShownIn(ticked, id))).toEqual([true, true, false]);
+    expect([null, CAREER.id, JOB.id].map(id => isShownIn(free, id))).toEqual([true, true, true]);
+  });
+
+  it('a new Own Question can start in a focus; kept ones keep theirs', () => {
+    const list = withOwnQuestionIds(withTicks(questions, 'customField_1', [JOB.id]), ['customField_1', 'customField_2'], [CAREER.id]);
+    expect(ticksOf(list, 'customField_1')).toEqual([JOB.id]);
+    expect(ticksOf(list, 'customField_2')).toEqual([CAREER.id]);
+  });
+
+  it('drops ticks of a focus that does not exist', () => {
+    const list = withTicks(questions, 'whatWentWell', ['focus_gone', JOB.id]);
+    expect(ticksOf(withoutUnknownFocuses({ questions: list, focuses: [JOB] }).questions, 'whatWentWell')).toEqual([JOB.id]);
+  });
+
+  it('stored focuses win over the ones sent with a save', () => {
+    const stored = withTicks(questions, 'whatWentWell', [JOB.id]);
+    expect(keepFocuses(withTicks(questions, 'nextStep', ['focus_9']), stored)).toEqual(stored);
+  });
+});
+
+describe('Focus changes', () => {
+  const base: QuestionsAndFocuses = { questions: withTicks(questions, 'whatWentWell', [CAREER.id]), focuses: [CAREER] };
+
+  it('finds only what the user changed', () => {
+    expect(focusChanges(base, { ...base, questions: withTitle(base.questions, 'nextStep', 'Next?') })).toBeNull();
+    expect(focusChanges(base, { questions: withTicks(base.questions, 'nextStep', [JOB.id]), focuses: [CAREER, JOB] })).toEqual({
+      put: [JOB],
+      ticks: { nextStep: [JOB.id] },
+    });
+  });
+
+  it('a deliberate untick is a change', () => {
+    const changes = focusChanges(base, { ...base, questions: withTicks(base.questions, 'whatWentWell', []) });
+    expect(changes).toEqual({ put: [], ticks: { whatWentWell: [] } });
+    expect(ticksOf(applyFocusChanges(base, questions, changes).questions, 'whatWentWell')).toEqual([]);
+  });
+
+  it("two devices keep each other's focuses", () => {
+    const here = focusChanges(base, { questions: withTicks(base.questions, 'nextStep', [JOB.id]), focuses: [CAREER, JOB] });
+    const other: Focus = { id: 'focus_3', name: 'Leadership' };
+    const stored = { questions: withTicks(base.questions, 'whatILearned', [other.id]), focuses: [CAREER, other] };
+
+    const result = applyFocusChanges(stored, base.questions, here);
+
+    expect(result.focuses).toEqual([CAREER, other, JOB]);
+    expect(ticksOf(result.questions, 'whatWentWell')).toEqual([CAREER.id]);
+    expect(ticksOf(result.questions, 'whatILearned')).toEqual([other.id]);
+    expect(ticksOf(result.questions, 'nextStep')).toEqual([JOB.id]);
+  });
+
+  it('the same id again is a rename, not a second focus, and ticks of unknown focuses are dropped', () => {
+    const result = applyFocusChanges(base, base.questions, {
+      put: [{ id: CAREER.id, name: 'Career' }],
+      ticks: { nextStep: ['focus_9'], constructor: [CAREER.id] } as unknown as Record<string, string[]>,
+    });
+    expect(result.focuses).toEqual([{ id: CAREER.id, name: 'Career' }]);
+    expect(ticksOf(result.questions, 'nextStep')).toEqual([]);
+  });
+
+  it('never stores more than 100 focuses', () => {
+    const many = Array.from({ length: MAX_FOCUSES }, (_, i) => ({ id: `focus_${i}`, name: `Focus ${i}` }));
+    expect(applyFocusChanges({ questions, focuses: many }, questions, { put: [{ id: 'focus_x', name: 'More' }], ticks: {} }).focuses).toEqual(many);
+  });
+});
