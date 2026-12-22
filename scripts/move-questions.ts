@@ -1,12 +1,13 @@
 // US054: move every user's questions from User.customTitles/additionalFields into User.questions.
 //
-//   node scripts/move-questions.ts           dry run: reads and counts, writes nothing
-//   node scripts/move-questions.ts --apply   moves the users who have no questions yet
-//   node scripts/move-questions.ts --undo    empties User.questions again (the app then reads the old fields)
+//   node --env-file=.env scripts/move-questions.ts           1. dry run: reads and counts, writes nothing
+//   node --env-file=.env scripts/move-questions.ts --apply   2. moves the users who have no questions yet
+//   node --env-file=.env scripts/move-questions.ts --undo    empties User.questions again (the app then reads the old fields)
 //
-// Node 24 runs this TypeScript file natively (no extra dependency). The database is the one in DATABASE_URL,
-// which Prisma reads from the environment or the project's env file. Run it on DEV first; PROD only with
-// the founder's go-ahead. It prints the database host only, never the URL or credentials.
+// Node 24 runs this TypeScript file natively (no extra dependency). Plain `node` does not load the env file,
+// so pass `--env-file=.env`: the database is the one in DATABASE_URL. Without it the script stops before
+// connecting. Run it on DEV first; PROD only with the founder's go-ahead. It prints the database host only,
+// never the URL or credentials.
 import prismaClientModule from '../app/generated/prisma/index.js';
 import { prismaQuestionStore } from '../modules/reflection/adapters/prismaQuestionStore.ts';
 import { moveQuestions } from '../modules/reflection/application/moveQuestions.ts';
@@ -16,7 +17,14 @@ const { PrismaClient } = prismaClientModule;
 
 type Mode = 'dry-run' | 'apply' | 'undo';
 
-const USAGE = 'Usage: node scripts/move-questions.ts [--apply | --undo]';
+const COMMAND = 'node --env-file=.env scripts/move-questions.ts';
+const USAGE = [
+  `Usage: ${COMMAND} [--apply | --undo]`,
+  `  1. ${COMMAND}            dry run: counts, writes nothing`,
+  `  2. ${COMMAND} --apply    moves the users who have no questions yet`,
+  `     ${COMMAND} --undo     empties User.questions again`,
+].join('\n');
+const NO_DATABASE_URL = `DATABASE_URL is not set. Run: ${COMMAND} [--apply|--undo]`;
 
 function modeOf(args: string[]): Mode | null {
   const known = ['--apply', '--undo'];
@@ -27,8 +35,7 @@ function modeOf(args: string[]): Mode | null {
 }
 
 /** The host part of the database URL: no user, password, path or options. */
-function databaseHost(url: string | undefined): string {
-  if (!url) return '(DATABASE_URL is not set in the environment; Prisma may read it from the env file)';
+function databaseHost(url: string): string {
   try {
     return new URL(url).host || '(unknown host)';
   } catch {
@@ -42,7 +49,13 @@ async function main(args: string[]): Promise<number> {
     console.log(USAGE);
     return 2;
   }
-  console.log(`Database host: ${databaseHost(process.env.DATABASE_URL)}`);
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) {
+    // Stop before Prisma: plain `node` does not load the env file.
+    console.error(NO_DATABASE_URL);
+    return 1;
+  }
+  console.log(`Database host: ${databaseHost(databaseUrl)}`);
   console.log(`Mode: ${mode}`);
 
   const prisma = new PrismaClient();
