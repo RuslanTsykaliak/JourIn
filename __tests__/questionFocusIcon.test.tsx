@@ -1,6 +1,6 @@
 // US055: the ○/◐ icon beside each question's title, and its menu. Uses the real dnd-kit.
 import React from 'react';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PromptInputSection from '../app/components/promptInputSection';
 import { answerField, cardIds, CAREER, focusIcon, focusSwitch, JOB, setUpFocusPage, switchFocus } from './test-utils';
@@ -90,6 +90,8 @@ describe('Focus icon', () => {
     await user.keyboard(' ');
     expect(box('Career Capital')).toBeChecked();
     await user.keyboard('{Enter}');
+    // Browsers submit a form on Enter in a checkbox; jsdom does not, so check that it is prevented.
+    expect(fireEvent.keyDown(box('Career Capital'), { key: 'Enter' })).toBe(false);
 
     // New focus: Enter in the name field creates it.
     await user.tab();
