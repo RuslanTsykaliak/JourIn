@@ -64,7 +64,7 @@ export function useQuestions(status: SessionStatus, repositories?: { server: Que
     async function loadFromServer() {
       readyRef.current = false;
       try {
-        const loaded = await server.load();
+        const { questions: loaded } = await server.load();
         readyRef.current = true;
         setLoadFailed(false);
         editedRef.current = false;
@@ -83,7 +83,7 @@ export function useQuestions(status: SessionStatus, repositories?: { server: Que
       debounce(async (latest: Question[]) => {
         if (statusRef.current !== 'authenticated' || !readyRef.current) return;
         try {
-          await server.save(latest);
+          await server.save({ questions: latest, focuses: [] }, null);
         } catch (error) {
           console.error('Error saving questions to the server:', error);
         }
@@ -102,7 +102,7 @@ export function useQuestions(status: SessionStatus, repositories?: { server: Que
       }
     } else if (status === 'unauthenticated' && browserWritableRef.current) {
       try {
-        browser.saveNow(questions);
+        browser.saveNow({ questions, focuses: [] }, null);
       } catch (error) {
         console.error('Failed to save questions in this browser:', error);
       }

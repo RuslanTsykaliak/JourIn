@@ -1,10 +1,13 @@
 import {
+  FOCUSES_KEY,
   localQuestionRepository,
   QUESTIONS_KEY,
+  UNREADABLE_FOCUSES_PREFIX,
   LEGACY_FIELDS_KEY,
   LEGACY_TITLES_KEY,
 } from '@/modules/reflection/adapters/localQuestionRepository';
-import { httpQuestionRepository } from '@/modules/reflection/adapters/httpQuestionRepository';
+import { httpQuestionRepository, QUESTION_SAVE_TIMEOUT_MS } from '@/modules/reflection/adapters/httpQuestionRepository';
+import { withTicks, type QuestionsAndFocuses } from '@/modules/reflection/domain/focus';
 import {
   DEFAULT_QUESTION_TITLES,
   questionsFromLegacy,
@@ -25,7 +28,8 @@ describe('localQuestionRepository', () => {
     const titlesBefore = stored(LEGACY_TITLES_KEY);
     const fieldsBefore = stored(LEGACY_FIELDS_KEY);
 
-    const first = await localQuestionRepository.load();
+    const { questions: first, focuses } = await localQuestionRepository.load();
+    expect(focuses).toEqual([]);
 
     expect(first).toEqual(questionsFromLegacy(guestTitles, ['customField_2', 'customField_1']));
     expect(JSON.parse(stored(QUESTIONS_KEY) as string)).toEqual({ v: 1, questions: first });
@@ -36,12 +40,12 @@ describe('localQuestionRepository', () => {
     // Second load: a no-op that reads the new key, even if the old keys change afterwards.
     const movedRaw = stored(QUESTIONS_KEY);
     localStorage.setItem(LEGACY_FIELDS_KEY, JSON.stringify([]));
-    expect(await localQuestionRepository.load()).toEqual(first);
+    expect(await localQuestionRepository.load()).toEqual({ questions: first, focuses: [] });
     expect(stored(QUESTIONS_KEY)).toBe(movedRaw);
   });
 
   it('gives a new guest the default questions', async () => {
-    const questions = await localQuestionRepository.load();
+    const { questions } = await localQuestionRepository.load();
     expect(toCustomTitles(questions)).toEqual(DEFAULT_QUESTION_TITLES);
   });
 
@@ -55,7 +59,7 @@ describe('localQuestionRepository', () => {
     localStorage.setItem(LEGACY_TITLES_KEY, JSON.stringify(guestTitles));
     localStorage.setItem(LEGACY_FIELDS_KEY, JSON.stringify(['customField_1']));
 
-    const questions = await localQuestionRepository.load();
+    const { questions } = await localQuestionRepository.load();
 
     expect(toCustomTitles(questions)).toEqual({ ...DEFAULT_QUESTION_TITLES, whatWentWell: 'Wins today', customField_1_title: 'Exercise?' });
   });
@@ -64,7 +68,7 @@ describe('localQuestionRepository', () => {
     localStorage.setItem(LEGACY_TITLES_KEY, JSON.stringify(guestTitles));
     localStorage.setItem(LEGACY_FIELDS_KEY, 'not json');
 
-    const questions = await localQuestionRepository.load();
+    const { questions } = await localQuestionRepository.load();
 
     expect(questions.filter(q => !q.isDefault)).toEqual([]);
     expect(questions[0].title).toBe('Wins today');
@@ -96,7 +100,7 @@ describe('localQuestionRepository', () => {
       throw new Error('QuotaExceededError');
     });
     try {
-      expect(toCustomTitles(await localQuestionRepository.load())).toEqual(DEFAULT_QUESTION_TITLES);
+      expect(toCustomTitles((await localQuestionRepository.load()).questions)).toEqual(DEFAULT_QUESTION_TITLES);
     } finally {
       setItem.mockRestore();
       jest.restoreAllMocks();
@@ -106,12 +110,84 @@ describe('localQuestionRepository', () => {
   it('saves the new key and mirrors the old keys', async () => {
     const questions = withTitle(withOwnQuestionIds(questionsFromLegacy(null, null), ['customField_1']), 'customField_1_title', 'Exercise?');
 
-    await localQuestionRepository.save(questions);
+    await localQuestionRepository.save({ questions, focuses: [] }, null);
 
     expect(JSON.parse(stored(QUESTIONS_KEY) as string)).toEqual({ v: 1, questions });
     expect(JSON.parse(stored(LEGACY_TITLES_KEY) as string)).toEqual({ ...DEFAULT_QUESTION_TITLES, customField_1_title: 'Exercise?' });
     expect(JSON.parse(stored(LEGACY_FIELDS_KEY) as string)).toEqual(['customField_1']);
-    expect(await localQuestionRepository.load()).toEqual(questions);
+    expect(await localQuestionRepository.load()).toEqual({ questions, focuses: [] });
+  });
+});
+
+describe("a guest's focuses", () => {
+  const CAREER = { id: 'focus_1', name: 'Career Capital' };
+  const JOB = { id: 'focus_2', name: 'Job search' };
+  const questions = questionsFromLegacy(null, ['customField_1']);
+  const career: QuestionsAndFocuses = { questions: withTicks(questions, 'nextStep', [CAREER.id]), focuses: [CAREER] };
+  const newCareer = { put: [CAREER], ticks: { nextStep: [CAREER.id] } };
+  const backups = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).filter(key => key.startsWith(UNREADABLE_FOCUSES_PREFIX));
+
+  beforeEach(() => localStorage.clear());
+
+  it("A guest's focuses are kept in the browser", async () => {
+    await localQuestionRepository.save(career, newCareer);
+
+    expect(await localQuestionRepository.load()).toEqual(career);
+    expect(JSON.parse(stored(FOCUSES_KEY)!)).toEqual({ v: 1, focuses: [CAREER], ticks: { nextStep: [CAREER.id] } });
+    // One source of truth: the question list itself holds no ticks.
+    expect(JSON.parse(stored(QUESTIONS_KEY)!).questions).toEqual(questions);
+  });
+
+  it('An old tab saving questions keeps their focuses', async () => {
+    await localQuestionRepository.save(career, newCareer);
+    // What the US054 build writes: the whole question list, with no focuses.
+    localStorage.setItem(QUESTIONS_KEY, JSON.stringify({ v: 1, questions: withTitle(questions, 'nextStep', 'Next?') }));
+
+    expect(await localQuestionRepository.load()).toEqual({ ...career, questions: withTitle(career.questions, 'nextStep', 'Next?') });
+  });
+
+  it("a tab with an old list keeps another tab's focuses", async () => {
+    await localQuestionRepository.save(career, newCareer);
+
+    await localQuestionRepository.save({ questions, focuses: [] }, null);
+    await localQuestionRepository.save(
+      { questions: withTicks(questions, 'whatWentWell', [JOB.id]), focuses: [JOB] },
+      { put: [JOB], ticks: { whatWentWell: [JOB.id] } }
+    );
+
+    expect(await localQuestionRepository.load()).toEqual({
+      questions: withTicks(career.questions, 'whatWentWell', [JOB.id]),
+      focuses: [CAREER, JOB],
+    });
+  });
+
+  it('saves a deliberate untick', async () => {
+    await localQuestionRepository.save(career, newCareer);
+    await localQuestionRepository.save({ questions, focuses: [CAREER] }, { put: [], ticks: { nextStep: [] } });
+
+    expect(await localQuestionRepository.load()).toEqual({ questions, focuses: [CAREER] });
+  });
+
+  it.each([
+    ['bad JSON', 'not json'],
+    ['another version', '{"v":2,"focuses":[],"ticks":{}}'],
+    ['a broken focus', '{"v":1,"focuses":[{"id":7}],"ticks":{}}'],
+  ])('keeps a copy of focuses that cannot be read before writing new ones (%s)', async (_case, raw) => {
+    localStorage.setItem(FOCUSES_KEY, raw);
+
+    expect((await localQuestionRepository.load()).focuses).toEqual([]);
+    expect(stored(FOCUSES_KEY)).toBe(raw); // loading writes nothing
+    await localQuestionRepository.save({ questions, focuses: [] }, null);
+    expect(stored(FOCUSES_KEY)).toBe(raw);
+    await localQuestionRepository.save(career, newCareer);
+
+    expect(backups().map(stored)).toEqual([raw]);
+    expect(await localQuestionRepository.load()).toEqual(career);
+  });
+
+  it('a question ticked for a focus that is gone shows as having none', async () => {
+    localStorage.setItem(FOCUSES_KEY, JSON.stringify({ v: 1, focuses: [], ticks: { nextStep: ['focus_gone'] } }));
+    expect(await localQuestionRepository.load()).toEqual({ questions: questionsFromLegacy(null, null), focuses: [] });
   });
 });
 
@@ -123,7 +199,7 @@ describe('httpQuestionRepository', () => {
   it('loads the questions in order from GET /api/questions', async () => {
     global.fetch = jest.fn(() => reply(200, { questions: [...questions].reverse() })) as unknown as typeof fetch;
 
-    expect(await httpQuestionRepository.load()).toEqual(questions);
+    expect(await httpQuestionRepository.load()).toEqual({ questions, focuses: [] }); // an older server sends no focuses
     expect(global.fetch).toHaveBeenCalledWith('/api/questions');
   });
 
@@ -139,17 +215,39 @@ describe('httpQuestionRepository', () => {
   it('saves with PUT /api/questions and a {questions} body', async () => {
     global.fetch = jest.fn(() => reply(200, { questions })) as unknown as typeof fetch;
 
-    await httpQuestionRepository.save(questions);
+    await httpQuestionRepository.save({ questions, focuses: [] }, null);
 
     expect(global.fetch).toHaveBeenCalledWith('/api/questions', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ questions }),
+      signal: expect.any(AbortSignal),
     });
+  });
+
+  it('sends focus changes only when there are some', async () => {
+    global.fetch = jest.fn(() => reply(200, {})) as unknown as typeof fetch;
+    const changes = { put: [{ id: 'focus_1', name: 'Career Capital' }], ticks: { nextStep: ['focus_1'] } };
+
+    await httpQuestionRepository.save({ questions, focuses: [] }, changes);
+
+    expect(JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body)).toEqual({ questions, focusChanges: changes });
+  });
+
+  it('gives up on a save that never answers, so the next one can start', async () => {
+    jest.useFakeTimers();
+    try {
+      global.fetch = jest.fn(() => new Promise(() => {})) as unknown as typeof fetch;
+      const saved = expect(httpQuestionRepository.save({ questions, focuses: [] }, null)).rejects.toThrow('in time');
+      jest.advanceTimersByTime(QUESTION_SAVE_TIMEOUT_MS);
+      await saved;
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('rejects a save the server refused', async () => {
     global.fetch = jest.fn(() => reply(400, { error: 'Invalid questions' })) as unknown as typeof fetch;
-    await expect(httpQuestionRepository.save(questions)).rejects.toThrow();
+    await expect(httpQuestionRepository.save({ questions, focuses: [] }, null)).rejects.toThrow();
   });
 });

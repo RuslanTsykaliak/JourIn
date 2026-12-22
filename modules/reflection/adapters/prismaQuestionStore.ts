@@ -2,7 +2,7 @@
 // Prisma client as an argument and has relative `.ts` runtime imports only (Node runs the script natively).
 import type { PrismaClient } from '@/app/generated/prisma/client';
 import { inOrder, isMoved, ownQuestionIds, questionsFromLegacy, toCustomTitles, type Question } from '../domain/question.ts';
-import { keepFocuses } from '../domain/focus.ts';
+import { applyFocusChanges, withoutUnknownFocuses, type Focus } from '../domain/focus.ts';
 import type { QuestionStore } from '../ports/QuestionStore.ts';
 
 type UserClient = Pick<PrismaClient, 'user'>;
@@ -14,29 +14,35 @@ const questionFields = { questions: true, customTitles: true, additionalFields: 
 const toStored = (questions: Question[]): Question[] =>
   inOrder(questions).map(({ id, title, isDefault, order, focuses }) => ({ id, title, isDefault, order, focuses }));
 
+/** Only the Focus fields. Users from before US055 have none. */
+const toFocuses = (focuses: Focus[] | null | undefined): Focus[] => (focuses ?? []).map(({ id, name }) => ({ id, name }));
+
 export function prismaQuestionStore(prisma: UserClient): QuestionStore {
   return {
     async load(userId) {
-      const user = await prisma.user.findUnique({ where: { id: userId }, select: questionFields });
+      const user = await prisma.user.findUnique({ where: { id: userId }, select: { ...questionFields, focuses: true } });
       if (!user) return null;
-      return isMoved(user.questions) ? toStored(user.questions) : questionsFromLegacy(user.customTitles, user.additionalFields);
+      const questions = isMoved(user.questions) ? toStored(user.questions) : questionsFromLegacy(user.customTitles, user.additionalFields);
+      return withoutUnknownFocuses({ questions, focuses: toFocuses(user.focuses) });
     },
 
-    async save(userId, questions) {
-      // Read first: a save never changes a question's focuses, whatever the request says (US055).
-      const user = await prisma.user.findUnique({ where: { id: userId }, select: { questions: true } });
-      const stored = toStored(keepFocuses(questions, user?.questions ?? []));
+    async save(userId, questions, changes) {
+      // Read first: only `changes` may change a focus or a tick, never the questions of the request (US055).
+      const user = await prisma.user.findUnique({ where: { id: userId }, select: { questions: true, focuses: true } });
+      const next = applyFocusChanges({ questions: user?.questions ?? [], focuses: toFocuses(user?.focuses) }, questions, changes);
+      const stored = toStored(next.questions);
       await prisma.user.update({
         where: { id: userId },
         data: {
           questions: { set: stored },
+          ...(changes && changes.put.length > 0 && { focuses: { set: next.focuses } }),
           // Mirror until the removal story, so a rollback to the old code still sees every edit.
           customTitles: toCustomTitles(stored),
           additionalFields: ownQuestionIds(stored),
         },
         select: { id: true },
       });
-      return stored;
+      return { questions: stored, focuses: next.focuses };
     },
 
     async *users() {

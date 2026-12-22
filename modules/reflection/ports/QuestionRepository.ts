@@ -1,9 +1,12 @@
-import type { Question } from '../domain/question';
+import type { FocusChanges, QuestionsAndFocuses } from '../domain/focus';
 
-/** Where the user's Reflection Questions are kept: the browser for guests, the server for signed-in users. */
+/** Where the user's Reflection Questions and Focuses are kept: the browser for guests, the server for signed-in users. */
 export interface QuestionRepository {
   /** The questions in order. Rejects when they could not be loaded; then nothing may be saved over them. */
-  load(): Promise<Question[]>;
-  /** Replaces the stored questions (and mirrors them to the old fields until the removal story). */
-  save(questions: Question[]): Promise<void>;
+  load(): Promise<QuestionsAndFocuses>;
+  /**
+   * Replaces the stored questions (and mirrors them to the old fields until the removal story). Stored focuses
+   * and ticks change only by `changes`, so a page that was open for a while never undoes newer ones.
+   */
+  save(data: QuestionsAndFocuses, changes: FocusChanges | null): Promise<void>;
 }

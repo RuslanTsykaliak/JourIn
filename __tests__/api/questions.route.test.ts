@@ -56,10 +56,10 @@ describe('/api/questions', () => {
     const res = await GET();
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ questions });
+    expect(await res.json()).toEqual({ questions, focuses: [] });
     expect(mockFindUnique).toHaveBeenCalledWith({
       where: { id: 'user-1' },
-      select: { questions: true, customTitles: true, additionalFields: true },
+      select: { focuses: true, questions: true, customTitles: true, additionalFields: true },
     });
     expect(mockUpdate).not.toHaveBeenCalled();
   });
@@ -79,7 +79,7 @@ describe('/api/questions', () => {
       additionalFields: [],
     });
 
-    expect(await (await GET()).json()).toEqual({ questions });
+    expect(await (await GET()).json()).toEqual({ questions, focuses: [] });
   });
 
   it('GET answers 404 for a user that no longer exists', async () => {
@@ -91,7 +91,7 @@ describe('/api/questions', () => {
     const res = await PUT(put({ questions, userId: 'someone-else' }));
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ questions });
+    expect(await res.json()).toEqual({ questions, focuses: [] });
     expect(mockUpdate).toHaveBeenCalledTimes(1);
     expect(mockUpdate).toHaveBeenCalledWith({
       where: { id: 'user-1' },
@@ -114,7 +114,7 @@ describe('/api/questions', () => {
 
   it('An old tab saving questions keeps their focuses', async () => {
     const stored = questions.map(q => (q.id === 'whatWentWell' || q.id === 'customField_1' ? { ...q, focuses: ['focus_1'] } : q));
-    mockFindUnique.mockResolvedValue({ questions: stored });
+    mockFindUnique.mockResolvedValue({ questions: stored, focuses: [{ id: 'focus_1', name: 'Career Capital' }] });
 
     // The US054 build sends the focuses it loaded: none, or old ones.
     await PUT(put({ questions: withTitle(questions, 'nextStep', 'Next?') }));
@@ -123,6 +123,58 @@ describe('/api/questions', () => {
     expect(mockFindUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'user-1' } }));
     expect(mockUpdate.mock.calls[0][0].data.questions.set).toEqual(withTitle(stored, 'nextStep', 'Next?'));
     expect(mockUpdate.mock.calls[1][0].data.questions.set).toEqual(stored);
+  });
+
+  const CAREER = { id: 'focus_1', name: 'Career Capital' };
+  const JOB = { id: 'focus_2', name: 'Job search' };
+  const ticked = (id: string, focuses: string[]) => questions.map(q => (q.id === id ? { ...q, focuses } : q));
+
+  it('GET returns the focuses, and drops ticks of a focus that does not exist', async () => {
+    mockFindUnique.mockResolvedValue({ questions: ticked('nextStep', ['focus_gone', 'focus_1']), focuses: [CAREER] });
+
+    expect(await (await GET()).json()).toEqual({ questions: ticked('nextStep', ['focus_1']), focuses: [CAREER] });
+  });
+
+  it('PUT stores a new focus and its ticks with the questions in one update', async () => {
+    mockFindUnique.mockResolvedValue({ questions: ticked('whatWentWell', ['focus_1']), focuses: [CAREER] });
+
+    const res = await PUT(put({ questions, focusChanges: { put: [{ ...JOB, name: ' Job search ' }], ticks: { nextStep: ['focus_2'] } } }));
+
+    const set = questions.map(q => ({ ...q, focuses: q.id === 'whatWentWell' ? ['focus_1'] : q.id === 'nextStep' ? ['focus_2'] : [] }));
+    expect(await res.json()).toEqual({ questions: set, focuses: [CAREER, JOB] });
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockUpdate.mock.calls[0][0].data).toMatchObject({ questions: { set }, focuses: { set: [CAREER, JOB] } });
+  });
+
+  it('A deliberate untick is saved', async () => {
+    mockFindUnique.mockResolvedValue({ questions: ticked('whatWentWell', ['focus_1']), focuses: [CAREER] });
+
+    await PUT(put({ questions, focusChanges: { put: [], ticks: { whatWentWell: [] } } }));
+
+    const { data } = mockUpdate.mock.calls[0][0];
+    expect(data.questions.set).toEqual(questions);
+    expect(data).not.toHaveProperty('focuses');
+  });
+
+  it("A stale new tab's title edit keeps another device's focus", async () => {
+    mockFindUnique.mockResolvedValue({ questions: ticked('whatWentWell', ['focus_2']), focuses: [CAREER, JOB] });
+
+    await PUT(put({ questions: withTitle(questions, 'nextStep', 'Next?') }));
+
+    const { data } = mockUpdate.mock.calls[0][0];
+    expect(data.questions.set).toEqual(withTitle(ticked('whatWentWell', ['focus_2']), 'nextStep', 'Next?'));
+    expect(data).not.toHaveProperty('focuses');
+  });
+
+  it.each<[string, unknown]>([
+    ['a name over 30 characters', { put: [{ id: 'focus_1', name: 'x'.repeat(31) }], ticks: {} }],
+    ['the name All', { put: [{ id: 'focus_1', name: 'all' }], ticks: {} }],
+    ['a focus id with other characters', { put: [{ id: 'focus 1', name: 'Career Capital' }], ticks: {} }],
+    ['ticks that are not a list', { put: [], ticks: { nextStep: 'focus_1' } }],
+    ['more than 100 focuses', { put: Array.from({ length: 101 }, (_, i) => ({ id: `focus_${i}`, name: `Focus ${i}` })), ticks: {} }],
+  ])('PUT refuses focus changes with %s', async (_case, focusChanges) => {
+    expect((await PUT(put({ questions, focusChanges }))).status).toBe(400);
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
   const own = (fields: Partial<Question>): Question => ({

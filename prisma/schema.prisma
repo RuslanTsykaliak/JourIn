@@ -34,6 +34,7 @@ model User {
   customTitles Json?     // Store custom titles for user
   additionalFields Json?   // Store additional fields for user
   questions    Question[] // US054: the user's Reflection Questions. customTitles/additionalFields are mirrored until a removal story.
+  focuses      Focus[]    // US055: the user's Focuses. Missing on older users: read as [].
   milestones   Milestone[]
   journalEntries JournalEntry[]
   habitEntries  HabitEntry[]
@@ -50,7 +51,13 @@ type Question {
   title     String
   isDefault Boolean
   order     Int
-  focuses   String[] // Focus ids (US055)
+  focuses   String[] // Focus ids
+}
+
+// US055: a named group of questions, embedded in User. Which questions belong to it is in Question.focuses.
+type Focus {
+  id   String
+  name String
 }
 
 model Account {
