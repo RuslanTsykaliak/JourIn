@@ -112,6 +112,19 @@ describe('/api/questions', () => {
     expect(mockUpdate.mock.calls[0][0].data.questions.set).toEqual(questions);
   });
 
+  it('An old tab saving questions keeps their focuses', async () => {
+    const stored = questions.map(q => (q.id === 'whatWentWell' || q.id === 'customField_1' ? { ...q, focuses: ['focus_1'] } : q));
+    mockFindUnique.mockResolvedValue({ questions: stored });
+
+    // The US054 build sends the focuses it loaded: none, or old ones.
+    await PUT(put({ questions: withTitle(questions, 'nextStep', 'Next?') }));
+    await PUT(put({ questions: questions.map(q => (q.id === 'nextStep' ? { ...q, focuses: ['focus_9'] } : q)) }));
+
+    expect(mockFindUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'user-1' } }));
+    expect(mockUpdate.mock.calls[0][0].data.questions.set).toEqual(withTitle(stored, 'nextStep', 'Next?'));
+    expect(mockUpdate.mock.calls[1][0].data.questions.set).toEqual(stored);
+  });
+
   const own = (fields: Partial<Question>): Question => ({
     id: 'customField_2', title: 'Reading?', isDefault: false, order: 7, focuses: [], ...fields,
   });

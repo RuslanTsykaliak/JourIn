@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { CustomTitles } from "@/app/types";
 import prisma from "@/app/lib/prisma";
 import { isMoved, ownQuestionIds, questionsFromLegacy, type Question } from "@/modules/reflection/domain/question";
+import { keepFocuses } from "@/modules/reflection/domain/focus";
 
 export async function GET() {
   
@@ -53,15 +54,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid custom titles data" }, { status: 400 });
     }
 
-    // US054: tabs opened before the questions route keep posting here, so the new questions list is
-    // written in the same update. Without a list in the request, the stored Own Questions are kept.
+    // Tabs opened before the questions route (US054) keep posting here, so the new questions list is written
+    // in the same update. They know nothing about focuses: the stored ones are kept, by question id (US055).
+    // Without a list in the request, the stored Own Questions are kept.
+    const stored = await prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { questions: true, additionalFields: true },
+    });
+    const storedQuestions = isMoved(stored?.questions) ? stored.questions : [];
     let ownIds: unknown = additionalFields;
     if (!Array.isArray(additionalFields)) {
-      const stored = await prisma.user.findUnique({
-        where: { id: session.user.id },
-        select: { questions: true, additionalFields: true },
-      });
-      ownIds = isMoved(stored?.questions) ? ownQuestionIds(stored.questions) : stored?.additionalFields;
+      ownIds = storedQuestions.length > 0 ? ownQuestionIds(storedQuestions) : stored?.additionalFields;
     }
 
     const updateData: {
@@ -70,7 +73,7 @@ export async function POST(req: NextRequest) {
       questions: { set: Question[] };
     } = {
       customTitles: customTitles as CustomTitles,
-      questions: { set: questionsFromLegacy(customTitles, ownIds) },
+      questions: { set: keepFocuses(questionsFromLegacy(customTitles, ownIds), storedQuestions) },
     };
 
     if (additionalFields && Array.isArray(additionalFields)) {

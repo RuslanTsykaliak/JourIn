@@ -130,6 +130,27 @@ describe('/api/custom-titles', () => {
     expect(data.questions.set.at(-1)).toMatchObject({ id: 'customField_1', title: 'Exercise?' });
   });
 
+  it('An old tab saving questions keeps their focuses', async () => {
+    const stored = questionsFromLegacy({ customField_1_title: 'Exercise?' }, ['customField_1']).map(q =>
+      q.id === 'whatWentWell' ? { ...q, focuses: ['focus_1', 'focus_2'] } : q.id === 'customField_1' ? { ...q, focuses: ['focus_2'] } : q
+    );
+    mockFindUnique.mockResolvedValue({ questions: stored, additionalFields: ['customField_1'] });
+    const customTitles = { whatWentWell: 'Wins today', customField_1_title: 'Exercise?', customField_2_title: 'New one' };
+
+    // With and without a question list in the request.
+    await POST(post({ customTitles, additionalFields: ['customField_1', 'customField_2'] }));
+    await POST(post({ customTitles }));
+
+    const saved = (call: number) =>
+      Object.fromEntries(mockUpdate.mock.calls[call][0].data.questions.set.map((q: { id: string; focuses: string[] }) => [q.id, q.focuses]));
+    expect(saved(0)).toEqual({
+      whatWentWell: ['focus_1', 'focus_2'], whatILearned: [], whatWouldDoDifferently: [], nextStep: [], timeJournaling: [],
+      customField_1: ['focus_2'], customField_2: [],
+    });
+    expect(saved(1)).toMatchObject({ whatWentWell: ['focus_1', 'focus_2'], customField_1: ['focus_2'] });
+    expect(mockUpdate.mock.calls[0][0].data.questions.set[0].title).toBe('Wins today');
+  });
+
   it('A database error returns a generic message', async () => {
     mockUpdate.mockRejectedValue(new Error('connection reset by peer at 10.0.0.5'));
 

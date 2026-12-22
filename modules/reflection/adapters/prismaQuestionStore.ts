@@ -2,6 +2,7 @@
 // Prisma client as an argument and has relative `.ts` runtime imports only (Node runs the script natively).
 import type { PrismaClient } from '@/app/generated/prisma/client';
 import { inOrder, isMoved, ownQuestionIds, questionsFromLegacy, toCustomTitles, type Question } from '../domain/question.ts';
+import { keepFocuses } from '../domain/focus.ts';
 import type { QuestionStore } from '../ports/QuestionStore.ts';
 
 type UserClient = Pick<PrismaClient, 'user'>;
@@ -22,7 +23,9 @@ export function prismaQuestionStore(prisma: UserClient): QuestionStore {
     },
 
     async save(userId, questions) {
-      const stored = toStored(questions);
+      // Read first: a save never changes a question's focuses, whatever the request says (US055).
+      const user = await prisma.user.findUnique({ where: { id: userId }, select: { questions: true } });
+      const stored = toStored(keepFocuses(questions, user?.questions ?? []));
       await prisma.user.update({
         where: { id: userId },
         data: {
