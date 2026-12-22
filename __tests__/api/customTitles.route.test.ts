@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { GET, POST } from '@/app/api/custom-titles/route';
 import prisma from '@/app/lib/prisma';
 import { getServerSession } from 'next-auth/next';
+import { questionsFromLegacy } from '@/modules/reflection/domain/question';
 
 jest.mock('@/app/auth/lib/auth', () => ({ authOptions: {} }));
 jest.mock('next-auth/next', () => ({ getServerSession: jest.fn() }));
@@ -64,7 +65,7 @@ describe('/api/custom-titles', () => {
     expect(res.status).toBe(200);
     expect(mockUpdate).toHaveBeenCalledWith({
       where: { id: 'user-1' },
-      data: { customTitles, additionalFields: ['customField_1'] },
+      data: { customTitles, additionalFields: ['customField_1'], questions: { set: expect.any(Array) } },
       select: { id: true, customTitles: true, additionalFields: true },
     });
     expect(await res.json()).toEqual({
@@ -97,6 +98,44 @@ describe('/api/custom-titles', () => {
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
-  // US026: POST still returns error.message in "details".
-  it.todo('A database error returns a generic message');
+  // US054: tabs opened before the deploy post here; their edits must reach the new questions list too.
+  it('POST also writes questions', async () => {
+    const customTitles = { whatWentWell: 'Wins today', customField_1_title: 'Exercise?', theme: 'stray' };
+
+    await POST(post({ customTitles, additionalFields: ['customField_1'] }));
+
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockUpdate.mock.calls[0][0].data.questions).toEqual({
+      set: questionsFromLegacy(customTitles, ['customField_1']),
+    });
+    expect(mockUpdate.mock.calls[0][0].data.questions.set.map((q: { title: string }) => q.title)).toEqual([
+      'Wins today', 'What did I learn today?', 'What would I do differently?', 'What’s my next step?', 'Time Journaling', 'Exercise?',
+    ]);
+  });
+
+  it.each([
+    ['moved', { questions: questionsFromLegacy({}, ['customField_1']), additionalFields: [] }],
+    ['not moved', { questions: [], additionalFields: ['customField_1'] }],
+  ])('POST without a question list keeps the stored Own Questions (%s)', async (_case, stored) => {
+    mockFindUnique.mockResolvedValue(stored);
+
+    await POST(post({ customTitles: { customField_1_title: 'Exercise?' } }));
+
+    expect(mockFindUnique).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+      select: { questions: true, additionalFields: true },
+    });
+    const { data } = mockUpdate.mock.calls[0][0];
+    expect(data).not.toHaveProperty('additionalFields');
+    expect(data.questions.set.at(-1)).toMatchObject({ id: 'customField_1', title: 'Exercise?' });
+  });
+
+  it('A database error returns a generic message', async () => {
+    mockUpdate.mockRejectedValue(new Error('connection reset by peer at 10.0.0.5'));
+
+    const res = await POST(post({ customTitles: { whatWentWell: 'x' }, additionalFields: [] }));
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Internal server error' });
+  });
 });

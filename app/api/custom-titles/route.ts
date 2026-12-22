@@ -3,6 +3,7 @@ import { authOptions } from "@/app/auth/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { CustomTitles } from "@/app/types";
 import prisma from "@/app/lib/prisma";
+import { isMoved, ownQuestionIds, questionsFromLegacy, type Question } from "@/modules/reflection/domain/question";
 
 export async function GET() {
   
@@ -52,11 +53,24 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid custom titles data" }, { status: 400 });
     }
 
+    // US054: tabs opened before the questions route keep posting here, so the new questions list is
+    // written in the same update. Without a list in the request, the stored Own Questions are kept.
+    let ownIds: unknown = additionalFields;
+    if (!Array.isArray(additionalFields)) {
+      const stored = await prisma.user.findUnique({
+        where: { id: session.user.id },
+        select: { questions: true, additionalFields: true },
+      });
+      ownIds = isMoved(stored?.questions) ? ownQuestionIds(stored.questions) : stored?.additionalFields;
+    }
+
     const updateData: {
       customTitles: CustomTitles;
       additionalFields?: string[];
+      questions: { set: Question[] };
     } = {
       customTitles: customTitles as CustomTitles,
+      questions: { set: questionsFromLegacy(customTitles, ownIds) },
     };
 
     if (additionalFields && Array.isArray(additionalFields)) {
@@ -82,11 +96,6 @@ export async function POST(req: NextRequest) {
     });
   } catch (error: unknown) {
     console.error("Error saving custom titles:", error);
-    console.error("Error details:", error instanceof Error ? error.message : String(error));
-    console.error("Error stack:", error instanceof Error ? error.stack : 'No stack available');
-    return NextResponse.json({ 
-      error: "Internal server error",
-      details: error instanceof Error ? error.message : String(error)
-    }, { status: 500 });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
