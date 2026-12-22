@@ -1,22 +1,10 @@
 // Reflection domain: pure rules for a journal entry. No React, Next, Prisma or browser APIs here.
 import type { CustomTitles, JournalEntries } from '@/app/types';
 
-/** Built-in Reflection Questions. Their titles live in CustomTitles; extra questions keep theirs in `<key>_title`. */
-export const DEFAULT_QUESTION_KEYS = [
-  'whatWentWell',
-  'whatILearned',
-  'whatWouldDoDifferently',
-  'nextStep',
-  'timeJournaling',
-] as const;
+import { DEFAULT_QUESTION_KEYS, DEFAULT_QUESTION_TITLES, NEW_QUESTION_TITLE } from './question';
 
-export const DEFAULT_QUESTION_TITLES: CustomTitles = {
-  whatWentWell: 'What went well today?',
-  whatILearned: 'What did I learn today?',
-  whatWouldDoDifferently: 'What would I do differently?',
-  nextStep: 'What’s my next step?',
-  timeJournaling: 'Time Journaling',
-};
+// The question constants live with the Question shape; re-exported so existing imports keep working.
+export { DEFAULT_QUESTION_KEYS, DEFAULT_QUESTION_TITLES, NEW_QUESTION_TITLE };
 
 export const isDefaultQuestion = (key: string) => (DEFAULT_QUESTION_KEYS as readonly string[]).includes(key);
 const isTitleKey = (key: string) => key.endsWith('_title');
@@ -26,9 +14,6 @@ const titleKey = (key: string) => `${key}_title`;
 export function isDefaultTitle(key: string, title: string | undefined): boolean {
   return isDefaultQuestion(key) && title === DEFAULT_QUESTION_TITLES[key];
 }
-
-/** Title an extra question gets when it is added, until the user renames it. */
-export const NEW_QUESTION_TITLE = 'New Field';
 
 export function emptyAnswers(): JournalEntries {
   return { whatWentWell: '', whatILearned: '', whatWouldDoDifferently: '', nextStep: '', timeJournaling: '' };
