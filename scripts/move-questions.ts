@@ -2,7 +2,7 @@
 //
 //   node --env-file=.env scripts/move-questions.ts           1. dry run: reads and counts, writes nothing
 //   node --env-file=.env scripts/move-questions.ts --apply   2. moves the users who have no questions yet
-//   node --env-file=.env scripts/move-questions.ts --undo    empties User.questions again (the app then reads the old fields)
+// There is no undo option (removed in US055): it would erase which questions belong to which focus.
 //
 // Node 24 runs this TypeScript file natively (no extra dependency). Plain `node` does not load the env file,
 // so pass `--env-file=.env`: the database is the one in DATABASE_URL. Without it the script stops before
@@ -15,23 +15,19 @@ import type { QuestionStore } from '../modules/reflection/ports/QuestionStore.ts
 
 const { PrismaClient } = prismaClientModule;
 
-type Mode = 'dry-run' | 'apply' | 'undo';
+type Mode = 'dry-run' | 'apply';
 
 const COMMAND = 'node --env-file=.env scripts/move-questions.ts';
 const USAGE = [
-  `Usage: ${COMMAND} [--apply | --undo]`,
+  `Usage: ${COMMAND} [--apply]`,
   `  1. ${COMMAND}            dry run: counts, writes nothing`,
   `  2. ${COMMAND} --apply    moves the users who have no questions yet`,
-  `     ${COMMAND} --undo     empties User.questions again`,
 ].join('\n');
-const NO_DATABASE_URL = `DATABASE_URL is not set. Run: ${COMMAND} [--apply|--undo]`;
+const NO_DATABASE_URL = `DATABASE_URL is not set. Run: ${COMMAND} [--apply]`;
 
 function modeOf(args: string[]): Mode | null {
-  const known = ['--apply', '--undo'];
-  if (args.some(arg => !known.includes(arg)) || args.length > 1) return null;
-  if (args[0] === '--apply') return 'apply';
-  if (args[0] === '--undo') return 'undo';
-  return 'dry-run';
+  if (args.length === 0) return 'dry-run';
+  return args.length === 1 && args[0] === '--apply' ? 'apply' : null;
 }
 
 /** The host part of the database URL: no user, password, path or options. */
@@ -61,10 +57,6 @@ async function main(args: string[]): Promise<number> {
   const prisma = new PrismaClient();
   try {
     const store = prismaQuestionStore(prisma);
-    if (mode === 'undo') {
-      console.log(`Undo: emptied the questions of ${await store.undoAll()} users.`);
-      return 0;
-    }
     // A dry run goes through the same steps, but its "write" only counts.
     const target: Pick<QuestionStore, 'users' | 'moveUser'> =
       mode === 'apply' ? store : { users: () => store.users(), moveUser: async () => true };

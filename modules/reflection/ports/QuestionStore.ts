@@ -18,6 +18,4 @@ export interface QuestionStore {
   users(): AsyncIterable<StoredQuestionsUser>;
   /** Writes the questions only if the user has none yet. False when the user was already moved. */
   moveUser(userId: string, questions: Question[]): Promise<boolean>;
-  /** Empties every user's questions, so the old fields are read again. Returns how many users changed. */
-  undoAll(): Promise<number>;
 }

@@ -38,12 +38,4 @@ describe('prismaQuestionStore (used by the move script)', () => {
       data: { questions: { set: questions } },
     });
   });
-
-  it('undo empties every list, so the old fields are read again', async () => {
-    const prisma = fakePrisma();
-    prisma.user.updateMany.mockResolvedValue({ count: 4 });
-
-    expect(await storeOf(prisma).undoAll()).toBe(4);
-    expect(prisma.user.updateMany).toHaveBeenCalledWith({ data: { questions: { set: [] } } });
-  });
 });

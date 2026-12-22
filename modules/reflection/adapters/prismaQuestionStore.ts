@@ -60,10 +60,5 @@ export function prismaQuestionStore(prisma: UserClient): QuestionStore {
       });
       return count === 1;
     },
-
-    async undoAll() {
-      const { count } = await prisma.user.updateMany({ data: { questions: { set: [] } } });
-      return count;
-    },
   };
 }
