@@ -4,6 +4,10 @@ import React, { useState, useEffect, useRef, ChangeEvent } from "react";
 import { Plus, RotateCcw } from "lucide-react";
 import { JournalEntries, CustomTitles } from "../types";
 import EditableTitle from './editableTitle';
+import { FOCUS_SWITCH_ID } from './focusSwitch';
+import QuestionFocusButton, { focusButtonId } from './questionFocusButton';
+import type { Focus } from '@/modules/reflection/domain/focus';
+import type { CreateFocusResult } from '@/modules/reflection/ui/useQuestions';
 import {
   DEFAULT_QUESTION_TITLES,
   NEW_QUESTION_TITLE,
@@ -20,6 +24,22 @@ import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, us
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 
+/** The focus icon on each card, and its menu. */
+export interface QuestionFocusMenus {
+  focuses: Focus[];
+  /** Question id → the ids of its focuses. */
+  ticks: Record<string, string[]>;
+  /** The question whose menu is open. */
+  openId: string | null;
+  /** That question no longer belongs in the open focus: its card hides when the menu closes. */
+  hidesOnClose: boolean;
+  onOpenChange: (questionId: string, open: boolean) => void;
+  onTicksChange: (questionId: string, focusIds: string[]) => void;
+  onCreate: (questionId: string, name: string) => CreateFocusResult;
+}
+
+const cardId = (questionId: string) => `card-of-${questionId}`;
+
 interface JournalingFormProps {
   journalEntries: JournalEntries;
   onJournalEntriesChange: (entries: JournalEntries) => void;
@@ -33,6 +53,8 @@ interface JournalingFormProps {
   shownIds?: string[];
   /** A drag ended. Its click never reaches the page, so an open menu has to be closed here. */
   onDragFinished?: () => void;
+  /** Without it the cards have no focus icon. */
+  focusMenus?: QuestionFocusMenus;
 }
 
 interface SortableItem {
@@ -67,6 +89,8 @@ function SortableTextareaItem({
   handleAddField,
   handleResetTitle,
   handleRemoveField,
+  focusMenus,
+  handleFocusMenuChange,
 }: {
   item: SortableItem;
   journalEntries: JournalEntries;
@@ -75,6 +99,8 @@ function SortableTextareaItem({
   handleAddField: (afterId: string) => void;
   handleResetTitle: (id: string) => void;
   handleRemoveField: (fieldName: string) => void;
+  focusMenus?: QuestionFocusMenus;
+  handleFocusMenuChange: (id: string, open: boolean, keyboardAt: Element | null) => void;
 }) {
   const {
     attributes,
@@ -83,7 +109,11 @@ function SortableTextareaItem({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: item.id });
+  } = useSortable({
+    id: item.id,
+    // Not dnd-kit's default "button": screen readers hide the controls inside a button.
+    attributes: { role: 'group' },
+  });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -108,13 +138,29 @@ function SortableTextareaItem({
   return (
     <div
       ref={setNodeRef}
+      id={cardId(item.id)}
       style={style}
       {...attributes}
       className="mb-4"
       data-testid={`sortable-item-${item.id}`}
     >
       <div className="relative">
-        <label {...dragListeners} htmlFor={item.id} className={`block min-h-11 text-sm font-medium text-gray-300 text-center pl-2 pr-24 sm:px-24 break-words ${!isFocused ? 'cursor-grab' : ''}`}>
+        {/* Before and outside the <label>, which starts a drag on Enter or Space. */}
+        {focusMenus && (
+          <div className="absolute top-0 left-0">
+            <QuestionFocusButton
+              questionId={item.id}
+              title={item.title}
+              focuses={focusMenus.focuses}
+              ticks={focusMenus.ticks[item.id] ?? []}
+              onTicksChange={focusIds => focusMenus.onTicksChange(item.id, focusIds)}
+              onCreate={name => focusMenus.onCreate(item.id, name)}
+              menuOpen={focusMenus.openId === item.id}
+              onMenuOpenChange={(open, keyboardAt) => handleFocusMenuChange(item.id, open, keyboardAt)}
+            />
+          </div>
+        )}
+        <label {...dragListeners} htmlFor={item.id} className={`block min-h-11 text-sm font-medium text-gray-300 text-center ${focusMenus ? 'pl-12' : 'pl-2'} pr-24 sm:px-24 break-words ${!isFocused ? 'cursor-grab' : ''}`}>
           <EditableTitle
             initialValue={item.title}
             onSave={(newValue) => onCustomTitleChange(item.id, newValue)}
@@ -187,9 +233,10 @@ export default function JournalingForm({
   onFieldRemoved,
   shownIds,
   onDragFinished,
+  focusMenus,
 }: JournalingFormProps) {
   const { showReward } = useReward();
-  // Answer field to focus once the list has re-rendered, e.g. after a remove.
+  // Id of the element to focus once the list has re-rendered: an answer field, a focus icon or the focus switch.
   const focusAfterRenderRef = useRef<string | null>(null);
   // Every question card, also the hidden ones, so no question ever drops out of the saved order.
   const [items, setItems] = useState<SortableItem[]>([]);
@@ -228,6 +275,16 @@ export default function JournalingForm({
     onJournalEntriesChange({ ...journalEntries, [`${newFieldName}_title`]: NEW_QUESTION_TITLE });
     focusAfterRenderRef.current = newFieldName;
     showReward("Question added!");
+  };
+
+  /** When closing the menu hides the card the keyboard is in, the keyboard moves to the next card's icon. */
+  const handleFocusMenuChange = (id: string, open: boolean, keyboardAt: Element | null) => {
+    if (!open && focusMenus?.openId === id && focusMenus.hidesOnClose && document.getElementById(cardId(id))?.contains(keyboardAt)) {
+      const index = shownItems.findIndex(item => item.id === id);
+      const next = shownItems[index + 1] ?? shownItems[index - 1];
+      focusAfterRenderRef.current = next ? focusButtonId(next.id) : FOCUS_SWITCH_ID;
+    }
+    focusMenus?.onOpenChange(id, open);
   };
 
   const handleResetTitle = (id: string) => {
@@ -269,8 +326,13 @@ export default function JournalingForm({
     })
   );
 
-  function handleDragEnd(event: DragEndEvent) {
+  function closeMenusAfterDrag() {
+    if (focusMenus?.openId) handleFocusMenuChange(focusMenus.openId, false, document.activeElement);
     onDragFinished?.();
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    closeMenusAfterDrag();
     const { active, over } = event;
 
     if (over && active.id !== over.id) {
@@ -286,7 +348,7 @@ export default function JournalingForm({
       sensors={sensors}
       collisionDetection={closestCenter}
       onDragEnd={handleDragEnd}
-      onDragCancel={onDragFinished}
+      onDragCancel={closeMenusAfterDrag}
     >
       <SortableContext
         items={shownItems.map(i => i.id)}
@@ -311,6 +373,8 @@ export default function JournalingForm({
                 handleAddField={handleAddField}
                 handleResetTitle={handleResetTitle}
                 handleRemoveField={handleRemoveField}
+                focusMenus={focusMenus}
+                handleFocusMenuChange={handleFocusMenuChange}
               />
             ))}
           </form>

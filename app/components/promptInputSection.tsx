@@ -85,9 +85,11 @@ export default function PromptInputSection({
   // The focus only hides cards. Drafts, checks, saving and the Post Prompt keep using every question.
   const cards = useMemo(() => questions.questions.filter(hasCard), [questions.questions]);
   const shownIds = useMemo(
-    () => cards.filter(question => isShownIn(question, openFocusId)).map(question => question.id),
-    [cards, openFocusId]
+    // A question keeps showing while its own menu is open, and hides when that closes.
+    () => cards.filter(question => isShownIn(question, openFocusId) || question.id === openMenu).map(question => question.id),
+    [cards, openFocusId, openMenu]
   );
+  const menuQuestion = cards.find(question => question.id === openMenu);
   // Nothing is in the open focus yet: say how to put a question there. An empty view has its own message.
   const showFocusHint = openFocusId !== null && shownIds.length > 0 && !cards.some(question => question.focuses.includes(openFocusId));
 
@@ -365,6 +367,19 @@ export default function PromptInputSection({
         onFieldRemoved={handleFieldRemoved}
         shownIds={shownIds}
         onDragFinished={() => setOpenMenu(null)}
+        focusMenus={
+          questions.canEditFocuses
+            ? {
+                focuses: questions.focuses,
+                ticks: Object.fromEntries(cards.map(question => [question.id, question.focuses])),
+                openId: menuQuestion?.id ?? null,
+                hidesOnClose: menuQuestion !== undefined && !isShownIn(menuQuestion, openFocusId),
+                onOpenChange: changeMenu,
+                onTicksChange: questions.setTicks,
+                onCreate: (questionId, name) => questions.createFocus(name, questionId),
+              }
+            : undefined
+        }
       />
 
       <div className="mt-8">
