@@ -20,6 +20,7 @@ import {
   emptyAnswers,
   entryTitles,
   findTooLongAnswer,
+  hiddenAnswerCount,
   MAX_ANSWER_LENGTH,
   normalizeDraft,
   validateEntry,
@@ -89,6 +90,7 @@ export default function PromptInputSection({
     () => cards.filter(question => isShownIn(question, openFocusId) || question.id === openMenu).map(question => question.id),
     [cards, openFocusId, openMenu]
   );
+  const hiddenIds = cards.filter(question => !shownIds.includes(question.id)).map(question => question.id);
   const menuQuestion = cards.find(question => question.id === openMenu);
   // Nothing is in the open focus yet: say how to put a question there. An empty view has its own message.
   const showFocusHint = openFocusId !== null && shownIds.length > 0 && !cards.some(question => question.focuses.includes(openFocusId));
@@ -217,6 +219,11 @@ export default function PromptInputSection({
    * the save; if it fails, the user's writing stays on screen with an error and no post is written.
    */
   const handleGenerateClick = async () => {
+    const focusName = openFocus?.name; // the focus of the click, also when the user switches while it saves
+    /** A problem in a hidden question can only be fixed where it shows. */
+    const showQuestion = (questionId: string) => {
+      if (hiddenIds.includes(questionId)) openFocusById(null);
+    };
     if (submittingRef.current) return; // ignore double clicks while a save is in flight
     if (journalEntries === clearedAnswersRef.current) return; // already submitted
     setSubmitError(null);
@@ -226,6 +233,7 @@ export default function PromptInputSection({
     const validation = validateEntry(answers, customTitles, additionalFields);
     if (!validation.ok) {
       if (validation.reason === 'missing-title') {
+        showQuestion(validation.questionKey);
         alert('One of your questions has no title. Double-click "Write your question" above your answer to name it.');
       }
       return;
@@ -235,11 +243,13 @@ export default function PromptInputSection({
     const signedIn = status === 'authenticated';
     const tooLong = signedIn ? findTooLongAnswer(answers, customTitles, additionalFields) : null;
     if (tooLong !== null) {
+      showQuestion(tooLong.questionKey);
       const limit = MAX_ANSWER_LENGTH.toLocaleString('en-US');
-      setSubmitError(`Your answer to "${tooLong}" is too long. The limit is ${limit} characters.`);
+      setSubmitError(`Your answer to "${tooLong.title}" is too long. The limit is ${limit} characters.`);
       return;
     }
 
+    // Without the focus: the Post Prompt and jourIn AI never get it. It is added for saving only.
     const entry: JournalEntries = { ...answers, userGoal };
     let prompt: string;
     try {
@@ -295,7 +305,7 @@ export default function PromptInputSection({
     setIsSubmitting(true);
     let result: SubmitEntryResult;
     try {
-      result = await onPromptGenerated(prompt, entry, titles, handleBackedUp);
+      result = await onPromptGenerated(prompt, focusName ? { ...entry, focus: focusName } : entry, titles, handleBackedUp);
     } catch {
       result = { ok: false, error: 'Something went wrong' };
     } finally {
@@ -323,6 +333,8 @@ export default function PromptInputSection({
   // Disabled until something is answered; titles of extra questions don't count as answers.
   const currentValidation = validateEntry(journalEntries, customTitles, additionalFields);
   const isGenerationDisabled = !currentValidation.ok && currentValidation.reason === 'empty';
+
+  const hiddenAnswers = hiddenAnswerCount(journalEntries, hiddenIds);
 
   return (
     <>
@@ -407,6 +419,11 @@ export default function PromptInputSection({
         {hasUnsavedEntries && (
           <p role="status" className="mb-3 w-full text-base text-gray-300">
             Not saved to the database yet. Your writing is kept in this browser, under Your Journey.
+          </p>
+        )}
+        {hiddenAnswers > 0 && (
+          <p className="mb-3 w-full text-base text-gray-300">
+            Includes {hiddenAnswers} {hiddenAnswers === 1 ? 'answer' : 'answers'} hidden by this focus.
           </p>
         )}
         <GeneratePostButton

@@ -59,6 +59,16 @@ describe('/api/streak', () => {
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
+  it('Two entries in one day count as one streak day', async () => {
+    let user: { streakCount: number; lastCheckIn: Date | null } = { streakCount: 6, lastCheckIn: daysAgo(1) };
+    mockFindUnique.mockImplementation(async () => ({ id: 'user-1', ...user }));
+    mockUpdate.mockImplementation(async ({ data }) => (user = { ...user, ...data }));
+
+    // One entry in "Career Capital", another in "Job search", the same day.
+    expect(await (await POST()).json()).toEqual({ streak: 7 });
+    expect(await (await POST()).json()).toEqual({ streak: 7 });
+  });
+
   it('Signed-out calls to user data are refused', async () => {
     (getServerSession as jest.Mock).mockResolvedValue(null);
 

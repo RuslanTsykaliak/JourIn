@@ -38,7 +38,8 @@ export default function QuestionFocusButton({
   return (
     <FocusMenu
       buttonId={focusButtonId(questionId)}
-      label={title.trim() ? `${title} (${hint})` : hint}
+      // Never only the hint: the switch is called "Focus: ..." too.
+      label={`${title.trim() || 'Question without a title'} (${hint})`}
       open={menuOpen}
       onOpenChange={onMenuOpenChange}
       // Only the sign is faint, so the hint stays readable.

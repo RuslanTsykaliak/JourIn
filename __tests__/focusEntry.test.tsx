@@ -1,0 +1,178 @@
+// US055: writing and saving an entry while a focus hides some questions. Runs the whole home page.
+import React from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import Home from '../app/page';
+import { MAX_ANSWER_LENGTH } from '@/modules/reflection/domain/entry';
+import { answerField, cardIds, CAREER, focusIcon, focusSwitch, JOB, setUpFocusPage, switchFocus } from './test-utils';
+
+jest.mock('next-auth/react', () => ({ ...jest.requireActual('next-auth/react'), useSession: jest.fn() }));
+jest.mock('next/navigation', () => ({ useRouter: jest.fn(() => ({ push: jest.fn() })) }));
+
+const NO_TITLE = 'One of your questions has no title. Double-click "Write your question" above your answer to name it.';
+const letSavesFire = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });
+const generate = () => fireEvent.click(screen.getByRole('button', { name: 'Generate Post' }));
+const guestEntries = () => JSON.parse(localStorage.getItem('jourin_past_entries') ?? '[]');
+const hiddenLine = () => screen.queryByText(/hidden by this focus/)?.textContent;
+
+async function open() {
+  render(<Home />);
+  await screen.findByRole('button', { name: /^Focus:/ });
+  await waitFor(() => expect(cardIds()).not.toEqual([]));
+}
+
+/** whatWentWell shows in Career Capital only, nextStep in Job search only; the others everywhere. */
+const TICKS = { whatWentWell: [CAREER.id], nextStep: [JOB.id] };
+const focuses = [CAREER, JOB];
+
+describe('An entry written in a focus', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(async () => {
+    cleanup();
+    await letSavesFire();
+    jest.restoreAllMocks();
+  });
+
+  it('A hidden answer is saved with the entry and used in the post', async () => {
+    const server = setUpFocusPage({
+      mode: 'signed-in', focuses, ticks: { ...TICKS, customField_1: [JOB.id] }, own: ['customField_1'],
+      titles: { customField_1_title: 'Who did I write to?' }, open: CAREER.id,
+      draft: { whatWentWell: 'Shipped it', nextStep: 'Apply', customField_1: 'Ann' },
+    });
+    await open();
+    expect(answerField('nextStep')).toBeNull();
+
+    generate();
+
+    await waitFor(() => expect(server.entries).toHaveLength(1));
+    expect(server.entries[0]).toMatchObject({ whatWentWell: 'Shipped it', nextStep: 'Apply', customField_1: 'Ann', customField_1_title: 'Who did I write to?' });
+    await waitFor(() => expect(server.aiBodies).toHaveLength(1));
+    expect(JSON.parse(server.aiBodies[0]).entry).toMatchObject({ nextStep: 'Apply', customField_1: 'Ann' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Show prompt' }));
+    expect(screen.getByText(/What’s my next step\?: Apply/)).toHaveTextContent('Who did I write to?: Ann');
+  });
+
+  it.each(['guest', 'signed-in'] as const)('The entry records the focus name (%s)', async mode => {
+    const server = setUpFocusPage({ mode, focuses, ticks: TICKS, open: CAREER.id, draft: { whatWentWell: 'Shipped it' } });
+    await open();
+    generate();
+
+    const entries = () => (mode === 'guest' ? guestEntries() : server.entries);
+    await waitFor(() => expect(entries()).toHaveLength(1));
+    expect(entries()[0].focus).toBe('Career Capital');
+    if (mode === 'signed-in') {
+      // The focus is for the entry only: jourIn AI never gets it.
+      await waitFor(() => expect(server.aiBodies).toHaveLength(1));
+      expect(server.aiBodies[0]).not.toContain('Career Capital');
+    }
+  });
+
+  it('An entry written in All has no focus', async () => {
+    const server = setUpFocusPage({ mode: 'signed-in', focuses, ticks: TICKS, draft: { whatWentWell: 'Shipped it' } });
+    await open();
+    generate();
+    await waitFor(() => expect(server.entries).toHaveLength(1));
+    expect(server.entries[0]).not.toHaveProperty('focus');
+  });
+
+  it('The entry records the focus open when Generate Post is clicked', async () => {
+    const user = userEvent.setup();
+    const server = setUpFocusPage({ mode: 'signed-in', focuses, ticks: TICKS, open: CAREER.id, draft: { whatWentWell: 'Shipped it' } });
+    // The first save gets no answer until the user has switched; the retry carries the same entry.
+    let failFirst!: () => void;
+    const real = global.fetch;
+    global.fetch = jest.fn((url: string, options?: RequestInit) => {
+      if (url === '/api/journal' && options?.method === 'POST' && !failFirst) {
+        return new Promise((_, reject) => (failFirst = () => reject(new Error('offline'))));
+      }
+      return real(url, options);
+    }) as unknown as typeof fetch;
+    await open();
+
+    generate();
+    await waitFor(() => expect(failFirst).toBeDefined());
+    await switchFocus(user, 'Career Capital', 'Job search');
+    await act(async () => failFirst());
+
+    await waitFor(() => expect(server.entries).toHaveLength(1));
+    expect(server.entries[0].focus).toBe('Career Capital');
+  });
+
+  it('The line counts one or several hidden answers', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({
+      focuses, ticks: { ...TICKS, whatILearned: [JOB.id] }, open: CAREER.id,
+      draft: { whatWentWell: 'Shipped it', nextStep: 'Apply', timeJournaling: '9:00 am' },
+    });
+    await open();
+    expect(hiddenLine()).toBe('Includes 1 answer hidden by this focus.');
+
+    await switchFocus(user, 'Career Capital', 'All');
+    await user.type(answerField('whatILearned'), 'Closures');
+    expect(hiddenLine()).toBeUndefined();
+    await switchFocus(user, 'All', 'Career Capital');
+    expect(hiddenLine()).toBe('Includes 2 answers hidden by this focus.');
+    // Above Generate Post.
+    expect(screen.getByText(/hidden by this focus/).compareDocumentPosition(screen.getByRole('button', { name: 'Generate Post' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('No line shows when no answer is hidden', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: TICKS, open: CAREER.id, draft: { whatWentWell: 'Shipped it', nextStep: '   ', timeJournaling: '9:00 am' } });
+    await open();
+    expect(hiddenLine()).toBeUndefined(); // a blank hidden answer doesn't count
+    await switchFocus(user, 'Career Capital', 'All');
+    expect(hiddenLine()).toBeUndefined();
+  });
+
+  it('A hidden answer without a title blocks saving and opens All', async () => {
+    const alert = jest.spyOn(window, 'alert').mockImplementation(() => {});
+    setUpFocusPage({
+      focuses, ticks: TICKS, titles: { nextStep: '' }, open: CAREER.id,
+      draft: { whatWentWell: 'Shipped it', nextStep: 'Apply' },
+    });
+    await open();
+
+    generate();
+
+    expect(alert).toHaveBeenCalledWith(NO_TITLE);
+    expect(focusSwitch('All')).toBeInTheDocument();
+    expect(answerField('nextStep')).toHaveValue('Apply');
+    expect(answerField('whatWentWell')).toHaveValue('Shipped it');
+    expect(guestEntries()).toEqual([]);
+  });
+
+  it('a problem in a shown question keeps the focus', async () => {
+    const alert = jest.spyOn(window, 'alert').mockImplementation(() => {});
+    setUpFocusPage({ focuses, ticks: TICKS, titles: { whatWentWell: '' }, open: CAREER.id, draft: { whatWentWell: 'Shipped it' } });
+    await open();
+    expect(focusIcon('whatWentWell')).toHaveAccessibleName('Question without a title (Focus: Career Capital)');
+    generate();
+    expect(alert).toHaveBeenCalledWith(NO_TITLE);
+    expect(focusSwitch('Career Capital')).toBeInTheDocument();
+  });
+
+  it('A hidden answer that is too long blocks saving and opens All', async () => {
+    const long = 'x'.repeat(MAX_ANSWER_LENGTH + 1);
+    const server = setUpFocusPage({ mode: 'signed-in', focuses, ticks: TICKS, open: CAREER.id, draft: { whatWentWell: 'Shipped it', nextStep: long } });
+    await open();
+
+    generate();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Your answer to "What’s my next step?" is too long. The limit is 20,000 characters.');
+    expect(focusSwitch('All')).toBeInTheDocument();
+    expect(answerField('nextStep')).toHaveValue(long);
+    expect(focusIcon('nextStep')).toBeInTheDocument();
+    expect(server.entries).toEqual([]);
+  });
+
+  it('Your Journey does not show the focus of an entry', async () => {
+    setUpFocusPage({ focuses, ticks: TICKS, open: CAREER.id, draft: { whatWentWell: 'Shipped it' } });
+    await open();
+    generate();
+    await waitFor(() => expect(guestEntries()).toHaveLength(1));
+    // Only the switch names it (its text; the icons and hints name focuses too, inside the form).
+    const outside = screen.getAllByText(/Career Capital/).filter(node => !node.closest('form') && !focusSwitch('Career Capital').contains(node));
+    expect(outside).toEqual([]);
+  });
+});

@@ -57,6 +57,16 @@ describe('Streak Logic', () => {
     expect(data.lastPostDate).toBe('2025-08-14');
   });
 
+  test('Two entries in one day count as one streak day', () => {
+    jest.setSystemTime(new Date('2025-08-14T12:00:00Z'));
+    updateStreak();
+    jest.setSystemTime(new Date('2025-08-15T10:00:00Z'));
+    updateStreak(); // written in one focus
+    jest.setSystemTime(new Date('2025-08-15T14:00:00Z'));
+    updateStreak(); // written in another
+    expect(getStreakData().currentStreak).toBe(2);
+  });
+
   test('should increment streak for a post on a consecutive day', () => {
     // Set up initial state: 1-day streak from yesterday
     const initialData: StreakData = {

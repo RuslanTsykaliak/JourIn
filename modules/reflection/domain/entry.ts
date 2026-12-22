@@ -25,6 +25,11 @@ export function hasAnswer(answers: JournalEntries, key: string): boolean {
   return typeof value === 'string' && value.trim() !== '';
 }
 
+/** How many of these hidden questions have a non-blank answer. */
+export function hiddenAnswerCount(answers: JournalEntries, hiddenIds: string[]): number {
+  return hiddenIds.filter(id => hasAnswer(answers, id)).length;
+}
+
 /** The questions on screen: the default questions, then the user's extra questions in order. */
 export function questionKeys(extraKeys: string[]): string[] {
   return [...DEFAULT_QUESTION_KEYS, ...extraKeys];
@@ -111,16 +116,21 @@ export function validateEntry(answers: JournalEntries, customTitles: CustomTitle
 /** The longest answer the server stores. The browser checks it before sending and the route checks it again. */
 export const MAX_ANSWER_LENGTH = 20_000;
 
-/** The title of the first question on screen whose answer is too long, or null. */
-export function findTooLongAnswer(answers: JournalEntries, customTitles: CustomTitles, extraKeys: string[]): string | null {
+/** The first question whose answer is too long, or null. */
+export function findTooLongAnswer(
+  answers: JournalEntries,
+  customTitles: CustomTitles,
+  extraKeys: string[]
+): { questionKey: string; title: string } | null {
   const key = questionKeys(extraKeys).find(key => {
     const value = answers[key];
     return typeof value === 'string' && value.length > MAX_ANSWER_LENGTH;
   });
   if (!key) return null;
-  return isDefaultQuestion(key)
+  const title = isDefaultQuestion(key)
     ? (customTitles[key] ?? DEFAULT_QUESTION_TITLES[key])
     : ((answers[titleKey(key)] as string | undefined) ?? NEW_QUESTION_TITLE);
+  return { questionKey: key, title };
 }
 
 /**
