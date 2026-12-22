@@ -7,7 +7,7 @@ export type AnsweredQuestion = { key: string; title: string; answer: string };
 /** Keys on a stored entry that are never answers. */
 export const METADATA_KEYS = new Set([
   'timestamp', 'customTitles', 'userGoal', 'promptTemplate', 'dynamicFields',
-  'id', 'userId', 'createdAt', 'updatedAt', 'clientId',
+  'id', 'userId', 'createdAt', 'updatedAt', 'clientId', 'focus',
 ]);
 
 const isDefaultKey = (key: string) => (DEFAULT_QUESTION_KEYS as readonly string[]).includes(key);

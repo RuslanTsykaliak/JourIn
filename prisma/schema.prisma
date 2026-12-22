@@ -33,6 +33,7 @@ model User {
   identityTag  String? // e.g., "Architect", "Seeker", "Alchemist"
   customTitles Json?     // Store custom titles for user
   additionalFields Json?   // Store additional fields for user
+  questions    Question[] // US054: the user's Reflection Questions. customTitles/additionalFields are mirrored until a removal story.
   milestones   Milestone[]
   journalEntries JournalEntry[]
   habitEntries  HabitEntry[]
@@ -41,6 +42,15 @@ model User {
 
   accounts Account[]
   sessions Session[]
+}
+
+// US054: one Reflection Question, embedded in User. id = the key its Answer is stored under.
+type Question {
+  id        String
+  title     String
+  isDefault Boolean
+  order     Int
+  focuses   String[] // Focus ids (US055)
 }
 
 model Account {
@@ -111,6 +121,7 @@ model JournalEntry {
   customTitles           Json?
   dynamicFields          Json? // New field for dynamic custom fields
   timeJournaling         String? // Time-based journaling with timeline blocks
+  focus                  String? // US054: the Focus name when the entry was written; empty until US055
   userId    String   @db.ObjectId
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 

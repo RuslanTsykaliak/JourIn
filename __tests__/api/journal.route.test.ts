@@ -106,6 +106,18 @@ describe('POST /api/journal', () => {
     expect(data.dynamicFields).toEqual({ customField_1733300000000_k3j9x2abc: 'Ran 5k' });
     expect(data.timeJournaling).toBe('9:00am - 10:00am focus');
   });
+
+  // US054: the Entry focus exists in the schema but stays empty until US055.
+  it('A new entry is saved with an empty focus', async () => {
+    // Like Prisma: an optional field that is not written reads back as null.
+    mockCreate.mockImplementation(({ data }) => Promise.resolve({ id: 'e1', createdAt: new Date(), focus: null, ...data }));
+
+    const res = await POST(post({ whatWentWell: 'Shipped it', timestamp: 1, customTitles: {}, focus: 'Morning' }));
+
+    expect(res.status).toBe(201);
+    expect(mockCreate.mock.calls[0][0].data).not.toHaveProperty('focus');
+    expect((await res.json()).focus).toBeNull();
+  });
 });
 
 describe('POST /api/journal with the id and written time of the entry (US047)', () => {

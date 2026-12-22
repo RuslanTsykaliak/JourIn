@@ -38,7 +38,8 @@ export const generatePromptText = (
 
   const filledEntries = Object.keys(entries)
     .filter((key) => {
-      if (key === 'userGoal' || key.endsWith('_title') || key === 'customTitles' || key === 'promptTemplate' || key === 'timestamp') {
+      // `focus` (US054) is the Entry focus, not an Answer.
+      if (key === 'userGoal' || key.endsWith('_title') || key === 'customTitles' || key === 'promptTemplate' || key === 'timestamp' || key === 'focus') {
         return false;
       }
       const value = entries[key];
