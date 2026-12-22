@@ -6,6 +6,7 @@ import { JsonObject } from "@prisma/client/runtime/library";
 import { rateLimitMiddleware, securityHeadersMiddleware, logSecurityEvent, validateSession } from "@/app/lib/security";
 import { validateJSONInput } from "@/app/lib/input-validation";
 import { MAX_ANSWER_LENGTH } from "@/modules/reflection/domain/entry";
+import { isFocusName } from "@/modules/reflection/domain/focus";
 import { isEntryId } from "@/modules/reflection/domain/entryId";
 import { resolveWrittenTime } from "@/modules/reflection/domain/writtenTime";
 import { z } from "zod";
@@ -25,6 +26,9 @@ const journalEntryBody = z
     customTitles: z.record(fieldKey, answerText).optional(),
     id: z.string().refine(isEntryId).optional(),
     expectedUserId: z.string().min(1).max(64).optional(),
+    // The Focus name when the entry was written (US055). A bad one is dropped, never refused: a 400 would mean
+    // the entry is never saved. The Focus may be renamed or deleted by now, so it is not looked up.
+    focus: z.string().trim().refine(isFocusName).optional().catch(undefined),
   })
   .catchall(z.union([answerText, z.number()])) // timestamp, userGoal, customField_* answers and titles
   // An id travels together with the written time and the account the entry belongs to (US047).
@@ -84,7 +88,7 @@ export async function POST(req: NextRequest) {
     return securityHeadersMiddleware(errorResponse);
   }
 
-  const { id, expectedUserId } = parsed.data;
+  const { id, expectedUserId, focus } = parsed.data;
   // Compared only, never used to choose the owner: another tab may have switched accounts.
   if (id && expectedUserId !== session.user.id) {
     return securityHeadersMiddleware(
@@ -125,6 +129,7 @@ export async function POST(req: NextRequest) {
       timeJournaling,
       customTitles: processedCustomTitles as JsonObject,
       dynamicFields: dynamicFields as JsonObject,
+      ...(focus && { focus }),
       userId: session.user.id,
     },
     });

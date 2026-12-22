@@ -21,6 +21,7 @@ export interface JournalEntries {
   promptTemplate?: string; // ✅ Optional custom prompt template
   dynamicFields?: Record<string, string>; // For backward compatibility
   timeJournaling?: string; // Time-based journaling with timeline blocks
+  focus?: string; // Entry focus: the Focus name when the entry was written (US055). Never an answer.
   // Index signature to allow dynamic fields
   [key: string]: string | CustomTitles | number | undefined | Record<string, string>;
 }

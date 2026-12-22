@@ -38,7 +38,7 @@ export const generatePromptText = (
 
   const filledEntries = Object.keys(entries)
     .filter((key) => {
-      // `focus` (US054) is the Entry focus, not an Answer.
+      // `focus` is the Entry focus, not an Answer.
       if (key === 'userGoal' || key.endsWith('_title') || key === 'customTitles' || key === 'promptTemplate' || key === 'timestamp' || key === 'focus') {
         return false;
       }
@@ -68,7 +68,7 @@ User's Goal for this post: ${entries.userGoal}. Please tailor the tone and conte
 
   const values = new Map<string, string>();
   for (const [key, value] of Object.entries(entries)) {
-    if (typeof value === 'string') values.set(key, value);
+    if (typeof value === 'string' && key !== 'focus') values.set(key, value);
   }
   values.set('journalEntries', filledEntries).set('goalSection', goalSection);
 

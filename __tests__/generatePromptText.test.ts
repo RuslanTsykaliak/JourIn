@@ -172,6 +172,12 @@ describe('generatePromptText', () => {
       expect(() => generatePromptText(entry, {}, '{{whatWentWell}}123456', 8)).toThrow(PromptTooLongError);
     });
 
+    it('the entry focus never reaches the prompt, even through {{focus}}', () => {
+      const entry = { ...answers('Shipped it'), focus: 'Career Capital' };
+      expect(generatePromptText(entry, {}, '{{journalEntries}} {{focus}}')).toBe(generatePromptText(answers('Shipped it'), {}, '{{journalEntries}} {{focus}}'));
+      expect(generatePromptText(entry, {}, '{{journalEntries}} {{focus}}')).not.toContain('Career Capital');
+    });
+
     it('without a limit a long prompt is complete', () => {
       const long = 'a'.repeat(100_000);
       expect(generatePromptText(answers(long), {}, '{{whatWentWell}}')).toBe(long);

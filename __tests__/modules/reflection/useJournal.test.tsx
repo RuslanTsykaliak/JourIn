@@ -140,6 +140,45 @@ describe('useJournal', () => {
       await waitFor(() => expect(result.current.isWaiting(id)).toBe(false));
     });
 
+    it('a waiting entry keeps its focus on retry', async () => {
+      const sent: JournalEntryWithTimestamp[] = [];
+      answerSave = body => {
+        sent.push(body);
+        return sent.length === 1 ? { ok: false, status: 503, json: async () => ({}) } : confirm(body);
+      };
+      const { result } = renderHook(() => useJournal());
+      const onBackedUp = jest.fn();
+      await act(async () => {
+        await result.current.submitEntry({ ...entry('new', Date.now()), focus: 'Career Capital' }, onBackedUp);
+      });
+
+      await act(async () => result.current.retry(onBackedUp.mock.calls[0][0]));
+      await waitFor(() => expect(sent).toHaveLength(2));
+      expect(sent.map(({ id, focus }) => [id, focus])).toEqual(Array(2).fill([onBackedUp.mock.calls[0][0], 'Career Capital']));
+    });
+
+    it('trying again from another focus, without a backup, keeps the id of the entry', async () => {
+      const put = jest.spyOn(localEntryOutbox, 'put').mockImplementation(() => {
+        throw new Error('QuotaExceededError');
+      });
+      const ids: unknown[] = [];
+      answerSave = body => {
+        ids.push(body.id);
+        return { ok: false, status: 503, json: async () => ({}) };
+      };
+      const { result } = renderHook(() => useJournal());
+      const text = entry('new', Date.now());
+      for (const focus of ['Career Capital', 'Job search', undefined]) {
+        await act(async () => {
+          await result.current.submitEntry({ ...text, ...(focus && { focus }) });
+        });
+      }
+
+      expect(ids.length).toBeGreaterThanOrEqual(3); // sendEntry may try each click more than once
+      expect(new Set(ids).size).toBe(1);
+      put.mockRestore();
+    });
+
     it('a refused entry still counts as waiting', async () => {
       answerSave = () => refuse;
       const { result } = renderHook(() => useJournal());

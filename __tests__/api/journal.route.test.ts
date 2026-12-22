@@ -107,12 +107,34 @@ describe('POST /api/journal', () => {
     expect(data.timeJournaling).toBe('9:00am - 10:00am focus');
   });
 
-  // US054: the Entry focus exists in the schema but stays empty until US055.
-  it('A new entry is saved with an empty focus', async () => {
+  it('The entry records the focus name', async () => {
+    const res = await POST(post({ whatWentWell: 'Shipped it', timestamp: 1, customTitles: {}, focus: ' Career Capital ' }));
+
+    expect(res.status).toBe(201);
+    expect(mockCreate.mock.calls[0][0].data).toMatchObject({ focus: 'Career Capital', dynamicFields: {}, customTitles: {} });
+  });
+
+  it.each([
+    ['empty', ''],
+    ['too long', 'x'.repeat(31)],
+    ['longer than an answer', 'x'.repeat(MAX_ANSWER_LENGTH + 1)],
+    ['All', 'All'],
+    ['a number', 7],
+    ['null', null],
+    ['an object', { name: 'Career Capital' }],
+  ])('a bad focus still saves the entry (%s)', async (_case, focus) => {
+    const res = await POST(post({ whatWentWell: 'Shipped it', timestamp: 1, customTitles: {}, focus }));
+
+    expect(res.status).toBe(201);
+    expect(mockCreate.mock.calls[0][0].data).toMatchObject({ whatWentWell: 'Shipped it' });
+    expect(mockCreate.mock.calls[0][0].data).not.toHaveProperty('focus');
+  });
+
+  it('An entry written in All has no focus', async () => {
     // Like Prisma: an optional field that is not written reads back as null.
     mockCreate.mockImplementation(({ data }) => Promise.resolve({ id: 'e1', createdAt: new Date(), focus: null, ...data }));
 
-    const res = await POST(post({ whatWentWell: 'Shipped it', timestamp: 1, customTitles: {}, focus: 'Morning' }));
+    const res = await POST(post({ whatWentWell: 'Shipped it', timestamp: 1, customTitles: {} }));
 
     expect(res.status).toBe(201);
     expect(mockCreate.mock.calls[0][0].data).not.toHaveProperty('focus');
@@ -168,6 +190,15 @@ describe('POST /api/journal with the id and written time of the entry (US047)', 
     expect(res.status).toBe(201);
     expect(await res.json()).toMatchObject({ id: ID, createdAt: '2026-12-16T21:00:00.000Z' });
     expect(rows).toEqual([expect.objectContaining({ id: ID, userId: 'user-1', createdAt: new Date(WRITTEN) })]);
+  });
+
+  it('the same id sent again from another focus creates no second entry and keeps the first focus', async () => {
+    await POST(post(body({ focus: 'Career Capital' })));
+    const second = await POST(post(body({ focus: 'Job search' })));
+
+    expect(second.status).toBe(200);
+    expect(await second.json()).toMatchObject({ id: ID, focus: 'Career Capital' });
+    expect(rows).toHaveLength(1);
   });
 
   it('The same id sent twice creates one entry (in turn)', async () => {

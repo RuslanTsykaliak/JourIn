@@ -246,7 +246,8 @@ export function useJournal({ onEntrySaved }: UseJournalOptions = {}) {
         return result;
       }
 
-      const content = JSON.stringify({ ...entry, timestamp: 0 });
+      // Without the focus: the same text tried again from another focus is still the same entry (US055).
+      const content = JSON.stringify({ ...entry, timestamp: 0, focus: undefined });
       const last = unbackedRef.current;
       const identity =
         last?.userId === userId && last.content === content
