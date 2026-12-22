@@ -5,6 +5,7 @@ import { authOptions } from '@/app/auth/lib/auth';
 import prisma from '@/app/lib/prisma';
 import {
   DEFAULT_QUESTION_KEYS,
+  isDefaultKey,
   MAX_QUESTIONS,
   MAX_QUESTION_TITLE_LENGTH,
   QUESTION_ID_PATTERN,
@@ -12,7 +13,6 @@ import {
 import { prismaQuestionStore } from '@/modules/reflection/adapters/prismaQuestionStore';
 
 const store = prismaQuestionStore(prisma);
-const isDefaultKey = (id: string) => (DEFAULT_QUESTION_KEYS as readonly string[]).includes(id);
 
 const questionSchema = z.object({
   id: z.string().regex(QUESTION_ID_PATTERN),

@@ -41,7 +41,8 @@ export const MAX_QUESTION_TITLE_LENGTH = 20_000;
 export const QUESTION_ID_PATTERN = /^[A-Za-z0-9_]{1,100}$/;
 
 const TITLE_SUFFIX = '_title';
-const isDefaultKey = (id: string) => (DEFAULT_QUESTION_KEYS as readonly string[]).includes(id);
+/** True for the id of a Default Question. */
+export const isDefaultKey = (id: string) => (DEFAULT_QUESTION_KEYS as readonly string[]).includes(id);
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
