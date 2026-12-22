@@ -1,7 +1,7 @@
 // Reflection domain: Focus rules. No React, Next, Prisma or browser APIs here.
 // Runtime imports are relative `.ts` paths only: scripts/move-questions.ts loads this file with Node's
 // native TypeScript, which can't resolve the `@/` alias.
-import type { Question } from './question.ts';
+import { addGuestQuestions, type Question } from './question.ts';
 
 /** A named group of Reflection Questions. A question keeps the ids of its focuses in `Question.focuses` (its ticks). */
 export type Focus = { id: string; name: string };
@@ -113,4 +113,25 @@ export function applyFocusChanges(
     return ids ? { ...question, focuses: [...new Set(ids)] } : question;
   });
   return withoutUnknownFocuses({ questions: kept, focuses });
+}
+
+/**
+ * Merge rule (not wired yet, like addGuestQuestions): server focuses and questions stay as they are, and guest
+ * ones are only added. A guest Focus with the name of a known one is not added; its ticks move to that one.
+ * Only added questions bring ticks, so a guest's ticks on Default Questions are not carried over.
+ */
+export function addGuestFocuses(server: QuestionsAndFocuses, guest: QuestionsAndFocuses): QuestionsAndFocuses {
+  const focuses = [...server.focuses];
+  const accountIds = new Map<string, string>();
+  for (const focus of guest.focuses) {
+    const known = focuses.find(other => other.id === focus.id || sameFocusName(other.name, focus.name));
+    if (!known && focuses.length >= MAX_FOCUSES) continue;
+    if (!known) focuses.push(focus);
+    accountIds.set(focus.id, (known ?? focus).id);
+  }
+  const guestQuestions = guest.questions.map(question => ({
+    ...question,
+    focuses: [...new Set(question.focuses.flatMap(id => accountIds.get(id) ?? []))],
+  }));
+  return { questions: addGuestQuestions(server.questions, guestQuestions), focuses };
 }
