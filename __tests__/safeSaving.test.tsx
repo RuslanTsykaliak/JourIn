@@ -5,6 +5,7 @@ import Home from '../app/page';
 import { useSession } from 'next-auth/react';
 import { localEntryOutbox, OUTBOX_PREFIX } from '@/modules/reflection/adapters/localEntryOutbox';
 import type { IdentifiedEntry } from '@/modules/reflection/domain/waitingEntries';
+import { questionsReply } from './test-utils';
 
 jest.mock('next-auth/react', () => ({ ...jest.requireActual('next-auth/react'), useSession: jest.fn() }));
 jest.mock('next/navigation', () => ({ useRouter: jest.fn(() => ({ push: jest.fn() })) }));
@@ -95,7 +96,7 @@ describe('Safe saving', () => {
         return Promise.race([save(body), testEnd]);
       }
       if (url === '/api/journal') return history();
-      if (url === '/api/custom-titles') return reply(200, questions);
+      if (url === '/api/questions') return reply(200, questionsReply(questions));
       if (url === '/api/streak') {
         if (post) streakPosts += 1;
         return reply(200, { streak: streakPosts });

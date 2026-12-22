@@ -46,12 +46,18 @@ function writeQuestions(questions: Question[]) {
   localStorage.setItem(QUESTIONS_KEY, JSON.stringify(stored));
 }
 
+/** Guest storage that also answers synchronously, so the page can show a guest's questions in the first render pass. */
+export type BrowserQuestionRepository = QuestionRepository & {
+  loadNow(): Question[];
+  saveNow(questions: Question[]): void;
+};
+
 /**
  * Guest storage in this browser. The first load moves the old keys into `jourin_questions` with the same
  * titles and order; a later load only reads. Loading never changes the old keys. Call only after hydration.
  */
-export const localQuestionRepository: QuestionRepository = {
-  async load() {
+export const localQuestionRepository: BrowserQuestionRepository = {
+  loadNow() {
     const stored = readQuestions();
     if (stored) return stored;
     const moved = questionsFromLegacy(readJson(LEGACY_TITLES_KEY), readJson(LEGACY_FIELDS_KEY));
@@ -64,10 +70,18 @@ export const localQuestionRepository: QuestionRepository = {
     return moved;
   },
 
-  async save(questions) {
+  saveNow(questions) {
     const ordered = inOrder(questions);
     writeQuestions(ordered);
     localStorage.setItem(LEGACY_TITLES_KEY, JSON.stringify(toCustomTitles(ordered)));
     localStorage.setItem(LEGACY_FIELDS_KEY, JSON.stringify(ownQuestionIds(ordered)));
+  },
+
+  async load() {
+    return localQuestionRepository.loadNow();
+  },
+
+  async save(questions) {
+    localQuestionRepository.saveNow(questions);
   },
 };

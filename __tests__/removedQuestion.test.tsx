@@ -7,6 +7,7 @@ import { useSession } from 'next-auth/react';
 import { toast } from 'sonner';
 import type { CustomTitles, JournalEntries } from '../app/types';
 import { emptyAnswers } from '@/modules/reflection/domain/entry';
+import { questionsReply, savedQuestions as fromPut } from './test-utils';
 
 jest.mock('next-auth/react', () => ({
   useSession: jest.fn(),
@@ -36,12 +37,12 @@ function storeQuestions(mode: Mode, questions: Questions) {
   (useSession as jest.Mock).mockReturnValue({ data: { user: { id: 'user-1' } }, status: 'authenticated' });
   let server = questions;
   global.fetch = jest.fn((url: string, options?: RequestInit) => {
-    if (url === '/api/custom-titles' && options?.method === 'POST') {
-      server = JSON.parse(options.body as string);
+    if (url === '/api/questions' && options?.method === 'PUT') {
+      server = fromPut(options.body);
       return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     }
-    if (url === '/api/custom-titles') {
-      return Promise.resolve({ ok: true, json: () => Promise.resolve(server) });
+    if (url === '/api/questions') {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(questionsReply(server)) });
     }
     return Promise.reject(new Error(`Unhandled fetch for ${url}`));
   }) as unknown as typeof fetch;
@@ -129,7 +130,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
     storeDraft({ ...emptyAnswers(), customField_1: '', customField_1_title: 'Exercise?' });
 
     const first = render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
-    const posts = () => ((global.fetch as jest.Mock).mock.calls as [string, RequestInit?][]).filter(([, o]) => o?.method === 'POST');
+    const posts = () => ((global.fetch as jest.Mock).mock.calls as [string, RequestInit?][]).filter(([, o]) => o?.method === 'PUT');
     const removeButton = await screen.findByRole('button', { name: 'Remove question "Exercise?"' });
     const postsBefore = posts().length; // a slow test run may already have sent the initial save
     fireEvent.click(removeButton);
@@ -142,7 +143,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
     expect(draft).not.toHaveProperty('customField_1_title');
     if (mode === 'signed-in') {
       expect(posts()).toHaveLength(postsBefore + 1);
-      const saved = JSON.parse(posts()[postsBefore][1]!.body as string);
+      const saved = fromPut(posts()[postsBefore][1]!.body);
       expect(saved.additionalFields).toEqual([]);
       expect(saved.customTitles).not.toHaveProperty('customField_1_title');
       // One remove is one save: no second save follows once the debounce time has passed.
@@ -189,8 +190,8 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
           additionalFields: JSON.parse(localStorage.getItem('jourin_additional_fields') as string),
         };
       }
-      const posts = ((global.fetch as jest.Mock).mock.calls as [string, RequestInit?][]).filter(([, o]) => o?.method === 'POST');
-      return posts.length ? JSON.parse(posts[posts.length - 1][1]!.body as string) : null;
+      const posts = ((global.fetch as jest.Mock).mock.calls as [string, RequestInit?][]).filter(([, o]) => o?.method === 'PUT');
+      return posts.length ? fromPut(posts[posts.length - 1][1]!.body) : null;
     };
     await waitFor(() => expect(savedQuestions()?.additionalFields).toHaveLength(1), { timeout: 2000 });
     const { customTitles, additionalFields } = savedQuestions()!;
@@ -217,7 +218,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
     const CONFIRM = 'Delete this question and its answer?';
     let confirmSpy: jest.SpyInstance;
     const posts = () =>
-      ((global.fetch as jest.Mock).mock.calls as [string, RequestInit?][]).filter(([, o]) => o?.method === 'POST');
+      ((global.fetch as jest.Mock).mock.calls as [string, RequestInit?][]).filter(([, o]) => o?.method === 'PUT');
     const storedDraft = () => JSON.parse(localStorage.getItem(DRAFT_KEY) as string);
 
     const setupQuestion = (answer: string) => {
@@ -248,7 +249,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
       expect(storedDraft()).not.toHaveProperty('customField_1_title');
       if (mode === 'signed-in') {
         expect(posts()).toHaveLength(postsBefore + 1);
-        const saved = JSON.parse(posts()[postsBefore][1]!.body as string);
+        const saved = fromPut(posts()[postsBefore][1]!.body);
         expect(saved.additionalFields).toEqual([]);
         expect(saved.customTitles).not.toHaveProperty('customField_1_title');
       } else {
@@ -294,7 +295,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
       if (mode === 'signed-in') {
         // At most the initial save after loading, which still has the question and its title.
         posts().slice(postsBefore).forEach(([, o]) => {
-          const saved = JSON.parse(o!.body as string);
+          const saved = fromPut(o!.body);
           expect(saved.additionalFields).toEqual(['customField_1']);
           expect(saved.customTitles.customField_1_title).toBe('Exercise?');
         });

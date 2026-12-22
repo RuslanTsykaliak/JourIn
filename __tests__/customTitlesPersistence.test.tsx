@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import PromptInputSection from '../app/components/promptInputSection';
 import '@testing-library/jest-dom';
 import { useSession } from 'next-auth/react';
+import { questionsReply, savedQuestions, type LegacyQuestions } from './test-utils';
 
 jest.mock('next-auth/react', () => ({
   useSession: jest.fn(),
@@ -12,15 +13,20 @@ jest.mock('next-auth/react', () => ({
 
 const saved = () => jest.fn().mockResolvedValue({ ok: true, entry: {} });
 const titlePosts = (fetchMock: jest.Mock) =>
-  fetchMock.mock.calls.filter(([url, options]) => url === '/api/custom-titles' && options?.method === 'POST');
+  fetchMock.mock.calls.filter(([url, options]) => url === '/api/questions' && options?.method === 'PUT');
 
-function serverReturns(getResponse: () => Promise<unknown>) {
+type Reply = { ok: boolean; status?: number; json: () => Promise<unknown> };
+
+/** `getResponse` answers in the old shape; the GET /api/questions reply carries the same questions. */
+function serverReturns(getResponse: () => Promise<Reply>) {
   const fetchMock = jest.fn((url: string, options?: RequestInit) => {
-    if (url === '/api/custom-titles' && options?.method === 'POST') {
+    if (url === '/api/questions' && options?.method === 'PUT') {
       return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     }
-    if (url === '/api/custom-titles') {
-      return getResponse();
+    if (url === '/api/questions') {
+      return getResponse().then(reply =>
+        reply.ok ? { ...reply, json: async () => questionsReply((await reply.json()) as LegacyQuestions) } : reply
+      );
     }
     return Promise.reject(new Error(`Unhandled fetch for ${url}`));
   });
@@ -74,7 +80,7 @@ describe('Custom question titles for signed-in users', () => {
     await user.tab();
 
     await waitFor(() => expect(titlePosts(fetchMock)).toHaveLength(1), { timeout: 2000 });
-    expect(JSON.parse(titlePosts(fetchMock)[0][1].body as string).customTitles.whatWentWell).toBe('My Awesome Wins:');
+    expect(savedQuestions(titlePosts(fetchMock)[0][1].body).customTitles.whatWentWell).toBe('My Awesome Wins:');
     expect(localStorage.getItem('jourin_custom_titles')).toBeNull();
   });
 
@@ -116,7 +122,7 @@ describe('Custom question titles for signed-in users', () => {
       await new Promise(resolve => setTimeout(resolve, 700));
     });
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/custom-titles');
+    expect(fetchMock).toHaveBeenCalledWith('/api/questions');
     expect(titlePosts(fetchMock)).toHaveLength(0);
   });
 

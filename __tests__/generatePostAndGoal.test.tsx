@@ -3,6 +3,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useSession } from 'next-auth/react';
 import PromptInputSection from '../app/components/promptInputSection';
+import { questionsReply } from './test-utils';
 
 jest.mock('next-auth/react', () => ({
   ...jest.requireActual('next-auth/react'),
@@ -17,8 +18,8 @@ const signedIn = () =>
 
 function serverFetch(generate: () => Promise<unknown>) {
   return jest.fn((url: string) => {
-    if (url === '/api/custom-titles') {
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({ customTitles: null, additionalFields: [] }) });
+    if (url === '/api/questions') {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(questionsReply({ customTitles: null, additionalFields: [] })) });
     }
     if (url === '/api/generate/db') return generate();
     return Promise.reject(new Error(`Unhandled fetch for ${url}`));

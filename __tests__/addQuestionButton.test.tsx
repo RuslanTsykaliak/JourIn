@@ -7,6 +7,7 @@ import '@testing-library/jest-dom';
 import { useSession } from 'next-auth/react';
 import { toast } from 'sonner';
 import { emptyAnswers, DEFAULT_QUESTION_TITLES } from '@/modules/reflection/domain/entry';
+import { questionsReply, savedQuestions as fromPut } from './test-utils';
 
 jest.mock('next-auth/react', () => ({
   useSession: jest.fn(),
@@ -46,12 +47,12 @@ function setup(mode: Mode, renamed: Record<string, string> = {}) {
   }
   (useSession as jest.Mock).mockReturnValue({ data: { user: { id: 'user-1' } }, status: 'authenticated' });
   global.fetch = jest.fn((url: string, options?: RequestInit) => {
-    if (url === '/api/custom-titles' && options?.method === 'POST') {
-      server = JSON.parse(options.body as string);
+    if (url === '/api/questions' && options?.method === 'PUT') {
+      server = fromPut(options.body);
       return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     }
-    if (url === '/api/custom-titles') {
-      return Promise.resolve({ ok: true, json: () => Promise.resolve(server) });
+    if (url === '/api/questions') {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(questionsReply(server)) });
     }
     return Promise.reject(new Error(`Unhandled fetch for ${url}`));
   }) as unknown as typeof fetch;
@@ -94,8 +95,8 @@ function savedQuestions(mode: Mode): Questions | null {
       additionalFields: JSON.parse(localStorage.getItem('jourin_additional_fields') as string),
     };
   }
-  const posts = ((global.fetch as jest.Mock).mock.calls as [string, RequestInit?][]).filter(([, o]) => o?.method === 'POST');
-  return posts.length ? JSON.parse(posts[posts.length - 1][1]!.body as string) : null;
+  const posts = ((global.fetch as jest.Mock).mock.calls as [string, RequestInit?][]).filter(([, o]) => o?.method === 'PUT');
+  return posts.length ? fromPut(posts[posts.length - 1][1]!.body) : null;
 }
 
 describe.each<Mode>(['guest', 'signed-in'])('Add question (%s)', mode => {

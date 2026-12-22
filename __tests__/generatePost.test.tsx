@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import Home from '../app/page';
 import { useSession } from 'next-auth/react';
 import { OUTBOX_PREFIX } from '@/modules/reflection/adapters/localEntryOutbox';
+import { questionsReply } from './test-utils';
 
 jest.mock('next-auth/react', () => ({ ...jest.requireActual('next-auth/react'), useSession: jest.fn() }));
 jest.mock('next/navigation', () => ({ useRouter: jest.fn(() => ({ push: jest.fn() })) }));
@@ -89,7 +90,7 @@ describe('Generate Post', () => {
         return Promise.race([save(body), testEnd]);
       }
       if (url === '/api/journal') return reply(200, [...rows].reverse());
-      if (url === '/api/custom-titles') return reply(200, {});
+      if (url === '/api/questions') return reply(200, questionsReply());
       if (url === '/api/streak') return reply(200, { streak: 1 });
       if (url === '/api/generate/db') {
         aiCalls.push(JSON.parse(options!.body as string));

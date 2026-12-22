@@ -6,6 +6,7 @@ import '@testing-library/jest-dom';
 import { useSession } from 'next-auth/react';
 import type { CustomTitles, JournalEntries } from '../app/types';
 import { emptyAnswers, DEFAULT_QUESTION_TITLES } from '@/modules/reflection/domain/entry';
+import { questionsReply } from './test-utils';
 
 jest.mock('next-auth/react', () => ({
   useSession: jest.fn(),
@@ -93,13 +94,13 @@ describe('Guest question titles', () => {
     it('loading the page does not change stored question titles (signed-in)', async () => {
       (useSession as jest.Mock).mockReturnValue({ data: { user: { id: 'user-1' } }, status: 'authenticated' });
       const fetchMock = jest.fn((url: string, options?: RequestInit) => {
-        if (url === '/api/custom-titles' && options?.method === 'POST') {
+        if (url === '/api/questions' && options?.method === 'PUT') {
           return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
         }
-        if (url === '/api/custom-titles') {
+        if (url === '/api/questions') {
           return Promise.resolve({
             ok: true,
-            json: () => Promise.resolve({ customTitles: stored, additionalFields: ['customField_1'] }),
+            json: () => Promise.resolve(questionsReply({ customTitles: stored, additionalFields: ['customField_1'] })),
           });
         }
         return Promise.reject(new Error(`Unhandled fetch for ${url}`));
@@ -111,12 +112,10 @@ describe('Guest question titles', () => {
       expect(await screen.findByText('Exercise?')).toBeInTheDocument();
       await waitPastDebounce();
 
-      const posts = (fetchMock.mock.calls as [string, RequestInit?][]).filter(([, o]) => o?.method === 'POST');
-      // The save after loading must really happen, or this check would pass with nothing sent.
-      expect(posts.length).toBeGreaterThan(0);
-      posts.forEach(([, o]) => {
-        expect(JSON.parse(o!.body as string).customTitles).toEqual(stored);
-      });
+      // US054: loading only reads. The questions were really loaded, and nothing was written back.
+      expect(fetchMock).toHaveBeenCalledWith('/api/questions');
+      const writes = (fetchMock.mock.calls as [string, RequestInit?][]).filter(([, o]) => o?.method);
+      expect(writes).toEqual([]);
     });
   });
 

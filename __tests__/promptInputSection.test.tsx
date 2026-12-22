@@ -4,6 +4,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from './test-utils'; // Corrected import
 import PromptInputSection from '../app/components/promptInputSection';
 import '@testing-library/jest-dom';
+import { questionsFromLegacy } from '@/modules/reflection/domain/question';
 
 // Mock debounce to execute immediately
 jest.mock('../app/utils/debounce', () => ({
@@ -190,6 +191,10 @@ describe('PromptInputSection', () => {
     it('Generate Post does not run when the entry fails to save', async () => {
       onPromptGenerated.mockResolvedValue({ ok: false, error: 'Server error (500)' });
       const fetchMock = global.fetch as jest.Mock;
+      // Signed in (test-utils session): the questions load from the server first.
+      fetchMock.mockImplementation((url: string) =>
+        Promise.resolve({ ok: true, json: () => Promise.resolve(url === '/api/questions' ? { questions: questionsFromLegacy(null, null) } : {}) })
+      );
       render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
 
       fireEvent.change(await screen.findByPlaceholderText('Reflect on your achievements and positive experiences...'), {

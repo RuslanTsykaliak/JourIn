@@ -1,7 +1,7 @@
 // app/components/promptInputSection.tsx
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 
 import JournalingForm from './journalingForm';
@@ -15,7 +15,6 @@ import { debounce } from '../utils/debounce';
 import { generatePromptText } from '../utils/generatePromptText';
 import { defaultPromptTemplate } from '../lib/promptTemplate';
 import {
-  DEFAULT_QUESTION_TITLES as DEFAULT_CUSTOM_TITLES,
   clearSubmittedAnswers,
   emptyAnswers,
   entryTitles,
@@ -26,6 +25,8 @@ import {
 } from '@/modules/reflection/domain/entry';
 import type { SubmitEntryResult } from '@/modules/reflection/application/submitEntry';
 import { usePostResult } from '@/modules/posts/ui/usePostResult';
+import { useQuestions } from '@/modules/reflection/ui/useQuestions';
+import { ownQuestionIds, toCustomTitles } from '@/modules/reflection/domain/question';
 
 interface PromptInputSectionProps {
   /**
@@ -56,20 +57,17 @@ export default function PromptInputSection({
   const [journalEntries, setJournalEntries] = useState<JournalEntries>(emptyAnswers);
 
   const [userGoal, setUserGoal] = useState<string>('');
-  const [customTitles, setCustomTitles] = useState<CustomTitles>(DEFAULT_CUSTOM_TITLES);
   const [promptTemplate, setPromptTemplate] = useState<string>(defaultPromptTemplate);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [hasHydrated, setHasHydrated] = useState(false);
-  const [additionalFields, setAdditionalFields] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
   // The answers that were cleared last: a click handled before the page re-rendered still sees them.
   const clearedAnswersRef = useRef<JournalEntries | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  // Questions are saved to the server only after they were loaded from it successfully, so the
-  // defaults (or guest questions) on screen can never overwrite a signed-in user's real questions.
-  const [questionsLoadFailed, setQuestionsLoadFailed] = useState(false);
-  const questionsReadyRef = useRef(false);
+  // The Reflection Questions: loading, saving and the "never save before a good load" rule live in useQuestions.
+  const questions = useQuestions(status);
+  const { customTitles, ownIds: additionalFields, loadFailed: questionsLoadFailed, load: loadQuestions } = questions;
 
   // --- Data Source: Load on Mount ---
   useEffect(() => {
@@ -77,59 +75,13 @@ export default function PromptInputSection({
       return; // Wait until we know whether to read the server or the browser.
     }
     const loadData = async () => {
-      let titlesForSeed: CustomTitles = {};
+      // The server for signed-in users, this browser for guests. Null when the server ones failed to load.
+      // Guests get them at once, with no await, so the page is ready in the same pass.
+      const pending = loadQuestions();
+      const loaded = Array.isArray(pending) ? pending : await pending;
+      const titlesForSeed: CustomTitles = loaded ? toCustomTitles(loaded) : {};
       // The question list on screen. Unknown when loading it failed: then the draft is not pruned.
-      let loadedAdditionalFields: string[] | null = null;
-      if (status === 'authenticated') {
-        // Load from database for authenticated users. Block server saves until this succeeds.
-        questionsReadyRef.current = false;
-        let loaded = false;
-        try {
-          const response = await fetch('/api/custom-titles');
-          if (response.ok) {
-            const data = await response.json();
-            if (data.customTitles) {
-              // Merge with DEFAULT_CUSTOM_TITLES to ensure all default keys have titles
-              titlesForSeed = { ...DEFAULT_CUSTOM_TITLES, ...data.customTitles };
-              setCustomTitles(titlesForSeed);
-            }
-            if (data.additionalFields && data.additionalFields.length > 0) {
-              setAdditionalFields(data.additionalFields);
-            }
-            loadedAdditionalFields = Array.isArray(data.additionalFields) ? data.additionalFields : [];
-            loaded = true;
-          }
-        } catch (error) {
-          console.error('Failed to load custom titles from database:', error);
-        }
-        questionsReadyRef.current = loaded;
-        setQuestionsLoadFailed(!loaded);
-      } else {
-        // Load from localStorage for guest users
-        const savedCustomTitles = localStorage.getItem('jourin_custom_titles');
-        if (savedCustomTitles) {
-          try {
-            // Merge with DEFAULT_CUSTOM_TITLES to ensure all default keys have titles
-            titlesForSeed = { ...DEFAULT_CUSTOM_TITLES, ...JSON.parse(savedCustomTitles) };
-            setCustomTitles(titlesForSeed);
-          } catch (e) {
-            console.error("Failed to parse saved custom titles from localStorage", e);
-          }
-        }
-
-        const savedAdditionalFields = localStorage.getItem('jourin_additional_fields');
-        loadedAdditionalFields = [];
-        if (savedAdditionalFields) {
-          try {
-            const parsed = JSON.parse(savedAdditionalFields);
-            setAdditionalFields(parsed);
-            loadedAdditionalFields = Array.isArray(parsed) ? parsed : null;
-          } catch (e) {
-            loadedAdditionalFields = null;
-            console.error("Failed to parse saved additional fields from localStorage", e);
-          }
-        }
-      }
+      const loadedAdditionalFields: string[] | null = loaded ? ownQuestionIds(loaded) : null;
 
       // Load journal entries and goal from localStorage (always from localStorage)
       let draftEntries: JournalEntries = emptyAnswers();
@@ -171,7 +123,7 @@ export default function PromptInputSection({
     };
 
     loadData();
-  }, [status]);
+  }, [status, loadQuestions]);
 
   // --- Local Storage: Debounced Save ---
   // Created once so they really debounce, and so a pending draft write can be cancelled on submit.
@@ -191,83 +143,6 @@ export default function PromptInputSection({
     []
   );
 
-  // --- Database: Debounced Save for Authenticated Users ---
-  // Keep the latest titles/fields/status in a ref so the single debounced
-  // request always sends the most recent state and pending saves are cancelled.
-  const dbSaveRef = useRef({ titles: customTitles, fields: additionalFields, status });
-  useEffect(() => {
-    dbSaveRef.current = { titles: customTitles, fields: additionalFields, status };
-  });
-
-  const debouncedSaveToDatabase = useMemo(
-    () =>
-      debounce(async () => {
-        const { titles, fields, status: currentStatus } = dbSaveRef.current;
-        if (currentStatus !== 'authenticated' || !questionsReadyRef.current) {
-          return;
-        }
-        try {
-          const response = await fetch('/api/custom-titles', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              customTitles: titles,
-              additionalFields: fields,
-            }),
-          });
-
-          if (!response.ok) {
-            console.error('Failed to save custom titles to database');
-          }
-        } catch (error) {
-          console.error('Error saving custom titles to database:', error);
-        }
-      }, 500),
-    []
-  );
-
-  const saveCustomTitles = useCallback(
-    (titles: CustomTitles) => {
-      if (status === 'authenticated') {
-        debouncedSaveToDatabase();
-      } else {
-        localStorage.setItem('jourin_custom_titles', JSON.stringify(titles));
-      }
-    },
-    [status, debouncedSaveToDatabase]
-  );
-
-  const saveAdditionalFields = useCallback(
-    (fields: string[]) => {
-      if (status === 'authenticated') {
-        debouncedSaveToDatabase();
-      } else {
-        localStorage.setItem('jourin_additional_fields', JSON.stringify(fields));
-      }
-    },
-    [status, debouncedSaveToDatabase]
-  );
-
-  useEffect(() => {
-    if (hasHydrated) {
-      saveCustomTitles(customTitles);
-    }
-  }, [customTitles, saveCustomTitles, hasHydrated]);
-
-  // A removed question is saved right away, so a reload straight after removing it can't bring it back.
-  const flushQuestionsRef = useRef(false);
-  useEffect(() => {
-    if (hasHydrated) {
-      saveAdditionalFields(additionalFields);
-      if (flushQuestionsRef.current) {
-        flushQuestionsRef.current = false;
-        debouncedSaveToDatabase.flush();
-      }
-    }
-  }, [additionalFields, saveAdditionalFields, hasHydrated, debouncedSaveToDatabase]);
-
   // No load-time clean-up of question titles: loading must never change stored titles (US030).
   // A removed question's title is dropped in handleFieldRemoved, in the same event as the remove.
 
@@ -284,19 +159,12 @@ export default function PromptInputSection({
   };
 
   /**
-   * Save a removed question right away, as one save: drop its title in the same render as the
-   * question list, so the immediate server save never carries the orphan title.
+   * Save a removed question right away, as one save. Its title goes with it (it lives on the Question),
+   * so the immediate server save never carries an orphan title.
    */
-  const handleFieldRemoved = (fieldName: string) => {
+  const handleFieldRemoved = () => {
     debouncedSaveDraft.flush();
-    setCustomTitles(prevTitles => {
-      const titleKey = `${fieldName}_title`;
-      if (!(titleKey in prevTitles)) return prevTitles;
-      const next = { ...prevTitles };
-      delete next[titleKey];
-      return next;
-    });
-    flushQuestionsRef.current = true;
+    questions.flush();
   };
 
   const handleGoalInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -305,9 +173,7 @@ export default function PromptInputSection({
     debouncedSaveUserGoal(newGoal);
   };
 
-  const handleCustomTitleChange = (key: string, value: string) => {
-    setCustomTitles(prevTitles => ({ ...prevTitles, [key]: value }));
-  };
+  const handleCustomTitleChange = questions.setTitle;
 
   const handleSaveTemplate = (newTemplate: string) => {
     setPromptTemplate(newTemplate);
@@ -446,7 +312,7 @@ export default function PromptInputSection({
         customTitles={customTitles}
         onCustomTitleChange={handleCustomTitleChange}
         additionalFields={additionalFields}
-        setAdditionalFields={setAdditionalFields}
+        setAdditionalFields={questions.setOwnQuestionIds}
         onFieldRemoved={handleFieldRemoved}
       />
 

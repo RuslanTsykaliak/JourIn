@@ -2,6 +2,7 @@
 // Page-level tests for saving an entry (guest user, browser storage).
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from './test-utils';
+import { questionsReply } from './test-utils';
 import Home from '../app/page';
 import * as fireUp from '../app/lib/fireUp';
 import * as generatePromptText from '../app/utils/generatePromptText';
@@ -114,7 +115,7 @@ describe('Saving a journal entry', () => {
         return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ error: 'Could not save the entry' }) });
       }
       if (url === '/api/journal') return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
-      if (url === '/api/custom-titles') return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+      if (url === '/api/questions') return Promise.resolve({ ok: true, json: () => Promise.resolve(questionsReply()) });
       if (url === '/api/streak') return Promise.resolve({ ok: true, json: () => Promise.resolve({ streak: 3 }) });
       return Promise.reject(new Error(`Unhandled fetch for ${url}`));
     });
