@@ -12,11 +12,12 @@ import {
   isDefaultQuestion,
   isDefaultTitle,
   mergeQuestionOrder,
+  reorderShown,
 } from '@/modules/reflection/domain/entry';
 import { loadQuestionOrder, saveQuestionOrder } from '@/modules/reflection/adapters/localQuestionOrder';
 import { useReward } from "../hooks/useReward";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
+import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 
 interface JournalingFormProps {
@@ -28,6 +29,8 @@ interface JournalingFormProps {
   setAdditionalFields: React.Dispatch<React.SetStateAction<string[]>>;
   /** Called after a question was removed, so the caller can save the change right away. */
   onFieldRemoved?: (fieldName: string) => void;
+  /** The questions the open focus shows. The others are only hidden: they keep their text and place. Default: all. */
+  shownIds?: string[];
 }
 
 interface SortableItem {
@@ -180,11 +183,14 @@ export default function JournalingForm({
   additionalFields,
   setAdditionalFields,
   onFieldRemoved,
+  shownIds,
 }: JournalingFormProps) {
   const { showReward } = useReward();
   // Answer field to focus once the list has re-rendered, e.g. after a remove.
   const focusAfterRenderRef = useRef<string | null>(null);
+  // Every question card, also the hidden ones, so no question ever drops out of the saved order.
   const [items, setItems] = useState<SortableItem[]>([]);
+  const shownItems = shownIds ? items.filter(item => shownIds.includes(item.id)) : items;
 
   useEffect(() => {
     const defaultItems: SortableItem[] = [
@@ -229,8 +235,8 @@ export default function JournalingForm({
   const handleRemoveField = (fieldName: string) => {
     // A question with an answer is removed only after the user confirms; nothing changes on cancel.
     if (hasAnswer(journalEntries, fieldName) && !window.confirm('Delete this question and its answer?')) return;
-    const index = items.findIndex(item => item.id === fieldName);
-    focusAfterRenderRef.current = items[index - 1]?.id ?? items[index + 1]?.id ?? null;
+    const index = shownItems.findIndex(item => item.id === fieldName);
+    focusAfterRenderRef.current = shownItems[index - 1]?.id ?? shownItems[index + 1]?.id ?? null;
     setAdditionalFields(additionalFields.filter(field => field !== fieldName));
     const newEntries = { ...journalEntries };
     delete newEntries[fieldName];
@@ -264,14 +270,10 @@ export default function JournalingForm({
     const { active, over } = event;
 
     if (over && active.id !== over.id) {
-      setItems((items) => {
-        const oldIndex = items.findIndex((item) => item.id === active.id);
-        const newIndex = items.findIndex((item) => item.id === over.id);
-        const newItems = arrayMove(items, oldIndex, newIndex);
-        saveQuestionOrder(newItems.map(item => item.id));
-
-        return newItems;
-      });
+      const saved = mergeQuestionOrder(loadQuestionOrder(), items.map(item => item.id));
+      const order = reorderShown(saved, shownItems.map(item => item.id), String(active.id), String(over.id));
+      saveQuestionOrder(order);
+      setItems(order.flatMap(id => items.find(item => item.id === id) ?? []));
     }
   }
 
@@ -282,12 +284,12 @@ export default function JournalingForm({
       onDragEnd={handleDragEnd}
     >
       <SortableContext
-        items={items.map(i => i.id)}
+        items={shownItems.map(i => i.id)}
         strategy={verticalListSortingStrategy}
       >
         <div className="mt-6 xs:mt-7 sm:mt-8">
           <form className="space-y-4 xs:space-y-5 sm:space-y-6">
-            {items.map(item => (
+            {shownItems.map(item => (
               <SortableTextareaItem
                 key={item.id}
                 item={item}

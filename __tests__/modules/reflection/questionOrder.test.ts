@@ -5,6 +5,7 @@ import {
   isDefaultQuestion,
   isDefaultTitle,
   mergeQuestionOrder,
+  reorderShown,
 } from '@/modules/reflection/domain/entry';
 
 describe('mergeQuestionOrder', () => {
@@ -32,6 +33,17 @@ describe('insertQuestionAfter', () => {
 });
 
 describe('default questions', () => {
+  it.each([
+    ['down, over a hidden one', 'A', 'B', ['B', 'h', 'A', 'C', 'other']],
+    ['up, to the front', 'C', 'A', ['C', 'h', 'A', 'B', 'other']],
+    ['onto itself', 'B', 'B', ['A', 'h', 'B', 'C', 'other']],
+    ['onto a hidden question (never happens)', 'A', 'h', ['A', 'h', 'B', 'C', 'other']],
+  ])('Dragging in a focus keeps hidden questions in their place (%s)', (_case, active, over, expected) => {
+    const order = ['A', 'h', 'B', 'C', 'other'];
+    expect(reorderShown(order, ['A', 'B', 'C'], active, over)).toEqual(expected);
+    expect(order).toEqual(['A', 'h', 'B', 'C', 'other']);
+  });
+
   it('a title is the default only when it matches exactly', () => {
     expect(isDefaultTitle('whatWentWell', DEFAULT_QUESTION_TITLES.whatWentWell)).toBe(true);
     expect(isDefaultTitle('whatWentWell', `${DEFAULT_QUESTION_TITLES.whatWentWell} `)).toBe(false);

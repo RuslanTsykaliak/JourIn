@@ -46,6 +46,21 @@ export function insertQuestionAfter(order: string[], afterId: string, newId: str
 }
 
 /**
+ * Drag one shown question onto another while some questions are hidden (US055). The shown ones move among
+ * their own places; hidden questions, and ids that are not on this page, keep theirs.
+ */
+export function reorderShown(order: string[], shownIds: string[], activeId: string, overId: string): string[] {
+  const isShown = new Set(shownIds);
+  const shown = order.filter(id => isShown.has(id));
+  const from = shown.indexOf(activeId);
+  const to = shown.indexOf(overId);
+  if (from === -1 || to === -1) return order;
+  shown.splice(to, 0, ...shown.splice(from, 1));
+  let next = 0;
+  return order.map(id => (isShown.has(id) ? shown[next++] : id));
+}
+
+/**
  * Keep only the answers (and extra-question titles) of the questions on screen. Anything left over from
  * a removed question is dropped. An extra question with no stored title gets NEW_QUESTION_TITLE;
  * a title the user cleared to '' stays '' so it still counts as missing.
