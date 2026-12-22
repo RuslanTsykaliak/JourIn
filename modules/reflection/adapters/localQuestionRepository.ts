@@ -25,6 +25,22 @@ function readJson(key: string): unknown {
   }
 }
 
+/** What an old guest key holds: missing, readable (the parsed value), or there but unreadable. */
+type LegacyRead = { value: unknown; unreadable: boolean };
+
+function readLegacy(key: string, isValid: (value: unknown) => boolean): LegacyRead {
+  const raw = localStorage.getItem(key);
+  if (raw === null) return { value: null, unreadable: false };
+  try {
+    const value: unknown = JSON.parse(raw);
+    return isValid(value) ? { value, unreadable: false } : { value: null, unreadable: true };
+  } catch {
+    return { value: null, unreadable: true };
+  }
+}
+
+const isTitles = (value: unknown) => value === null || (typeof value === 'object' && !Array.isArray(value));
+
 const isQuestion = (value: unknown): value is Question => {
   const q = value as Question;
   return (
@@ -47,27 +63,37 @@ function writeQuestions(questions: Question[]) {
 }
 
 /** Guest storage that also answers synchronously, so the page can show a guest's questions in the first render pass. */
+/**
+ * A guest load. `complete` is false when an old guest key is there but can't be read: the questions are only
+ * what could be read, so nothing may be pruned or saved over the stored keys.
+ */
+export type BrowserLoad = { questions: Question[]; complete: boolean };
+
 export type BrowserQuestionRepository = QuestionRepository & {
-  loadNow(): Question[];
+  loadNow(): BrowserLoad;
   saveNow(questions: Question[]): void;
 };
 
 /**
  * Guest storage in this browser. The first load moves the old keys into `jourin_questions` with the same
- * titles and order; a later load only reads. Loading never changes the old keys. Call only after hydration.
+ * titles and order; a later load only reads. Loading never changes the old keys. When an old key can't be
+ * read, nothing is moved, so the next load tries again. Call only after hydration.
  */
 export const localQuestionRepository: BrowserQuestionRepository = {
   loadNow() {
     const stored = readQuestions();
-    if (stored) return stored;
-    const moved = questionsFromLegacy(readJson(LEGACY_TITLES_KEY), readJson(LEGACY_FIELDS_KEY));
+    if (stored) return { questions: stored, complete: true };
+    const titles = readLegacy(LEGACY_TITLES_KEY, isTitles);
+    const fields = readLegacy(LEGACY_FIELDS_KEY, Array.isArray);
+    const moved = questionsFromLegacy(titles.value, fields.value);
+    if (titles.unreadable || fields.unreadable) return { questions: moved, complete: false };
     try {
       writeQuestions(moved);
     } catch (error) {
       // Storage full or blocked: the questions still show; the move is tried again on the next load.
       console.error('Failed to move the questions to the new shape', error);
     }
-    return moved;
+    return { questions: moved, complete: true };
   },
 
   saveNow(questions) {
@@ -78,7 +104,7 @@ export const localQuestionRepository: BrowserQuestionRepository = {
   },
 
   async load() {
-    return localQuestionRepository.loadNow();
+    return localQuestionRepository.loadNow().questions;
   },
 
   async save(questions) {

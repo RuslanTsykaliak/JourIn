@@ -75,10 +75,10 @@ export default function PromptInputSection({
       return; // Wait until we know whether to read the server or the browser.
     }
     const loadData = async () => {
-      // The server for signed-in users, this browser for guests. Null when the server ones failed to load.
-      // Guests get them at once, with no await, so the page is ready in the same pass.
+      // The server for signed-in users, this browser for guests. Null when the server ones failed to load, or
+      // when a guest's stored question list can't be read. Guests get them at once, with no await.
       const pending = loadQuestions();
-      const loaded = Array.isArray(pending) ? pending : await pending;
+      const loaded = pending instanceof Promise ? await pending : pending;
       const titlesForSeed: CustomTitles = loaded ? toCustomTitles(loaded) : {};
       // The question list on screen. Unknown when loading it failed: then the draft is not pruned.
       const loadedAdditionalFields: string[] | null = loaded ? ownQuestionIds(loaded) : null;

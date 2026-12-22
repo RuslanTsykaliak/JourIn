@@ -43,19 +43,23 @@ export function useQuestions(status: SessionStatus, repositories?: { server: Que
   // Set by an edit, so a change made by loading is never saved back.
   const editedRef = useRef(false);
   const flushRef = useRef(false);
+  // False while a guest's stored question list can't be read: then nothing is saved over it.
+  const browserWritableRef = useRef(true);
 
   /**
    * Loads the questions for the current session. Signed in: resolves with null when they could not be loaded.
-   * Guest: returns them at once (no await), so the page is ready in the same pass as before.
+   * Guest: returns at once (no await), so the page is ready in the same pass as before; null when a stored
+   * question list can't be read (what could be read is shown, but never pruned against or saved).
    */
-  const load = useCallback((): Question[] | Promise<Question[] | null> => {
+  const load = useCallback((): Question[] | null | Promise<Question[] | null> => {
     if (status === 'authenticated') {
       return loadFromServer();
     }
-    const loaded = browser.loadNow();
+    const { questions: loaded, complete } = browser.loadNow();
+    browserWritableRef.current = complete;
     editedRef.current = false;
     setQuestions(loaded);
-    return loaded;
+    return complete ? loaded : null;
 
     async function loadFromServer() {
       readyRef.current = false;
@@ -96,7 +100,7 @@ export function useQuestions(status: SessionStatus, repositories?: { server: Que
         flushRef.current = false;
         saveToServer.flush();
       }
-    } else if (status === 'unauthenticated') {
+    } else if (status === 'unauthenticated' && browserWritableRef.current) {
       try {
         browser.saveNow(questions);
       } catch (error) {

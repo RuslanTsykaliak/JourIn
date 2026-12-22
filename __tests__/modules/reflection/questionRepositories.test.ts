@@ -70,6 +70,26 @@ describe('localQuestionRepository', () => {
     expect(questions[0].title).toBe('Wins today');
   });
 
+  it.each([
+    ['the Own Question list is not JSON', LEGACY_FIELDS_KEY, 'not json'],
+    ['the Own Question list is not a list', LEGACY_FIELDS_KEY, '{"a":1}'],
+    ['the titles are not JSON', LEGACY_TITLES_KEY, 'not json'],
+    ['the titles are a list', LEGACY_TITLES_KEY, '["x"]'],
+  ])('does not move or count as complete when an old key is there but unreadable (%s)', (_case, key, raw) => {
+    localStorage.setItem(LEGACY_TITLES_KEY, JSON.stringify(guestTitles));
+    localStorage.setItem(LEGACY_FIELDS_KEY, JSON.stringify(['customField_1']));
+    localStorage.setItem(key, raw);
+
+    expect(localQuestionRepository.loadNow().complete).toBe(false);
+    expect(stored(QUESTIONS_KEY)).toBeNull();
+    expect(stored(key)).toBe(raw);
+  });
+
+  it('counts missing old keys as complete (a new guest)', () => {
+    expect(localQuestionRepository.loadNow().complete).toBe(true);
+    expect(stored(QUESTIONS_KEY)).not.toBeNull();
+  });
+
   it('still shows the questions when the move cannot be written', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {

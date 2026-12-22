@@ -390,3 +390,35 @@ describe('Removed questions when the question list could not be loaded (signed-i
     expect(JSON.parse(localStorage.getItem(DRAFT_KEY) as string).customField_1).toBe('Not on screen, but not lost');
   });
 });
+
+// US054 (QA B1): an old guest question list that can't be read is never pruned against or saved over.
+describe('Removed questions when the guest question list could not be read', () => {
+  it("keeps every answer in the draft when the guest question list can't be read", async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    localStorage.clear();
+    (useSession as jest.Mock).mockReturnValue({ data: null, status: 'unauthenticated' });
+    global.fetch = jest.fn((url: string) => Promise.reject(new Error(`Unhandled fetch for ${url}`))) as unknown as typeof fetch;
+    localStorage.setItem('jourin_custom_titles', JSON.stringify({ whatWentWell: 'Wins today', customField_1_title: 'Exercise?' }));
+    localStorage.setItem('jourin_additional_fields', 'not json');
+    storeDraft({ ...emptyAnswers(), customField_1: 'MY PRECIOUS ANSWER', customField_1_title: 'Exercise?' });
+    const oldKeys = () => [localStorage.getItem('jourin_custom_titles'), localStorage.getItem('jourin_additional_fields')];
+    const before = oldKeys();
+
+    render(<PromptInputSection onPromptGenerated={jest.fn()} />);
+    fireEvent.change(await screen.findByPlaceholderText(WENT_WELL), { target: { value: 'typing' } });
+    // An edit to a question title is not written over the unreadable list either.
+    fireEvent.doubleClick(screen.getByText('Wins today'));
+    const input = screen.getByDisplayValue('Wins today');
+    fireEvent.change(input, { target: { value: 'Renamed' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 700)); // past every debounce
+    });
+
+    const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) as string);
+    expect(draft.whatWentWell).toBe('typing');
+    expect(draft.customField_1).toBe('MY PRECIOUS ANSWER');
+    expect(oldKeys()).toEqual(before);
+    expect(localStorage.getItem('jourin_questions')).toBeNull();
+  });
+});
