@@ -31,6 +31,8 @@ interface JournalingFormProps {
   onFieldRemoved?: (fieldName: string) => void;
   /** The questions the open focus shows. The others are only hidden: they keep their text and place. Default: all. */
   shownIds?: string[];
+  /** A drag ended. Its click never reaches the page, so an open menu has to be closed here. */
+  onDragFinished?: () => void;
 }
 
 interface SortableItem {
@@ -184,6 +186,7 @@ export default function JournalingForm({
   setAdditionalFields,
   onFieldRemoved,
   shownIds,
+  onDragFinished,
 }: JournalingFormProps) {
   const { showReward } = useReward();
   // Answer field to focus once the list has re-rendered, e.g. after a remove.
@@ -257,7 +260,7 @@ export default function JournalingForm({
       element.focus();
       focusAfterRenderRef.current = null;
     }
-  }, [items]);
+  }, [items, shownIds]);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -267,6 +270,7 @@ export default function JournalingForm({
   );
 
   function handleDragEnd(event: DragEndEvent) {
+    onDragFinished?.();
     const { active, over } = event;
 
     if (over && active.id !== over.id) {
@@ -282,6 +286,7 @@ export default function JournalingForm({
       sensors={sensors}
       collisionDetection={closestCenter}
       onDragEnd={handleDragEnd}
+      onDragCancel={onDragFinished}
     >
       <SortableContext
         items={shownItems.map(i => i.id)}
@@ -309,6 +314,19 @@ export default function JournalingForm({
               />
             ))}
           </form>
+          {/* Only once the questions are there, so the message never flashes while they load. */}
+          {items.length > 0 && shownItems.length === 0 && (
+            <div className="flex flex-col items-center gap-4 py-8">
+              <p className="text-lg xs:text-xl text-gray-300">No questions in this focus yet</p>
+              <button
+                type="button"
+                onClick={() => handleAddField(items[items.length - 1].id)}
+                className="min-h-11 rounded-md bg-indigo-600 px-5 text-lg font-medium text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-800 focus-visible:ring-indigo-400"
+              >
+                Add question
+              </button>
+            </div>
+          )}
           {/* End */}
         </div>
       </SortableContext>

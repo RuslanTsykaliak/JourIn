@@ -4,6 +4,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 
+import FocusSwitch from './focusSwitch';
 import JournalingForm from './journalingForm';
 import TimeJournalingSection from './timeJournalingSection';
 
@@ -27,7 +28,8 @@ import type { SubmitEntryResult } from '@/modules/reflection/application/submitE
 import { usePostResult } from '@/modules/posts/ui/usePostResult';
 import { useOpenFocus } from '@/modules/reflection/ui/useOpenFocus';
 import { useQuestions } from '@/modules/reflection/ui/useQuestions';
-import { ownQuestionIds, toCustomTitles } from '@/modules/reflection/domain/question';
+import { isShownIn } from '@/modules/reflection/domain/focus';
+import { hasCard, ownQuestionIds, toCustomTitles } from '@/modules/reflection/domain/question';
 
 interface PromptInputSectionProps {
   /**
@@ -45,6 +47,10 @@ interface PromptInputSectionProps {
   /** Is this entry still waiting for the database? Without it, only the save of the click counts. */
   isWaiting?: (entryId: string) => boolean;
 }
+
+/** `openMenu` while the focus switch is open. Never a question id: those have no `#`. */
+const SWITCH_MENU = '#switch';
+const FOCUS_HINT_ID = 'focus-hint';
 
 export default function PromptInputSection({
   onPromptGenerated,
@@ -70,7 +76,20 @@ export default function PromptInputSection({
   const questions = useQuestions(status);
   const { customTitles, ownIds: additionalFields, loadFailed: questionsLoadFailed, load: loadQuestions } = questions;
   // Which focus is open; null is All. Remembered per person in this browser.
-  const { restore: restoreOpenFocus } = useOpenFocus(owner, questions.focuses);
+  const { openFocus, open: openFocusById, restore: restoreOpenFocus } = useOpenFocus(owner, questions.focuses);
+  const openFocusId = openFocus?.id ?? null;
+  // At most one focus menu is open: the switch, or the icon of one question.
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const changeMenu = (menu: string, open: boolean) => setOpenMenu(current => (open ? menu : current === menu ? null : current));
+
+  // The focus only hides cards. Drafts, checks, saving and the Post Prompt keep using every question.
+  const cards = useMemo(() => questions.questions.filter(hasCard), [questions.questions]);
+  const shownIds = useMemo(
+    () => cards.filter(question => isShownIn(question, openFocusId)).map(question => question.id),
+    [cards, openFocusId]
+  );
+  // Nothing is in the open focus yet: say how to put a question there. An empty view has its own message.
+  const showFocusHint = openFocusId !== null && shownIds.length > 0 && !cards.some(question => question.focuses.includes(openFocusId));
 
   // --- Data Source: Load on Mount ---
   useEffect(() => {
@@ -315,14 +334,37 @@ export default function PromptInputSection({
         onChange={(value) => handleJournalEntriesChange({ ...journalEntries, timeJournaling: value })}
       />
 
+      {/* Without the user's questions there is nothing to switch, and a new focus could not be saved. */}
+      {questions.canEditFocuses && (
+        <div className="mt-6 text-left">
+          <FocusSwitch
+            focuses={questions.focuses}
+            openFocus={openFocus}
+            onSwitch={openFocusById}
+            onCreate={questions.createFocus}
+            menuOpen={openMenu === SWITCH_MENU}
+            onMenuOpenChange={open => changeMenu(SWITCH_MENU, open)}
+            describedBy={showFocusHint ? FOCUS_HINT_ID : undefined}
+          />
+          {showFocusHint && (
+            <p id={FOCUS_HINT_ID} className="mt-1 px-3 text-base text-gray-300">
+              Tap ○ next to a question to choose its focus. Questions with no focus show everywhere.
+            </p>
+          )}
+        </div>
+      )}
+
       <JournalingForm
         journalEntries={journalEntries}
         onJournalEntriesChange={handleJournalEntriesChange}
         customTitles={customTitles}
         onCustomTitleChange={handleCustomTitleChange}
         additionalFields={additionalFields}
-        setAdditionalFields={questions.setOwnQuestionIds}
+        // A new question joins the open focus.
+        setAdditionalFields={ids => questions.setOwnQuestionIds(ids, openFocusId === null ? [] : [openFocusId])}
         onFieldRemoved={handleFieldRemoved}
+        shownIds={shownIds}
+        onDragFinished={() => setOpenMenu(null)}
       />
 
       <div className="mt-8">
