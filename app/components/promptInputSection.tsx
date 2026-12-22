@@ -25,6 +25,7 @@ import {
 } from '@/modules/reflection/domain/entry';
 import type { SubmitEntryResult } from '@/modules/reflection/application/submitEntry';
 import { usePostResult } from '@/modules/posts/ui/usePostResult';
+import { useOpenFocus } from '@/modules/reflection/ui/useOpenFocus';
 import { useQuestions } from '@/modules/reflection/ui/useQuestions';
 import { ownQuestionIds, toCustomTitles } from '@/modules/reflection/domain/question';
 
@@ -68,17 +69,22 @@ export default function PromptInputSection({
   // The Reflection Questions: loading, saving and the "never save before a good load" rule live in useQuestions.
   const questions = useQuestions(status);
   const { customTitles, ownIds: additionalFields, loadFailed: questionsLoadFailed, load: loadQuestions } = questions;
+  // Which focus is open; null is All. Remembered per person in this browser.
+  const { restore: restoreOpenFocus } = useOpenFocus(owner, questions.focuses);
 
   // --- Data Source: Load on Mount ---
   useEffect(() => {
     if (status === 'loading') {
       return; // Wait until we know whether to read the server or the browser.
     }
+    let cancelled = false;
     const loadData = async () => {
+      restoreOpenFocus();
       // The server for signed-in users, this browser for guests. Null when the server ones failed to load, or
       // when a guest's stored question list can't be read. Guests get them at once, with no await.
       const pending = loadQuestions();
       const loaded = pending instanceof Promise ? await pending : pending;
+      if (cancelled) return; // another session took over while these were loading
       const titlesForSeed: CustomTitles = loaded ? toCustomTitles(loaded) : {};
       // The question list on screen. Unknown when loading it failed: then the draft is not pruned.
       const loadedAdditionalFields: string[] | null = loaded ? ownQuestionIds(loaded) : null;
@@ -123,7 +129,10 @@ export default function PromptInputSection({
     };
 
     loadData();
-  }, [status, loadQuestions]);
+    return () => {
+      cancelled = true;
+    };
+  }, [status, loadQuestions, restoreOpenFocus]);
 
   // --- Local Storage: Debounced Save ---
   // Created once so they really debounce, and so a pending draft write can be cancelled on submit.
