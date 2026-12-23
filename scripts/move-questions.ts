@@ -4,16 +4,13 @@
 //   node --env-file=.env scripts/move-questions.ts --apply   2. moves the users who have no questions yet
 // There is no undo option (removed in US055): it would erase which questions belong to which focus.
 //
-// Node 24 runs this TypeScript file natively (no extra dependency). Plain `node` does not load the env file,
-// so pass `--env-file=.env`: the database is the one in DATABASE_URL. Without it the script stops before
-// connecting. Run it on DEV first; PROD only with the founder's go-ahead. It prints the database host only,
-// never the URL or credentials.
-import prismaClientModule from '../app/generated/prisma/index.js';
+// Node 24 runs this TypeScript file natively (no extra dependency). The database is the one in DATABASE_URL,
+// passed on purpose with `--env-file=.env`. Without it the script stops before connecting.
+// Run it on DEV first; PROD only with the founder's go-ahead. It prints the database host only, never the URL
+// or credentials.
 import { prismaQuestionStore } from '../modules/reflection/adapters/prismaQuestionStore.ts';
 import { moveQuestions } from '../modules/reflection/application/moveQuestions.ts';
 import type { QuestionStore } from '../modules/reflection/ports/QuestionStore.ts';
-
-const { PrismaClient } = prismaClientModule;
 
 type Mode = 'dry-run' | 'apply';
 
@@ -45,16 +42,18 @@ async function main(args: string[]): Promise<number> {
     console.log(USAGE);
     return 2;
   }
+  // Checked before the Prisma client is imported: importing it loads .env into process.env by itself.
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
-    // Stop before Prisma: plain `node` does not load the env file.
     console.error(NO_DATABASE_URL);
     return 1;
   }
   console.log(`Database host: ${databaseHost(databaseUrl)}`);
   console.log(`Mode: ${mode}`);
 
-  const prisma = new PrismaClient();
+  // Never a static import: that would run before the check above.
+  const { default: prismaClientModule } = await import('../app/generated/prisma/index.js');
+  const prisma = new prismaClientModule.PrismaClient();
   try {
     const store = prismaQuestionStore(prisma);
     // A dry run goes through the same steps, but its "write" only counts.
