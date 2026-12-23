@@ -185,6 +185,24 @@ describe("a guest's focuses", () => {
     expect(await localQuestionRepository.load()).toEqual(career);
   });
 
+  it('when the browser storage is full, the questions are saved and only the label is lost', async () => {
+    const real = localStorage.setItem;
+    const setItem = jest.spyOn(localStorage, 'setItem').mockImplementation((key: string, value: string) => {
+      if (key === FOCUSES_KEY) throw new Error('QuotaExceededError');
+      real(key, value);
+    });
+    const renamed = withTitle(career.questions, 'nextStep', 'Next?');
+    try {
+      expect(() => localQuestionRepository.saveNow({ ...career, questions: renamed }, newCareer)).toThrow('QuotaExceededError');
+    } finally {
+      setItem.mockRestore();
+    }
+
+    expect(JSON.parse(stored(QUESTIONS_KEY)!).questions).toEqual(withTitle(questions, 'nextStep', 'Next?'));
+    expect(JSON.parse(stored(LEGACY_TITLES_KEY)!).nextStep).toBe('Next?');
+    expect(stored(FOCUSES_KEY)).toBeNull();
+  });
+
   it('a question ticked for a focus that is gone shows as having none', async () => {
     localStorage.setItem(FOCUSES_KEY, JSON.stringify({ v: 1, focuses: [], ticks: { nextStep: ['focus_gone'] } }));
     expect(await localQuestionRepository.load()).toEqual({ questions: questionsFromLegacy(null, null), focuses: [] });
