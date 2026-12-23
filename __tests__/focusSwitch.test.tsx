@@ -1,6 +1,6 @@
 // US055: the focus switch above the first question, and what a focus shows.
 import React from 'react';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PromptInputSection from '../app/components/promptInputSection';
 import { answerField, cardIds, CAREER, EMPTY_FOCUS_MESSAGE, focusIcon, focusSwitch, JOB, setUpFocusPage, switchFocus } from './test-utils';
@@ -207,6 +207,36 @@ describe('Focus switch', () => {
     await switchFocus(user, 'Career Capital', 'All');
     expect(screen.queryByText(EMPTY_FOCUS_MESSAGE)).not.toBeInTheDocument();
     expect(focusSwitch('All')).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('Time Journaling and Goal show only in All', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses: [CAREER, JOB], ticks: TICKS });
+    await open();
+    expect(timeField()).toBeVisible();
+    expect(goalField()).toBeVisible();
+    await user.type(timeField(), 'Standup');
+    await user.type(goalField(), 'Find a job');
+    // Times that are picked but not inserted yet.
+    const [start, end] = screen.getAllByRole('combobox');
+    fireEvent.change(end, { target: { value: '11:30 pm' } });
+    fireEvent.change(start, { target: { value: '9:15 am' } });
+
+    // In a focus with questions, and in one opened from there.
+    await switchFocus(user, 'All', 'Career Capital');
+    expect(timeField()).not.toBeVisible();
+    expect(goalField()).not.toBeVisible();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    await switchFocus(user, 'Career Capital', 'Job search');
+    expect(timeField()).not.toBeVisible();
+    expect(goalField()).not.toBeVisible();
+
+    await switchFocus(user, 'Job search', 'All');
+    expect(timeField()).toBeVisible();
+    expect(timeField()).toHaveValue('Standup');
+    expect(goalField()).toBeVisible();
+    expect(goalField()).toHaveValue('Find a job');
+    expect(screen.getAllByRole('combobox').map(select => (select as HTMLSelectElement).value)).toEqual(['9:15 am', '11:30 pm']);
   });
 
   it("A guest's focuses are kept in the browser", async () => {

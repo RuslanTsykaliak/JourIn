@@ -13,6 +13,8 @@ const NO_TITLE = 'One of your questions has no title. Double-click "Write your q
 const letSavesFire = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });
 const generate = () => fireEvent.click(screen.getByRole('button', { name: 'Generate Post' }));
 const guestEntries = () => JSON.parse(localStorage.getItem('jourin_past_entries') ?? '[]');
+const timeField = () => screen.getByPlaceholderText(/^Select a time range/);
+const goalField = () => screen.getByPlaceholderText(/^What's your goal\?/);
 const hiddenLine = () => screen.queryByText(/hidden by this focus/)?.textContent;
 
 async function open() {
@@ -102,7 +104,7 @@ describe('An entry written in a focus', () => {
     const user = userEvent.setup();
     setUpFocusPage({
       focuses, ticks: { ...TICKS, whatILearned: [JOB.id] }, open: CAREER.id,
-      draft: { whatWentWell: 'Shipped it', nextStep: 'Apply', timeJournaling: '9:00 am' },
+      draft: { whatWentWell: 'Shipped it', nextStep: 'Apply' },
     });
     await open();
     expect(hiddenLine()).toBe('Includes 1 answer hidden by this focus.');
@@ -118,11 +120,39 @@ describe('An entry written in a focus', () => {
 
   it('No line shows when no answer is hidden', async () => {
     const user = userEvent.setup();
-    setUpFocusPage({ focuses, ticks: TICKS, open: CAREER.id, draft: { whatWentWell: 'Shipped it', nextStep: '   ', timeJournaling: '9:00 am' } });
+    setUpFocusPage({ focuses, ticks: TICKS, open: CAREER.id, draft: { whatWentWell: 'Shipped it', nextStep: '   ', timeJournaling: ' \n' } });
     await open();
-    expect(hiddenLine()).toBeUndefined(); // a blank hidden answer doesn't count
+    expect(hiddenLine()).toBeUndefined(); // blank hidden answers don't count
     await switchFocus(user, 'Career Capital', 'All');
     expect(hiddenLine()).toBeUndefined();
+  });
+
+  it('Hidden Time Journaling and Goal are still saved and used', async () => {
+    const user = userEvent.setup();
+    const server = setUpFocusPage({ mode: 'signed-in', focuses, ticks: TICKS, draft: { whatWentWell: 'Shipped it' } });
+    await open();
+    await user.type(timeField(), 'Standup at nine');
+    await user.type(goalField(), 'Find a job');
+    expect(hiddenLine()).toBeUndefined();
+
+    await switchFocus(user, 'All', 'Career Capital');
+    // Time Journaling counts, the Goal does not.
+    expect(hiddenLine()).toBe('Includes 1 answer hidden by this focus.');
+    generate();
+
+    await waitFor(() => expect(server.entries).toHaveLength(1));
+    expect(server.entries[0]).toMatchObject({ whatWentWell: 'Shipped it', timeJournaling: 'Standup at nine', userGoal: 'Find a job', focus: 'Career Capital' });
+    await waitFor(() => expect(server.aiBodies).toHaveLength(1));
+    expect(JSON.parse(server.aiBodies[0]).entry).toMatchObject({ timeJournaling: 'Standup at nine', userGoal: 'Find a job' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Show prompt' }));
+    const prompt = screen.getByText(/What went well today\?: Shipped it/);
+    expect(prompt).toHaveTextContent('Standup at nine');
+    expect(prompt).toHaveTextContent('Find a job');
+
+    // As in All: the saved answer is cleared, the Goal stays for the next entry.
+    await switchFocus(user, 'Career Capital', 'All');
+    expect(timeField()).toHaveValue('');
+    expect(goalField()).toHaveValue('Find a job');
   });
 
   it('A hidden answer without a title blocks saving and opens All', async () => {
@@ -163,6 +193,21 @@ describe('An entry written in a focus', () => {
     expect(focusSwitch('All')).toBeInTheDocument();
     expect(answerField('nextStep')).toHaveValue(long);
     expect(focusIcon('nextStep')).toBeInTheDocument();
+    expect(server.entries).toEqual([]);
+  });
+
+  it('hidden Time Journaling that is too long blocks saving and opens All', async () => {
+    const long = 'x'.repeat(MAX_ANSWER_LENGTH + 1);
+    const server = setUpFocusPage({ mode: 'signed-in', focuses, ticks: TICKS, open: CAREER.id, draft: { whatWentWell: 'Shipped it', timeJournaling: long } });
+    await open();
+    expect(timeField()).not.toBeVisible();
+
+    generate();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Your answer to "Time Journaling" is too long. The limit is 20,000 characters.');
+    expect(focusSwitch('All')).toBeInTheDocument();
+    expect(timeField()).toBeVisible();
+    expect(timeField()).toHaveValue(long);
     expect(server.entries).toEqual([]);
   });
 

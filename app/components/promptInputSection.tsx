@@ -89,7 +89,10 @@ export default function PromptInputSection({
     () => cards.filter(question => isShownIn(question, openFocusId) || question.id === openMenu).map(question => question.id),
     [cards, openFocusId, openMenu]
   );
-  const hiddenIds = cards.filter(question => !shownIds.includes(question.id)).map(question => question.id);
+  // Time Journaling has no card and no focus: only All shows it. The Goal too, but that is not an answer.
+  const hiddenIds = questions.questions
+    .filter(question => (hasCard(question) ? !shownIds.includes(question.id) : openFocusId !== null))
+    .map(question => question.id);
   const menuQuestion = cards.find(question => question.id === openMenu);
 
   // --- Data Source: Load on Mount ---
@@ -340,10 +343,13 @@ export default function PromptInputSection({
           We couldn&apos;t load your questions from the server, so changes to questions won&apos;t be saved. Reload the page to try again.
         </p>
       )}
-      <TimeJournalingSection
-        value={journalEntries.timeJournaling || ''}
-        onChange={(value) => handleJournalEntriesChange({ ...journalEntries, timeJournaling: value })}
-      />
+      {/* Hidden, not removed: it holds the times picked but not inserted yet. */}
+      <div hidden={openFocusId !== null}>
+        <TimeJournalingSection
+          value={journalEntries.timeJournaling || ''}
+          onChange={(value) => handleJournalEntriesChange({ ...journalEntries, timeJournaling: value })}
+        />
+      </div>
 
       {/* Without the user's questions there is nothing to switch, and a new focus could not be saved. */}
       {questions.canEditFocuses && (
@@ -387,7 +393,7 @@ export default function PromptInputSection({
         }
       />
 
-      <div className="mt-8">
+      <div className="mt-8" hidden={openFocusId !== null}>
         <div className="mt-4 space-y-4">
           <div>
             <textarea
