@@ -108,6 +108,8 @@ export const cardIds = () =>
 /** The focus switch, found by the name screen readers get. */
 export const focusSwitch = (name: string) => page.getByRole('button', { name: `Focus: ${name}` });
 export const focusIcon = (questionId: string) => document.getElementById(`focus-of-${questionId}`) as HTMLButtonElement;
+/** What an empty focus says, word for word (US055 rule 22). */
+export const EMPTY_FOCUS_MESSAGE = 'No questions in this focus yet. To add one you already have, go to All and tap ○ next to it.';
 export const answerField = (questionId: string) => document.getElementById(questionId) as HTMLTextAreaElement;
 
 type User = { click: (element: Element) => Promise<void> };

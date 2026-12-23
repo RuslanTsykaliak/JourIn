@@ -44,9 +44,9 @@ export function isFocusName(text: string): boolean {
   return checkFocusName(text, []).ok;
 }
 
-/** A question shows in All (`null`), in its own focuses, and everywhere when it has no Focus. */
+/** A question shows in All (`null`) and in its own focuses. One with no Focus shows only in All. */
 export function isShownIn(question: Question, focusId: string | null): boolean {
-  return focusId === null || question.focuses.length === 0 || question.focuses.includes(focusId);
+  return focusId === null || question.focuses.includes(focusId);
 }
 
 /** The questions with these focuses for one question. */
@@ -56,7 +56,7 @@ export function withTicks(questions: Question[], questionId: string, focusIds: s
   );
 }
 
-/** Drops ticks of focuses that don't exist, so such a question shows everywhere instead of nowhere. */
+/** Drops ticks of focuses that don't exist, so a question left with none shows only in All, with the icon for no Focus. */
 export function withoutUnknownFocuses({ questions, focuses }: QuestionsAndFocuses): QuestionsAndFocuses {
   const known = new Set(focuses.map(focus => focus.id));
   return {

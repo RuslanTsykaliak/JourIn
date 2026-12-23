@@ -34,7 +34,7 @@ export default function QuestionFocusButton({
   onMenuOpenChange,
 }: QuestionFocusButtonProps) {
   const names = focuses.filter(focus => ticks.includes(focus.id)).map(focus => focus.name);
-  const hint = names.length > 0 ? `Focus: ${names.join(', ')}` : 'No focus: shown everywhere';
+  const hint = names.length > 0 ? `Focus: ${names.join(', ')}` : 'No focus: shown only in All';
   return (
     <FocusMenu
       buttonId={focusButtonId(questionId)}

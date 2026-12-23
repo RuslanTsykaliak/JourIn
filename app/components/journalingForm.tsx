@@ -40,6 +40,8 @@ export interface QuestionFocusMenus {
 
 /** The "Add question" button of an empty focus. */
 const ADD_FIRST_QUESTION_ID = 'add-first-question';
+/** The message of an empty focus, which also describes the focus switch to screen readers. */
+export const EMPTY_FOCUS_MESSAGE_ID = 'empty-focus-message';
 const cardId = (questionId: string) => `card-of-${questionId}`;
 
 interface JournalingFormProps {
@@ -53,6 +55,8 @@ interface JournalingFormProps {
   onFieldRemoved?: (fieldName: string) => void;
   /** The questions the open focus shows. The others are only hidden: they keep their text and place. Default: all. */
   shownIds?: string[];
+  /** Opens All, from the message of an empty focus. */
+  onShowAll?: () => void;
   /** A drag ended. Its click never reaches the page, so an open menu has to be closed here. */
   onDragFinished?: () => void;
   /** Without it the cards have no focus icon. */
@@ -234,6 +238,7 @@ export default function JournalingForm({
   setAdditionalFields,
   onFieldRemoved,
   shownIds,
+  onShowAll,
   onDragFinished,
   focusMenus,
 }: JournalingFormProps) {
@@ -288,6 +293,12 @@ export default function JournalingForm({
       focusAfterRenderRef.current = next ? focusButtonId(next.id) : FOCUS_SWITCH_ID;
     }
     focusMenus?.onOpenChange(id, open);
+  };
+
+  /** The button goes away with the message, so the keyboard moves to the switch, which then says "All". */
+  const handleShowAll = () => {
+    focusAfterRenderRef.current = FOCUS_SWITCH_ID;
+    onShowAll?.();
   };
 
   const handleResetTitle = (id: string) => {
@@ -384,15 +395,26 @@ export default function JournalingForm({
           {/* Only once the questions are there, so the message never flashes while they load. */}
           {items.length > 0 && shownItems.length === 0 && (
             <div className="flex flex-col items-center gap-4 py-8">
-              <p className="text-lg xs:text-xl text-gray-300">No questions in this focus yet</p>
-              <button
-                id={ADD_FIRST_QUESTION_ID}
-                type="button"
-                onClick={() => handleAddField(items[items.length - 1].id)}
-                className="min-h-11 rounded-md bg-indigo-600 px-5 text-lg font-medium text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-800 focus-visible:ring-indigo-400"
-              >
-                Add question
-              </button>
+              <p id={EMPTY_FOCUS_MESSAGE_ID} className="text-lg xs:text-xl text-center text-gray-300">
+                No questions in this focus yet. To add one you already have, go to All and tap ○ next to it.
+              </p>
+              <div className="flex flex-wrap justify-center gap-3">
+                <button
+                  id={ADD_FIRST_QUESTION_ID}
+                  type="button"
+                  onClick={() => handleAddField(items[items.length - 1].id)}
+                  className="min-h-11 rounded-md bg-indigo-600 px-5 text-lg font-medium text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-800 focus-visible:ring-indigo-400"
+                >
+                  Add question
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShowAll}
+                  className="min-h-11 rounded-md border border-gray-400 px-5 text-lg font-medium text-gray-100 hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-800 focus-visible:ring-indigo-400"
+                >
+                  Show all questions
+                </button>
+              </div>
             </div>
           )}
           {/* End */}

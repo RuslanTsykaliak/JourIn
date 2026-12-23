@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import type { DragEndEvent } from '@dnd-kit/core';
 import PromptInputSection from '../app/components/promptInputSection';
 import { DEFAULT_QUESTION_TITLES } from '@/modules/reflection/domain/question';
-import { answerField, cardIds, CAREER, focusIcon, focusSwitch, JOB, setUpFocusPage, switchFocus } from './test-utils';
+import { answerField, cardIds, CAREER, EMPTY_FOCUS_MESSAGE, focusIcon, focusSwitch, JOB, setUpFocusPage, switchFocus } from './test-utils';
 
 jest.mock('next-auth/react', () => ({ ...jest.requireActual('next-auth/react'), useSession: jest.fn() }));
 
@@ -26,16 +26,16 @@ jest.mock('@dnd-kit/core', () => {
 const drag = (active: string, over: string) => act(async () => endDrag({ active: { id: active }, over: { id: over } } as DragEndEvent));
 
 const DEFAULT_CARDS = ['whatWentWell', 'whatILearned', 'whatWouldDoDifferently', 'nextStep'];
-const HINT = /^Tap ○ next to a question/;
-const EMPTY = 'No questions in this focus yet';
+/** Every default question in Career Capital, with some of them changed. */
+const inCareer = (changes: Record<string, string[]> = {}) => ({ ...Object.fromEntries(DEFAULT_CARDS.map(id => [id, [CAREER.id]])), ...changes });
 const savedOrder = () => JSON.parse(localStorage.getItem('jourin_dnd_order') ?? 'null');
 const letSavesFire = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });
 
-/** Waits for the cards too: the form draws them just after the switch. */
+/** Waits for the cards or the empty message too: the form draws those just after the switch. */
 async function open() {
   render(<PromptInputSection onPromptGenerated={jest.fn()} />);
   await screen.findByRole('button', { name: /^Focus:/ });
-  await waitFor(() => expect(cardIds()).not.toEqual([]));
+  await waitFor(() => expect(cardIds().length > 0 || screen.queryByText(EMPTY_FOCUS_MESSAGE) !== null).toBe(true));
 }
 
 describe('Questions in a focus', () => {
@@ -47,7 +47,7 @@ describe('Questions in a focus', () => {
 
   it('A new question joins the open focus', async () => {
     const user = userEvent.setup();
-    const server = setUpFocusPage({ mode: 'signed-in', focuses: [CAREER, JOB], ticks: { nextStep: [CAREER.id] }, open: CAREER.id });
+    const server = setUpFocusPage({ mode: 'signed-in', focuses: [CAREER, JOB], ticks: inCareer(), open: CAREER.id });
     await open();
 
     await user.click(screen.getByRole('button', { name: 'Add question below "What went well today?"' }));
@@ -68,19 +68,30 @@ describe('Questions in a focus', () => {
     expect(server.data.questions.find(q => q.id === cardIds()[1])?.focuses).toEqual([]);
   });
 
-  it('The hint goes away when the focus gets its first question', async () => {
+  it('The message goes away when the focus gets its first question', async () => {
     const user = userEvent.setup();
-    setUpFocusPage({ focuses: [CAREER], open: CAREER.id });
+    setUpFocusPage({ focuses: [CAREER, JOB], open: CAREER.id });
     await open();
-    expect(screen.getByText(HINT)).toBeInTheDocument();
+    expect(screen.getByText(EMPTY_FOCUS_MESSAGE)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Add question below "What went well today?"' }));
+    // A new question.
+    await user.click(screen.getByRole('button', { name: 'Add question' }));
+    expect(cardIds()).toHaveLength(1);
+    expect(screen.queryByText(EMPTY_FOCUS_MESSAGE)).not.toBeInTheDocument();
 
-    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    // One the user already has, the way the message says it.
+    await switchFocus(user, 'Career Capital', 'Job search');
+    expect(screen.getByText(EMPTY_FOCUS_MESSAGE)).toBeInTheDocument();
+    await switchFocus(user, 'Job search', 'All');
+    await user.click(focusIcon('nextStep'));
+    await user.click(screen.getByRole('checkbox', { name: 'Job search' }));
+    await switchFocus(user, 'All', 'Job search');
+    expect(cardIds()).toEqual(['nextStep']);
+    expect(screen.queryByText(EMPTY_FOCUS_MESSAGE)).not.toBeInTheDocument();
   });
 
   it('In a focus, questions are added from the cards and no button follows the last one', async () => {
-    setUpFocusPage({ focuses: [CAREER, JOB], ticks: { nextStep: [JOB.id] }, open: CAREER.id });
+    setUpFocusPage({ focuses: [CAREER, JOB], ticks: inCareer({ nextStep: [JOB.id] }), open: CAREER.id });
     await open();
 
     const names = screen.getAllByRole('button', { name: /^Add question/ }).map(button => button.getAttribute('aria-label'));
@@ -92,7 +103,7 @@ describe('Questions in a focus', () => {
 
   it('Dragging in a focus keeps hidden questions in their place', async () => {
     const user = userEvent.setup();
-    setUpFocusPage({ focuses: [CAREER, JOB], ticks: { whatILearned: [JOB.id] }, own: ['customField_1'], open: CAREER.id });
+    setUpFocusPage({ focuses: [CAREER, JOB], ticks: inCareer({ whatILearned: [JOB.id], customField_1: [CAREER.id] }), own: ['customField_1'], open: CAREER.id });
     // An id of another account in this browser.
     localStorage.setItem('jourin_dnd_order', JSON.stringify([...DEFAULT_CARDS, 'customField_other', 'customField_1']));
     await open();
@@ -105,20 +116,29 @@ describe('Questions in a focus', () => {
     expect(cardIds()).toEqual(['whatWouldDoDifferently', 'whatILearned', 'whatWentWell', 'nextStep', 'customField_1']);
   });
 
-  it('An empty focus shows a message and Add question', async () => {
+  it('An empty focus shows a message, Add question and Show all questions', async () => {
     const user = userEvent.setup();
-    const ticks = Object.fromEntries([...DEFAULT_CARDS, 'customField_1'].map(id => [id, [CAREER.id]]));
-    setUpFocusPage({ focuses: [CAREER, JOB], ticks, own: ['customField_1'], open: CAREER.id });
+    setUpFocusPage({ focuses: [CAREER, JOB], ticks: inCareer(), own: ['customField_1'], open: CAREER.id });
     await open();
-    expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
+    expect(screen.queryByText(EMPTY_FOCUS_MESSAGE)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show all questions' })).not.toBeInTheDocument();
 
     await switchFocus(user, 'Career Capital', 'Job search');
     expect(cardIds()).toEqual([]);
-    expect(screen.getByText(EMPTY)).toBeInTheDocument();
-    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    const message = screen.getByText(EMPTY_FOCUS_MESSAGE);
+    expect(within(message.parentElement!).getAllByRole('button').map(button => button.textContent)).toEqual(['Add question', 'Show all questions']);
 
+    // Show all questions: All opens, is remembered, and the keyboard is on the switch.
+    await user.click(screen.getByRole('button', { name: 'Show all questions' }));
+    expect(cardIds()).toEqual([...DEFAULT_CARDS, 'customField_1']);
+    expect(focusSwitch('All')).toHaveFocus();
+    expect(screen.queryByText(EMPTY_FOCUS_MESSAGE)).not.toBeInTheDocument();
+    expect(localStorage.getItem('jourin_open_focus:guest')).toBeNull();
+
+    // Add question: a new question in this focus, after all the others.
+    await switchFocus(user, 'All', 'Job search');
     await user.click(screen.getByRole('button', { name: 'Add question' }));
-    expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
+    expect(screen.queryByText(EMPTY_FOCUS_MESSAGE)).not.toBeInTheDocument();
     expect(cardIds()).toHaveLength(1);
     const [newId] = cardIds();
     await waitFor(() => expect(document.getElementById(newId)).toHaveFocus());
@@ -129,16 +149,14 @@ describe('Questions in a focus', () => {
 
   it('removing the last question of a focus moves the keyboard to Add question', async () => {
     const user = userEvent.setup();
-    const ticks = Object.fromEntries(DEFAULT_CARDS.map(id => [id, [CAREER.id]]));
-    setUpFocusPage({ focuses: [CAREER, JOB], ticks, open: CAREER.id });
+    setUpFocusPage({ focuses: [CAREER, JOB], ticks: inCareer(), open: JOB.id });
     await open();
-    await switchFocus(user, 'Career Capital', 'Job search');
     await user.click(screen.getByRole('button', { name: 'Add question' }));
     await waitFor(() => expect(cardIds()).toHaveLength(1));
 
     await user.click(screen.getByRole('button', { name: /^Remove question/ }));
 
-    expect(screen.getByText(EMPTY)).toBeInTheDocument();
+    expect(screen.getByText(EMPTY_FOCUS_MESSAGE)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add question' })).toHaveFocus();
   });
 
@@ -147,7 +165,7 @@ describe('Questions in a focus', () => {
     ['is cancelled', () => act(async () => cancelDrag())],
   ])('an open menu closes when a drag %s', async (_case, finishDrag) => {
     const user = userEvent.setup();
-    setUpFocusPage({ focuses: [CAREER, JOB], ticks: { whatILearned: [CAREER.id, JOB.id] }, open: CAREER.id });
+    setUpFocusPage({ focuses: [CAREER, JOB], ticks: inCareer({ whatILearned: [CAREER.id, JOB.id] }), open: CAREER.id });
     await open();
     await user.click(focusSwitch('Career Capital'));
     await finishDrag();
@@ -167,7 +185,7 @@ describe('Questions in a focus', () => {
     ['finger', '[TouchA]'],
   ])('while a %s is pressed elsewhere, the page does not move until the click', async (_case, keys) => {
     const user = userEvent.setup();
-    setUpFocusPage({ focuses: [CAREER, JOB], ticks: { whatILearned: [CAREER.id, JOB.id] }, open: CAREER.id });
+    setUpFocusPage({ focuses: [CAREER, JOB], ticks: inCareer({ whatILearned: [CAREER.id, JOB.id] }), open: CAREER.id });
     await open();
     await user.click(focusIcon('whatILearned'));
     await user.click(screen.getByRole('checkbox', { name: 'Career Capital' }));
@@ -185,7 +203,7 @@ describe('Questions in a focus', () => {
 
   it('removing a question moves to the next shown one, never to a hidden one', async () => {
     const user = userEvent.setup();
-    setUpFocusPage({ focuses: [CAREER, JOB], ticks: { nextStep: [JOB.id] }, own: ['customField_1'], open: CAREER.id });
+    setUpFocusPage({ focuses: [CAREER, JOB], ticks: inCareer({ nextStep: [JOB.id], customField_1: [CAREER.id] }), own: ['customField_1'], open: CAREER.id });
     await open();
 
     await user.click(screen.getByRole('button', { name: /^Remove question/ }));

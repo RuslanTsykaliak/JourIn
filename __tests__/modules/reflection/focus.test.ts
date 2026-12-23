@@ -70,11 +70,11 @@ describe('Focus names', () => {
 });
 
 describe('Ticks', () => {
-  it('a question shows in All, in its focuses, and everywhere without one', () => {
+  it('a question shows in All and in its focuses, and only in All without one', () => {
     const [ticked, free] = withTicks(questions, 'whatWentWell', [CAREER.id, CAREER.id]);
     expect(ticked.focuses).toEqual([CAREER.id]);
     expect([null, CAREER.id, JOB.id].map(id => isShownIn(ticked, id))).toEqual([true, true, false]);
-    expect([null, CAREER.id, JOB.id].map(id => isShownIn(free, id))).toEqual([true, true, true]);
+    expect([null, CAREER.id, JOB.id].map(id => isShownIn(free, id))).toEqual([true, false, false]);
   });
 
   it('a new Own Question can start in a focus; kept ones keep theirs', () => {

@@ -41,9 +41,9 @@ describe('Focus icon', () => {
 
     // One labelled question, not two copies.
     await switchFocus(user, 'All', 'Career Capital');
-    expect(cardIds()).toEqual(DEFAULT_CARDS);
+    expect(cardIds()).toEqual(['whatWentWell', 'nextStep']);
     await switchFocus(user, 'Career Capital', 'Job search');
-    expect(cardIds()).toEqual(['whatWentWell', 'whatILearned', 'whatWouldDoDifferently']);
+    expect(cardIds()).toEqual(['whatWentWell']);
   });
 
   it("The icon hint names the question's focuses", async () => {
@@ -53,7 +53,7 @@ describe('Focus icon', () => {
     for (const [id, title, sign, hint] of [
       ['whatWentWell', 'What went well today?', '◐', 'Focus: Career Capital'],
       ['whatILearned', 'What did I learn today?', '◐', 'Focus: Career Capital, Job search'],
-      ['nextStep', 'What’s my next step?', '○', 'No focus: shown everywhere'],
+      ['nextStep', 'What’s my next step?', '○', 'No focus: shown only in All'],
     ]) {
       const icon = focusIcon(id);
       expect(icon).toHaveAccessibleName(`${title} (${hint})`);
@@ -81,6 +81,8 @@ describe('Focus icon', () => {
     expect(screen.getByRole('button', { name: 'Career Capital' })).toHaveFocus();
     await user.keyboard(' ');
     expect(focusSwitch('Career Capital')).toHaveFocus();
+
+    await switchFocus(user, 'Career Capital', 'All');
 
     // The icon: open, tick with Space; Enter on a checkbox never submits the page's form.
     act(() => focusIcon('nextStep').focus());
@@ -131,12 +133,12 @@ describe('Focus icon', () => {
     expect(box('Job search')).toBeChecked();
     expect(box('Career Capital')).toBeChecked();
     expect(focusSwitch('Career Capital')).toBeInTheDocument();
-    expect(cardIds()).toEqual(DEFAULT_CARDS);
+    expect(cardIds()).toEqual(['nextStep']);
   });
 
   it('A question leaving the open focus hides when the menu closes', async () => {
     const user = userEvent.setup();
-    setUpFocusPage({ focuses: [CAREER, JOB], ticks: { whatILearned: [CAREER.id, JOB.id], nextStep: [CAREER.id, JOB.id] }, open: CAREER.id });
+    setUpFocusPage({ focuses: [CAREER, JOB], ticks: Object.fromEntries(DEFAULT_CARDS.map(id => [id, [CAREER.id, JOB.id]])), open: CAREER.id });
     await open();
 
     await user.click(focusIcon('whatILearned'));
@@ -153,33 +155,36 @@ describe('Focus icon', () => {
     await user.keyboard('{Escape}');
     expect(focusIcon('whatWouldDoDifferently')).toHaveFocus();
     await user.click(focusIcon('whatWentWell'));
-    await user.click(box('Job search'));
+    await user.click(box('Career Capital'));
     await user.click(answerField('whatWouldDoDifferently'));
     expect(cardIds()).toEqual(['whatWouldDoDifferently']);
     expect(answerField('whatWouldDoDifferently')).toHaveFocus();
 
     // No card is left: the switch.
     await user.click(focusIcon('whatWouldDoDifferently'));
-    await user.click(box('Job search'));
+    await user.click(box('Career Capital'));
     await user.keyboard('{Escape}');
     expect(cardIds()).toEqual([]);
     expect(focusSwitch('Career Capital')).toHaveFocus();
   });
 
-  it("Unticking a question's last focus keeps it visible", async () => {
+  it("Unticking a question's last focus leaves it only in All", async () => {
     const user = userEvent.setup();
-    setUpFocusPage({ focuses: [CAREER, JOB], ticks: { whatILearned: [CAREER.id] }, open: CAREER.id });
+    setUpFocusPage({ focuses: [CAREER, JOB], ticks: { whatILearned: [CAREER.id], nextStep: [CAREER.id] }, open: CAREER.id });
     await open();
 
     await user.click(focusIcon('whatILearned'));
     await user.click(box('Career Capital'));
+    expect(cardIds()).toEqual(['whatILearned', 'nextStep']); // still here while the menu is open
     await user.keyboard('{Escape}');
 
-    expect(cardIds()).toEqual(DEFAULT_CARDS);
-    expect(focusIcon('whatILearned')).toHaveFocus();
-    expect(focusIcon('whatILearned')).toHaveAccessibleName(/No focus: shown everywhere/);
+    expect(cardIds()).toEqual(['nextStep']);
+    expect(focusIcon('nextStep')).toHaveFocus();
     await switchFocus(user, 'Career Capital', 'Job search');
-    expect(cardIds()).toContain('whatILearned');
+    expect(cardIds()).toEqual([]);
+    await switchFocus(user, 'Job search', 'All');
+    expect(cardIds()).toEqual(DEFAULT_CARDS);
+    expect(focusIcon('whatILearned')).toHaveAccessibleName('What did I learn today? (No focus: shown only in All)');
   });
 
   it('opening another menu closes the first one', async () => {

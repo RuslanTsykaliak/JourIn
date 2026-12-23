@@ -5,7 +5,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 
 import FocusSwitch from './focusSwitch';
-import JournalingForm from './journalingForm';
+import JournalingForm, { EMPTY_FOCUS_MESSAGE_ID } from './journalingForm';
 import TimeJournalingSection from './timeJournalingSection';
 
 import GeneratePostButton from './generatePostButton';
@@ -51,7 +51,6 @@ interface PromptInputSectionProps {
 
 /** `openMenu` while the focus switch is open. Never a question id: those have no `#`. */
 const SWITCH_MENU = '#switch';
-const FOCUS_HINT_ID = 'focus-hint';
 
 export default function PromptInputSection({
   onPromptGenerated,
@@ -92,8 +91,6 @@ export default function PromptInputSection({
   );
   const hiddenIds = cards.filter(question => !shownIds.includes(question.id)).map(question => question.id);
   const menuQuestion = cards.find(question => question.id === openMenu);
-  // Nothing is in the open focus yet: say how to put a question there. An empty view has its own message.
-  const showFocusHint = openFocusId !== null && shownIds.length > 0 && !cards.some(question => question.focuses.includes(openFocusId));
 
   // --- Data Source: Load on Mount ---
   useEffect(() => {
@@ -358,13 +355,8 @@ export default function PromptInputSection({
             onCreate={questions.createFocus}
             menuOpen={openMenu === SWITCH_MENU}
             onMenuOpenChange={open => changeMenu(SWITCH_MENU, open)}
-            describedBy={showFocusHint ? FOCUS_HINT_ID : undefined}
+            describedBy={shownIds.length === 0 ? EMPTY_FOCUS_MESSAGE_ID : undefined}
           />
-          {showFocusHint && (
-            <p id={FOCUS_HINT_ID} className="mt-1 px-3 text-base text-gray-300">
-              Tap ○ next to a question to choose its focus. Questions with no focus show everywhere.
-            </p>
-          )}
         </div>
       )}
 
@@ -378,6 +370,7 @@ export default function PromptInputSection({
         setAdditionalFields={ids => questions.setOwnQuestionIds(ids, openFocusId === null ? [] : [openFocusId])}
         onFieldRemoved={handleFieldRemoved}
         shownIds={shownIds}
+        onShowAll={() => openFocusById(null)}
         onDragFinished={() => setOpenMenu(null)}
         focusMenus={
           questions.canEditFocuses

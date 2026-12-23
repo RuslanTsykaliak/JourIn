@@ -1,20 +1,23 @@
-// US055: the focus switch above the first question, its hint, and what it shows.
+// US055: the focus switch above the first question, and what a focus shows.
 import React from 'react';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PromptInputSection from '../app/components/promptInputSection';
-import { DEFAULT_QUESTION_TITLES } from '@/modules/reflection/domain/question';
-import { answerField, cardIds, CAREER, focusSwitch, JOB, setUpFocusPage, switchFocus } from './test-utils';
+import { answerField, cardIds, CAREER, EMPTY_FOCUS_MESSAGE, focusIcon, focusSwitch, JOB, setUpFocusPage, switchFocus } from './test-utils';
 
 jest.mock('next-auth/react', () => ({ ...jest.requireActual('next-auth/react'), useSession: jest.fn() }));
 
 const DEFAULT_CARDS = ['whatWentWell', 'whatILearned', 'whatWouldDoDifferently', 'nextStep'];
-const HINT = 'Tap ○ next to a question to choose its focus. Questions with no focus show everywhere.';
+/** Career Capital has two questions, Job search has one, and whatWouldDoDifferently has no focus. */
+const TICKS = { whatWentWell: [CAREER.id], whatILearned: [CAREER.id], nextStep: [JOB.id] };
+const timeField = () => screen.getByPlaceholderText(/^Select a time range/);
+const goalField = () => screen.getByPlaceholderText(/^What's your goal\?/);
 
 const page = () => <PromptInputSection onPromptGenerated={jest.fn()} />;
 async function open() {
   const view = render(page());
-  await screen.findByText(DEFAULT_QUESTION_TITLES.whatILearned);
+  // The cards, or the message of an empty focus.
+  await waitFor(() => expect(cardIds().length > 0 || screen.queryByText(EMPTY_FOCUS_MESSAGE) !== null).toBe(true));
   return view;
 }
 const letSavesFire = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });
@@ -35,7 +38,7 @@ describe('Focus switch', () => {
 
   it('The switch shows the current focus and lists All, focuses and New focus', async () => {
     const user = userEvent.setup();
-    setUpFocusPage({ focuses: [CAREER, JOB], ticks: { nextStep: [JOB.id] }, open: CAREER.id });
+    setUpFocusPage({ focuses: [CAREER, JOB], ticks: TICKS, open: CAREER.id });
     await open();
 
     const button = focusSwitch('Career Capital');
@@ -49,24 +52,24 @@ describe('Focus switch', () => {
     const rows = within(button.parentElement!).getAllByRole('button').slice(1);
     expect(rows.map(row => row.textContent)).toEqual(['All', 'Career Capital', 'Job search', '+ New focus']);
     expect(rows.map(row => row.getAttribute('aria-current'))).toEqual([null, 'true', null, null]);
-    expect(cardIds()).toEqual(['whatWentWell', 'whatILearned', 'whatWouldDoDifferently']);
+    expect(cardIds()).toEqual(['whatWentWell', 'whatILearned']);
 
     await user.click(rows[2]);
     expect(focusSwitch('Job search')).toHaveFocus();
     expect(screen.queryByRole('button', { name: '+ New focus' })).not.toBeInTheDocument();
-    expect(cardIds()).toEqual(DEFAULT_CARDS);
+    expect(cardIds()).toEqual(['nextStep']);
   });
 
   it.each(['guest', 'signed-in'] as const)('The last focus is remembered after a reload (%s)', async mode => {
     const user = userEvent.setup();
-    setUpFocusPage({ mode, focuses: [CAREER, JOB], ticks: { nextStep: [JOB.id] } });
+    setUpFocusPage({ mode, focuses: [CAREER, JOB], ticks: TICKS });
     await open();
     await switchFocus(user, 'All', 'Career Capital');
     cleanup();
 
     const again = await open();
     expect(focusSwitch('Career Capital')).toBeInTheDocument();
-    expect(cardIds()).not.toContain('nextStep');
+    expect(cardIds()).toEqual(['whatWentWell', 'whatILearned']);
     again.unmount();
 
     // A focus that no longer exists: All.
@@ -86,24 +89,44 @@ describe('Focus switch', () => {
     await user.click(focusSwitch('All'));
     expect(menuRows()).toEqual(['All', '+ New focus']);
     expect(cardIds()).toEqual(DEFAULT_CARDS);
-    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    expect(timeField()).toBeVisible();
+    expect(goalField()).toBeVisible();
+    expect(screen.queryByText(EMPTY_FOCUS_MESSAGE)).not.toBeInTheDocument();
   });
 
-  it('A question with no focus shows in every focus', async () => {
+  it.each(['guest', 'signed-in'] as const)('An open focus shows only its own questions (%s)', async mode => {
     const user = userEvent.setup();
-    setUpFocusPage({ focuses: [CAREER, JOB], ticks: { whatWentWell: [CAREER.id], nextStep: [JOB.id] } });
+    setUpFocusPage({ mode, focuses: [CAREER, JOB], ticks: { ...TICKS, whatILearned: [CAREER.id, JOB.id] } });
     await open();
 
     expect(cardIds()).toEqual(DEFAULT_CARDS);
     await switchFocus(user, 'All', 'Career Capital');
-    expect(cardIds()).toEqual(['whatWentWell', 'whatILearned', 'whatWouldDoDifferently']);
+    expect(cardIds()).toEqual(['whatWentWell', 'whatILearned']);
     await switchFocus(user, 'Career Capital', 'Job search');
-    expect(cardIds()).toEqual(['whatILearned', 'whatWouldDoDifferently', 'nextStep']);
+    expect(cardIds()).toEqual(['whatILearned', 'nextStep']);
+    await switchFocus(user, 'Job search', 'All');
+    expect(cardIds()).toEqual(DEFAULT_CARDS);
+  });
+
+  it('A question with no focus shows only in All', async () => {
+    const user = userEvent.setup();
+    // Two ways to have no focus: never in one, or only in one that does not exist.
+    setUpFocusPage({ focuses: [CAREER, JOB], ticks: { ...TICKS, whatILearned: ['focus_gone'] }, open: CAREER.id });
+    await open();
+
+    expect(cardIds()).toEqual(['whatWentWell']);
+    await switchFocus(user, 'Career Capital', 'Job search');
+    expect(cardIds()).toEqual(['nextStep']);
+    await switchFocus(user, 'Job search', 'All');
+    expect(cardIds()).toEqual(DEFAULT_CARDS);
+    for (const id of ['whatILearned', 'whatWouldDoDifferently']) {
+      expect(focusIcon(id)).toHaveAccessibleName(/\(No focus: shown only in All\)$/);
+    }
   });
 
   it('Switching focus keeps typed text', async () => {
     const user = userEvent.setup();
-    setUpFocusPage({ focuses: [CAREER, JOB], ticks: { whatWentWell: [CAREER.id], nextStep: [JOB.id] }, open: CAREER.id });
+    setUpFocusPage({ focuses: [CAREER, JOB], ticks: { ...TICKS, whatILearned: [CAREER.id, JOB.id] }, open: CAREER.id });
     await open();
     await user.type(answerField('whatWentWell'), 'Shipped it');
     await user.type(answerField('whatILearned'), 'Closures');
@@ -168,35 +191,22 @@ describe('Focus switch', () => {
     expect(localStorage.getItem('jourin_open_focus:guest')).toBe(focuses[0].id);
   });
 
-  it('A new focus shows the hint about choosing a focus', async () => {
+  it('A new focus says how to add questions', async () => {
     const user = userEvent.setup();
     setUpFocusPage();
     await open();
-    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    expect(screen.queryByText(EMPTY_FOCUS_MESSAGE)).not.toBeInTheDocument();
 
     await createFocus(user, 'All', 'Career Capital');
 
-    expect(screen.getByText(HINT)).toBeInTheDocument();
-    expect(focusSwitch('Career Capital')).toHaveAccessibleDescription(HINT);
-    await switchFocus(user, 'Career Capital', 'All');
-    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
-  });
-
-  it('Time Journaling and Goal show in every focus', async () => {
-    const user = userEvent.setup();
-    setUpFocusPage({ focuses: [CAREER, JOB], ticks: Object.fromEntries(DEFAULT_CARDS.map(id => [id, [CAREER.id]])) });
-    await open();
-    const shown = () => [
-      screen.queryByPlaceholderText(/^Select a time range/) !== null,
-      screen.queryByPlaceholderText(/^What's your goal\?/) !== null,
-    ];
-
-    expect(shown()).toEqual([true, true]);
-    await switchFocus(user, 'All', 'Career Capital');
-    expect(shown()).toEqual([true, true]);
-    await switchFocus(user, 'Career Capital', 'Job search'); // no question cards at all
     expect(cardIds()).toEqual([]);
-    expect(shown()).toEqual([true, true]);
+    expect(screen.getByText(EMPTY_FOCUS_MESSAGE)).toBeInTheDocument();
+    // The keyboard is on the switch, so screen readers read the message with it.
+    expect(focusSwitch('Career Capital')).toHaveFocus();
+    expect(focusSwitch('Career Capital')).toHaveAccessibleDescription(EMPTY_FOCUS_MESSAGE);
+    await switchFocus(user, 'Career Capital', 'All');
+    expect(screen.queryByText(EMPTY_FOCUS_MESSAGE)).not.toBeInTheDocument();
+    expect(focusSwitch('All')).not.toHaveAttribute('aria-describedby');
   });
 
   it("A guest's focuses are kept in the browser", async () => {
@@ -241,21 +251,26 @@ describe('Focus switch', () => {
     expect(localStorage.getItem('jourin_focuses')).toBe(guestFocuses);
   });
 
-  it('the switch is hidden when the questions could not be loaded', async () => {
+  it('the switch is gone and nothing is hidden when the questions could not be loaded', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     setUpFocusPage({ mode: 'signed-in', focuses: [CAREER], open: CAREER.id });
     global.fetch = jest.fn(async () => ({ ok: false, status: 500, json: async () => ({}) })) as unknown as typeof fetch;
+    const expectAll = () => {
+      expect(screen.queryByRole('button', { name: /^Focus:/ })).not.toBeInTheDocument();
+      expect(cardIds()).toEqual(DEFAULT_CARDS);
+      expect(timeField()).toBeVisible();
+      expect(goalField()).toBeVisible();
+    };
     await open();
-    expect(screen.queryByRole('button', { name: /^Focus:/ })).not.toBeInTheDocument();
+    expectAll();
     cleanup();
 
     // A guest whose stored question list can't be read.
-    setUpFocusPage({ focuses: [CAREER] });
+    setUpFocusPage({ focuses: [CAREER], open: CAREER.id });
     localStorage.removeItem('jourin_questions');
     localStorage.setItem('jourin_additional_fields', 'not json');
     await open();
-    expect(screen.queryByRole('button', { name: /^Focus:/ })).not.toBeInTheDocument();
-    expect(cardIds()).toEqual(DEFAULT_CARDS);
+    expectAll();
     jest.restoreAllMocks();
   });
 
