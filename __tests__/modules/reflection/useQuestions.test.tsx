@@ -103,6 +103,60 @@ describe('useQuestions', () => {
     expect(saves).toEqual([]);
   });
 
+  describe('switching from account A to B while A is still on its way', () => {
+    const dataOf = (title: string, focuses: QuestionsAndFocuses['focuses']): QuestionsAndFocuses => ({
+      questions: questionsFromLegacy({ nextStep: title }, null),
+      focuses,
+    });
+    const B = dataOf('From B', [JOB]);
+
+    /** Starts loading A, then loads B completely. The caller ends A's load. */
+    async function loadBBeforeA() {
+      let endA!: { resolve: (data: QuestionsAndFocuses) => void; reject: (error: Error) => void };
+      server.load
+        .mockReturnValueOnce(new Promise((resolve, reject) => (endA = { resolve, reject })))
+        .mockResolvedValueOnce(B);
+      const { result } = render('authenticated');
+      let loadedA!: ReturnType<typeof result.current.load>;
+      act(() => void (loadedA = result.current.load()));
+      await act(async () => void (await result.current.load()));
+      return { result, endA, loadedA };
+    }
+
+    it("a late load of A is ignored", async () => {
+      const { result, endA, loadedA } = await loadBBeforeA();
+
+      await act(async () => endA.resolve(dataOf('From A', [CAREER])));
+
+      expect(await loadedA).toBeNull();
+      expect(result.current.questions).toEqual(B.questions);
+      expect(result.current.focuses).toEqual([JOB]);
+    });
+
+    it("a late failed load of A says nothing about B's questions", async () => {
+      const { result, endA } = await loadBBeforeA();
+
+      await act(async () => endA.reject(new Error('offline')));
+
+      expect(result.current).toMatchObject({ loadFailed: false, canEditFocuses: true, focuses: [JOB] });
+    });
+
+    it("a late confirmation of A's save does not count for B", async () => {
+      server.load.mockResolvedValueOnce(dataOf('From A', [CAREER])).mockResolvedValueOnce(B);
+      const { result } = await signedIn();
+      act(() => result.current.setTicks('nextStep', [CAREER.id]));
+      await debounced();
+      await act(async () => void (await result.current.load())); // B
+      await saves[0].finish();
+
+      act(() => result.current.setTitle('whatWentWell', 'Wins'));
+      await debounced();
+      // Compared with B's own list, a title edit changes no focus.
+      expect(saves[1].data.focuses).toEqual([JOB]);
+      expect(saves[1].changes).toBeNull();
+    });
+  });
+
   it('two focuses made in one event both count, and the second same name is refused', async () => {
     const { result } = await signedIn();
     act(() => {
