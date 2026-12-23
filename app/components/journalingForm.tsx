@@ -38,6 +38,8 @@ export interface QuestionFocusMenus {
   onCreate: (questionId: string, name: string) => CreateFocusResult;
 }
 
+/** The "Add question" button of an empty focus. */
+const ADD_FIRST_QUESTION_ID = 'add-first-question';
 const cardId = (questionId: string) => `card-of-${questionId}`;
 
 interface JournalingFormProps {
@@ -236,7 +238,8 @@ export default function JournalingForm({
   focusMenus,
 }: JournalingFormProps) {
   const { showReward } = useReward();
-  // Id of the element to focus once the list has re-rendered: an answer field, a focus icon or the focus switch.
+  // Id of the element to focus once the list has re-rendered: an answer field, a focus icon,
+  // the focus switch or the "Add question" button of an empty focus.
   const focusAfterRenderRef = useRef<string | null>(null);
   // Every question card, also the hidden ones, so no question ever drops out of the saved order.
   const [items, setItems] = useState<SortableItem[]>([]);
@@ -296,7 +299,7 @@ export default function JournalingForm({
     // A question with an answer is removed only after the user confirms; nothing changes on cancel.
     if (hasAnswer(journalEntries, fieldName) && !window.confirm('Delete this question and its answer?')) return;
     const index = shownItems.findIndex(item => item.id === fieldName);
-    focusAfterRenderRef.current = shownItems[index - 1]?.id ?? shownItems[index + 1]?.id ?? null;
+    focusAfterRenderRef.current = shownItems[index - 1]?.id ?? shownItems[index + 1]?.id ?? ADD_FIRST_QUESTION_ID;
     setAdditionalFields(additionalFields.filter(field => field !== fieldName));
     const newEntries = { ...journalEntries };
     delete newEntries[fieldName];
@@ -383,6 +386,7 @@ export default function JournalingForm({
             <div className="flex flex-col items-center gap-4 py-8">
               <p className="text-lg xs:text-xl text-gray-300">No questions in this focus yet</p>
               <button
+                id={ADD_FIRST_QUESTION_ID}
                 type="button"
                 onClick={() => handleAddField(items[items.length - 1].id)}
                 className="min-h-11 rounded-md bg-indigo-600 px-5 text-lg font-medium text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-800 focus-visible:ring-indigo-400"

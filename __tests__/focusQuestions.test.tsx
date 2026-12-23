@@ -5,18 +5,20 @@ import userEvent from '@testing-library/user-event';
 import type { DragEndEvent } from '@dnd-kit/core';
 import PromptInputSection from '../app/components/promptInputSection';
 import { DEFAULT_QUESTION_TITLES } from '@/modules/reflection/domain/question';
-import { cardIds, CAREER, focusSwitch, JOB, setUpFocusPage, switchFocus } from './test-utils';
+import { answerField, cardIds, CAREER, focusIcon, focusSwitch, JOB, setUpFocusPage, switchFocus } from './test-utils';
 
 jest.mock('next-auth/react', () => ({ ...jest.requireActual('next-auth/react'), useSession: jest.fn() }));
 
 // jsdom has no layout to drag in, so the test ends the drag itself.
 let endDrag: (event: DragEndEvent) => void;
+let cancelDrag: () => void;
 jest.mock('@dnd-kit/core', () => {
   const actual = jest.requireActual('@dnd-kit/core');
   return {
     ...actual,
     DndContext: (props: React.ComponentProps<typeof actual.DndContext>) => {
       endDrag = props.onDragEnd;
+      cancelDrag = props.onDragCancel;
       return <actual.DndContext {...props} />;
     },
   };
@@ -123,6 +125,62 @@ describe('Questions in a focus', () => {
     expect(savedOrder()).toEqual([...DEFAULT_CARDS, 'customField_1', newId]);
     await switchFocus(user, 'Job search', 'All');
     expect(cardIds()).toEqual([...DEFAULT_CARDS, 'customField_1', newId]);
+  });
+
+  it('removing the last question of a focus moves the keyboard to Add question', async () => {
+    const user = userEvent.setup();
+    const ticks = Object.fromEntries(DEFAULT_CARDS.map(id => [id, [CAREER.id]]));
+    setUpFocusPage({ focuses: [CAREER, JOB], ticks, open: CAREER.id });
+    await open();
+    await switchFocus(user, 'Career Capital', 'Job search');
+    await user.click(screen.getByRole('button', { name: 'Add question' }));
+    await waitFor(() => expect(cardIds()).toHaveLength(1));
+
+    await user.click(screen.getByRole('button', { name: /^Remove question/ }));
+
+    expect(screen.getByText(EMPTY)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add question' })).toHaveFocus();
+  });
+
+  it.each([
+    ['ends', () => drag('whatWentWell', 'whatWentWell')],
+    ['is cancelled', () => act(async () => cancelDrag())],
+  ])('an open menu closes when a drag %s', async (_case, finishDrag) => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses: [CAREER, JOB], ticks: { whatILearned: [CAREER.id, JOB.id] }, open: CAREER.id });
+    await open();
+    await user.click(focusSwitch('Career Capital'));
+    await finishDrag();
+    expect(focusSwitch('Career Capital')).toHaveAttribute('aria-expanded', 'false');
+
+    // The icon's menu too. Its card hides then, and the keyboard goes to the next card.
+    await user.click(focusIcon('whatILearned'));
+    await user.click(screen.getByRole('checkbox', { name: 'Career Capital' }));
+    await finishDrag();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(cardIds()).toEqual(['whatWentWell', 'whatWouldDoDifferently', 'nextStep']);
+    expect(focusIcon('whatWouldDoDifferently')).toHaveFocus();
+  });
+
+  it.each([
+    ['mouse', '[MouseLeft]'],
+    ['finger', '[TouchA]'],
+  ])('while a %s is pressed elsewhere, the page does not move until the click', async (_case, keys) => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses: [CAREER, JOB], ticks: { whatILearned: [CAREER.id, JOB.id] }, open: CAREER.id });
+    await open();
+    await user.click(focusIcon('whatILearned'));
+    await user.click(screen.getByRole('checkbox', { name: 'Career Capital' }));
+    const target = answerField('nextStep');
+    // At `mouseup` the keyboard focus has already moved, but the click has not happened yet.
+    const atRelease: { moved: boolean; cards: string[] }[] = [];
+    target.addEventListener('mouseup', () => atRelease.push({ moved: document.activeElement === target, cards: cardIds() }));
+
+    await user.pointer({ keys, target });
+
+    expect(atRelease).toEqual([{ moved: true, cards: DEFAULT_CARDS }]);
+    expect(cardIds()).toEqual(['whatWentWell', 'whatWouldDoDifferently', 'nextStep']);
+    expect(target).toHaveFocus();
   });
 
   it('removing a question moves to the next shown one, never to a hidden one', async () => {
