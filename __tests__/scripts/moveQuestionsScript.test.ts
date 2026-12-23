@@ -3,7 +3,7 @@
 // It runs in a copy in a temporary folder, with a dummy .env and an address where nothing listens, so no real
 // .env or database can be reached. Copied, never linked: Node would follow a link back to this folder.
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -32,7 +32,13 @@ describe('move-questions script', () => {
     cpSync(path.join(REPO, 'scripts/move-questions.ts'), path.join(folder, 'scripts/move-questions.ts'));
     cpSync(path.join(REPO, 'modules/reflection'), path.join(folder, 'modules/reflection'), { recursive: true });
     cpSync(path.join(REPO, 'app/generated/prisma'), path.join(folder, 'app/generated/prisma'), { recursive: true });
-    // Where the generated Prisma client looks for it.
+    // `prisma generate` writes the path of .env into the client only when a .env exists at that moment. Always
+    // set it in the copy, so this test says the same on every machine.
+    const client = path.join(folder, 'app/generated/prisma/index.js');
+    const envPaths = /"relativeEnvPaths": \{[^{}]*\}/;
+    const code = readFileSync(client, 'utf8');
+    if (!envPaths.test(code)) throw new Error('The generated client has no relativeEnvPaths any more: check how it finds .env');
+    writeFileSync(client, code.replace(envPaths, '"relativeEnvPaths": { "rootEnvPath": null, "schemaEnvPath": "../../../.env" }'));
     writeFileSync(path.join(folder, '.env'), `DATABASE_URL="${DUMMY_URL}"\n`);
   });
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
