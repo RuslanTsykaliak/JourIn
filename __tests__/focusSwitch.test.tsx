@@ -132,6 +132,8 @@ describe('Focus switch', () => {
       ['x'.repeat(31), 'Use 30 characters or fewer.'],
       ['all', 'All is already used. Choose another name.'],
       [' JOB  search ', 'You already have a focus called Job search.'],
+      ['job.search', 'You already have a focus called Job search.'],
+      ['...', 'Give your focus a name.'],
     ]) {
       await user.clear(field);
       await user.type(field, text);

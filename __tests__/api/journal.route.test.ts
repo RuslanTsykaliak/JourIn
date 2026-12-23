@@ -119,6 +119,8 @@ describe('POST /api/journal', () => {
     ['too long', 'x'.repeat(31)],
     ['longer than an answer', 'x'.repeat(MAX_ANSWER_LENGTH + 1)],
     ['All', 'All'],
+    ['All with dots', 'A.l.l'],
+    ['only dots', '...'],
     ['a number', 7],
     ['null', null],
     ['an object', { name: 'Career Capital' }],

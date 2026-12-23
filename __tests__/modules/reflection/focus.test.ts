@@ -28,7 +28,11 @@ describe('Focus names', () => {
     ['the same name', 'Job search', { reason: 'duplicate', existing: 'Job search' }],
     ['the same name in another case', 'JOB SEARCH', { reason: 'duplicate', existing: 'Job search' }],
     ['the same name with other spaces', '  Job   search ', { reason: 'duplicate', existing: 'Job search' }],
-    ['the same name without spaces', 'jobsearch', { reason: 'duplicate', existing: 'Job search' }],
+    ['the same name without spaces', 'Jobsearch', { reason: 'duplicate', existing: 'Job search' }],
+    ['the same name with a dot', 'job.search', { reason: 'duplicate', existing: 'Job search' }],
+    ['All with dots', 'A.l.l', { reason: 'all' }],
+    ['only dots', '...', { reason: 'empty' }],
+    ['only dots and spaces', ' . . ', { reason: 'empty' }],
   ])('A duplicate or empty focus name is refused (%s)', (_case, text, problem) => {
     expect(checkFocusName(text, [CAREER, JOB])).toEqual({ ok: false, ...problem });
   });
@@ -38,6 +42,11 @@ describe('Focus names', () => {
     expect(checkFocusName('x', []).ok).toBe(true);
     expect(checkFocusName('x'.repeat(30), []).ok).toBe(true);
     expect(checkFocusName('🚀'.repeat(30), []).ok).toBe(true); // characters, not code units
+  });
+
+  it('keeps a name as typed, dots included, and finds it again without them', () => {
+    expect(checkFocusName(' Node.js ', [])).toEqual({ ok: true, name: 'Node.js' });
+    expect(checkFocusName('nodejs', [{ id: 'focus_3', name: 'Node.js' }])).toEqual({ ok: false, reason: 'duplicate', existing: 'Node.js' });
   });
 
   it('allows at most 100 focuses', () => {
@@ -54,6 +63,8 @@ describe('Focus names', () => {
   it('checks one name on its own for the server', () => {
     expect(isFocusName('Career Capital')).toBe(true);
     expect(isFocusName('All')).toBe(false);
+    expect(isFocusName('A.l.l')).toBe(false);
+    expect(isFocusName('...')).toBe(false);
     expect(isFocusName('x'.repeat(31))).toBe(false);
   });
 });

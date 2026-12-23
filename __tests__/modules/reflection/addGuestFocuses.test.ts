@@ -35,6 +35,15 @@ describe('addGuestFocuses', () => {
     expect(addGuestFocuses(merged, guest)).toEqual(merged);
   });
 
+  it('compares names ignoring dots too, and a name of only dots matches nothing', () => {
+    const questions = questionsFromLegacy(null, null);
+    const merged = addGuestFocuses(
+      { questions, focuses: [{ id: 'focus_s1', name: 'Job search' }, { id: 'focus_s2', name: '..' }] },
+      { questions, focuses: [{ id: 'focus_g1', name: 'job.search' }, { id: 'focus_g2', name: '...' }] }
+    );
+    expect(merged.focuses.map(focus => focus.id)).toEqual(['focus_s1', 'focus_s2', 'focus_g2']);
+  });
+
   it('stops at 100 focuses, and such a question shows everywhere', () => {
     const full = { ...server, focuses: Array.from({ length: MAX_FOCUSES }, (_, i) => ({ id: `focus_${i}`, name: `Focus ${i}` })) };
     const guest: QuestionsAndFocuses = {

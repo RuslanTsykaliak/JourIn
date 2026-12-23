@@ -13,9 +13,10 @@ export const MAX_FOCUSES = 100;
 /** The view with no Focus. Not a Focus, so no Focus may have this name. */
 export const ALL_QUESTIONS = 'All';
 
-/** Names are compared ignoring case and every space: "Job search" and "jobsearch" are the same name. */
-const comparable = (name: string) => name.normalize('NFC').replace(/\s+/g, '').toLowerCase();
-const sameFocusName = (a: string, b: string) => comparable(a) === comparable(b);
+/** What counts in a name. Case, spaces and dots don't, as in Gmail addresses: "Job search" is also "job.search". */
+const comparable = (name: string) => name.normalize('NFC').replace(/[\s.]+/g, '').toLowerCase();
+/** A name of only dots and spaces is no name, so it never matches another one. */
+const sameFocusName = (a: string, b: string) => comparable(a) !== '' && comparable(a) === comparable(b);
 
 export type FocusNameProblem =
   | { reason: 'empty' }
@@ -28,7 +29,7 @@ export type FocusNameCheck = { ok: true; name: string } | ({ ok: false } & Focus
 /** The trimmed name, or why it can't be used. `exceptId`: the Focus being renamed, which may keep its own name. */
 export function checkFocusName(text: string, focuses: Focus[], exceptId?: string): FocusNameCheck {
   const name = text.trim();
-  if (name === '') return { ok: false, reason: 'empty' };
+  if (comparable(name) === '') return { ok: false, reason: 'empty' };
   if ([...name].length > MAX_FOCUS_NAME_LENGTH) return { ok: false, reason: 'too-long' };
   if (sameFocusName(name, ALL_QUESTIONS)) return { ok: false, reason: 'all' };
   const others = focuses.filter(focus => focus.id !== exceptId);
