@@ -49,7 +49,7 @@ export default function QuestionFocusButton({
           <span aria-hidden="true">{names.length > 0 ? '◐' : '○'}</span>
           <span
             aria-hidden="true"
-            className="invisible group-hover/focus:visible group-focus-visible/focus:visible pointer-events-none absolute bottom-full left-0 z-10 mb-1 w-max max-w-[calc(100vw-3rem)] rounded-md border border-gray-600 bg-gray-900 px-2 py-1 text-left text-xs font-medium text-gray-100"
+            className="invisible group-hover/focus:visible group-focus-visible/focus:visible pointer-events-none absolute bottom-full left-0 z-10 mb-1 w-max max-w-[calc(100vw-3rem)] rounded-md border border-gray-600 bg-gray-900 px-2 py-1 text-left text-xs font-medium text-gray-100 wrap-anywhere"
           >
             {hint}
           </span>
