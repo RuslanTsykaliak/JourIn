@@ -104,12 +104,7 @@ describe('PromptInputSection', () => {
           whatWouldDoDifferently: '',
           nextStep: '',
         }),
-        expect.objectContaining({
-          whatWentWell: 'What went well today?',
-          whatILearned: 'What did I learn today?',
-          whatWouldDoDifferently: 'What would I do differently?',
-          nextStep: 'What’s my next step?',
-        }),
+        { whatWentWell: 'What went well today?' }, // the answered question only
         expect.any(Function)
       );
     });

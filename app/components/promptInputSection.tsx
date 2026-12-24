@@ -23,6 +23,7 @@ import {
   hiddenAnswerCount,
   MAX_ANSWER_LENGTH,
   normalizeDraft,
+  onlyAnswered,
   validateEntry,
 } from '@/modules/reflection/domain/entry';
 import type { SubmitEntryResult } from '@/modules/reflection/application/submitEntry';
@@ -255,7 +256,7 @@ export default function PromptInputSection({
     }
 
     // Without the focus: the Post Prompt and jourIn AI never get it. It is added for saving only.
-    const entry: JournalEntries = { ...answers, userGoal };
+    const entry: JournalEntries = { ...onlyAnswered(answers), userGoal };
     let prompt: string;
     try {
       // An empty template means the default one, as on the server.

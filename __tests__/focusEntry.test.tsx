@@ -214,6 +214,34 @@ describe('An entry written in a focus', () => {
     expect(line()).toBe('Includes 1 answer hidden by this focus.');
   });
 
+  it.each(['guest', 'signed-in'] as const)('A new entry stores only the answered questions (%s)', async mode => {
+    const server = setUpFocusPage({
+      mode, own: ['customField_1', 'customField_2'],
+      titles: { customField_1_title: 'Exercise?', customField_2_title: 'Reading?' },
+      draft: { nextStep: 'Apply', customField_1: 'Ran 5k', customField_2: ' ' },
+    });
+    await open();
+    localStorage.setItem('jourin_prompt_template', '[{{whatILearned}}]{{journalEntries}}');
+    cleanup();
+    await open();
+    generate();
+
+    const entries = () => (mode === 'guest' ? guestEntries() : server.entries);
+    await waitFor(() => expect(entries()).toHaveLength(1));
+    const [entry] = entries();
+    expect(entry).toMatchObject({ nextStep: 'Apply', customField_1: 'Ran 5k', customField_1_title: 'Exercise?' });
+    expect(entry.customTitles).toEqual({ nextStep: 'What’s my next step?', customField_1_title: 'Exercise?' });
+    expect(JSON.stringify(entry)).not.toMatch(/Reading|customField_2/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Show prompt' }));
+    expect(screen.getByText(/^\[\]What’s my next step\?: Apply/)).toHaveTextContent('Exercise?: Ran 5k');
+    // The fields and the draft keep every title.
+    await letSavesFire();
+    expect(JSON.parse(localStorage.getItem('jourin_current_draft')!)).toMatchObject({
+      customField_1_title: 'Exercise?', customField_2_title: 'Reading?',
+    });
+    expect(cardIds()).toEqual(expect.arrayContaining(['customField_1', 'customField_2']));
+  });
+
   it('No line shows when no answer is hidden', async () => {
     const user = userEvent.setup();
     setUpFocusPage({ focuses, ticks: TICKS, open: CAREER.id, draft: { whatWentWell: 'Shipped it', nextStep: '   ', timeJournaling: ' \n' } });

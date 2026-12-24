@@ -134,20 +134,28 @@ export function findTooLongAnswer(
 }
 
 /**
- * Titles stored with the entry: the current question titles plus each extra question's title and answer.
- * Titles of questions that are not on screen are dropped. The history view reads extra questions from
- * here, so the shape must stay as-is until the Reflection Question model replaces it.
+ * What a new entry stores: the answered questions, with the title of each extra one. Default questions stay as
+ * '' when unanswered, so their placeholders in the user's own post template still become empty.
  */
+export function onlyAnswered(answers: JournalEntries): JournalEntries {
+  const next = emptyAnswers();
+  for (const key of Object.keys(answers)) {
+    if (isTitleKey(key) || !hasAnswer(answers, key)) continue;
+    next[key] = answers[key];
+    if (!isDefaultQuestion(key) && titleKey(key) in answers) next[titleKey(key)] = answers[titleKey(key)];
+  }
+  return next;
+}
+
+/** Titles stored with the entry: those of the answered questions on screen. */
 export function entryTitles(answers: JournalEntries, customTitles: CustomTitles, extraKeys: string[]): CustomTitles {
   const titles: CustomTitles = {};
   for (const [key, value] of Object.entries(customTitles)) {
-    if (!isTitleKey(key)) titles[key] = value;
+    if (!isTitleKey(key) && hasAnswer(answers, key)) titles[key] = value;
   }
   for (const key of extraKeys) {
     const title = answers[titleKey(key)];
-    if (typeof title === 'string') titles[titleKey(key)] = title;
-    const value = answers[key];
-    if (typeof value === 'string' && value) titles[key] = value;
+    if (typeof title === 'string' && hasAnswer(answers, key)) titles[titleKey(key)] = title;
   }
   return titles;
 }

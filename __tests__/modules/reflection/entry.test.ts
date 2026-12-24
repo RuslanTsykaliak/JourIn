@@ -4,6 +4,7 @@ import {
   entryTitles,
   hasAnswer,
   normalizeDraft,
+  onlyAnswered,
   questionKeys,
   validateEntry,
   DEFAULT_QUESTION_KEYS,
@@ -112,20 +113,42 @@ describe('normalizeDraft', () => {
 });
 
 describe('entryTitles', () => {
-  it('copies extra question titles and answers into the stored titles', () => {
-    const answers = { ...emptyAnswers(), customField_1: 'Ran 5k', customField_1_title: 'Exercise?' };
-    expect(entryTitles(answers, DEFAULT_QUESTION_TITLES, ['customField_1'])).toMatchObject({
-      whatWentWell: DEFAULT_QUESTION_TITLES.whatWentWell,
+  it('keeps the titles of the answered questions only, and never an answer', () => {
+    const answers = {
+      ...emptyAnswers(), whatWentWell: 'Shipped it', nextStep: ' \n',
+      customField_1: 'Ran 5k', customField_1_title: 'Exercise?', customField_2_title: 'Reading?',
+    };
+    expect(entryTitles(answers, { ...DEFAULT_QUESTION_TITLES, whatWentWell: 'Wins' }, ['customField_1', 'customField_2'])).toEqual({
+      whatWentWell: 'Wins',
       customField_1_title: 'Exercise?',
-      customField_1: 'Ran 5k',
     });
   });
 
   it('drops titles and answers of questions that are not on screen', () => {
-    const answers = { ...emptyAnswers(), customField_old: 'Stale answer', customField_old_title: 'Stale question?' };
+    const answers = { ...emptyAnswers(), nextStep: 'Apply', customField_old: 'Stale answer', customField_old_title: 'Stale question?' };
     const staleServerTitles = { ...DEFAULT_QUESTION_TITLES, customField_gone_title: 'Gone question?' };
     const titles = entryTitles(answers, staleServerTitles, []);
-    expect(titles).toEqual(DEFAULT_QUESTION_TITLES);
+    expect(titles).toEqual({ nextStep: DEFAULT_QUESTION_TITLES.nextStep });
+  });
+});
+
+describe('onlyAnswered', () => {
+  it('A new entry stores only the answered questions', () => {
+    const answers = {
+      ...emptyAnswers(), nextStep: 'Apply', whatILearned: '  ',
+      customField_1: 'Ran 5k', customField_1_title: 'Exercise?',
+      customField_2: ' \n', customField_2_title: 'Reading?', customField_3_title: 'Never touched?',
+    };
+    const before = JSON.stringify(answers);
+    // The default questions stay as '', so {{whatILearned}} in the user's own post template still becomes empty.
+    expect(onlyAnswered(answers)).toEqual({
+      ...emptyAnswers(), nextStep: 'Apply', customField_1: 'Ran 5k', customField_1_title: 'Exercise?',
+    });
+    expect(JSON.stringify(answers)).toBe(before);
+  });
+
+  it('keeps an answer exactly as written', () => {
+    expect(onlyAnswered({ ...emptyAnswers(), nextStep: '  Apply \n' }).nextStep).toBe('  Apply \n');
   });
 });
 
