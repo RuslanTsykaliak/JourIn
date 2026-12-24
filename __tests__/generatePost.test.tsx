@@ -15,6 +15,7 @@ const WRITING = 'Writing your post...';
 const FAILED = "We couldn't write your post.";
 const UNAVAILABLE = "jourIn AI isn't available right now. Open your prompt in another AI chat.";
 const TOO_LONG = 'This reflection is too long for jourIn AI. Open your prompt in another AI chat.';
+const LINKEDIN = 'Copy post and open LinkedIn';
 const SIGN_IN_LINE = 'Sign in to get your post written here';
 
 type Body = Record<string, unknown> & { id: string; timestamp: number; expectedUserId: string; whatWentWell: string };
@@ -218,7 +219,7 @@ describe('Generate Post', () => {
     await settle();
     expect(aiCalls).toEqual([]);
     expect(screen.queryByText(WRITING)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Copy post' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: LINKEDIN })).not.toBeInTheDocument();
     expect(status()).toHaveTextContent('');
   });
 
@@ -259,18 +260,111 @@ describe('Generate Post', () => {
     expect(await screen.findByText(SAVED)).toBeInTheDocument();
   });
 
-  it('Copy post appears only with a post', async () => {
-    const answer = later();
-    generate = () => answer.promise;
-    render(<Home />);
-    await submit('Shipped the fix');
-    await screen.findByText(WRITING);
-    expect(screen.queryByRole('button', { name: 'Copy post' })).not.toBeInTheDocument();
+  describe('Copy post and open LinkedIn', () => {
+    const LINE = 'We copy your post. Paste it on LinkedIn.';
+    const BLOCKED = "We couldn't copy your post. Select it above and copy it yourself.";
+    const link = () => screen.getByRole('link', { name: LINKEDIN });
+    /** Clicks like a user, and says whether our code stopped the browser from opening the link. */
+    function click() {
+      let prevented = true;
+      document.removeEventListener('click', noAnchorNavigation);
+      // On window: after React, before the browser opens the link.
+      window.addEventListener('click', event => { prevented = event.defaultPrevented; event.preventDefault(); }, { once: true });
+      link().click();
+      return prevented;
+    }
+    async function openPost() {
+      render(<Home />);
+      await submit('Shipped the fix');
+      await screen.findByText('An AI post');
+    }
 
-    await act(async () => answer.send(reply(200, { post: 'An AI post' })));
-    fireEvent.click(await screen.findByRole('button', { name: 'Copy post' }));
-    expect(clipboard).toHaveBeenCalledWith('An AI post');
-    expect(await screen.findByText('Copied!')).toBeInTheDocument();
+    it('One click copies the post and opens LinkedIn in a new tab', async () => {
+      await openPost();
+      expect(link()).toHaveAttribute('href', 'https://www.linkedin.com/');
+      expect(link()).toHaveAttribute('target', '_blank');
+      expect(link()).toHaveAttribute('rel', 'noopener noreferrer');
+      expect(link()).toHaveAccessibleDescription(LINE);
+      expect(clipboard).not.toHaveBeenCalled();
+
+      act(() => {
+        expect(click()).toBe(false);
+        // Inside the click: Safari blocks a copy that starts later.
+        expect(clipboard.mock.calls).toEqual([['An AI post']]);
+      });
+      await settle();
+      expect(screen.getByText(LINE)).toBeInTheDocument();
+      expect(screen.queryByText('Copied!')).not.toBeInTheDocument();
+    });
+
+    it('The LinkedIn button appears only with a post', async () => {
+      const answer = later();
+      generate = () => answer.promise;
+      render(<Home />);
+      await submit('Shipped the fix');
+      await screen.findByText(WRITING);
+      expect(screen.queryByRole('link', { name: LINKEDIN })).not.toBeInTheDocument();
+      await act(async () => answer.send(reply(500)));
+      await screen.findByText(FAILED);
+      expect(screen.queryByRole('link', { name: LINKEDIN })).not.toBeInTheDocument();
+      expect(screen.queryByText(LINE)).not.toBeInTheDocument();
+
+      generate = () => reply(200, { post: 'An AI post' });
+      fireEvent.click(screen.getByRole('button', { name: 'Try again to write your post' }));
+      const post = await screen.findByText('An AI post');
+      expect(post.compareDocumentPosition(link())).toBe(Node.DOCUMENT_POSITION_FOLLOWING); // under the post
+      expect(link().closest('form')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Copy post' })).not.toBeInTheDocument();
+    });
+
+    it('The post stays in jourIn after LinkedIn opens', async () => {
+      await openPost();
+      act(() => void click());
+      await settle();
+      expect(screen.getByText('An AI post')).toBeInTheDocument();
+      expect(link()).toBeInTheDocument();
+      expect(aiCalls).toHaveLength(1);
+      expect(sent).toHaveLength(1);
+    });
+
+    it.each([
+      ['the browser refuses', { writeText: jest.fn(() => Promise.reject(new Error('NotAllowedError'))) }],
+      ['there is no clipboard', undefined],
+    ])('When copying is blocked, LinkedIn opens and the page says how to copy (%s)', async (_case, blocked) => {
+      Object.defineProperty(navigator, 'clipboard', { value: blocked, configurable: true });
+      await openPost();
+      jest.useFakeTimers();
+      let prevented = true;
+      act(() => { prevented = click(); });
+      await act(() => jest.advanceTimersByTimeAsync(0));
+      expect(prevented).toBe(false);
+      expect(screen.getByText(BLOCKED)).toBeInTheDocument();
+      expect(screen.queryByText(LINE)).not.toBeInTheDocument();
+      expect(screen.queryByText('Failed to copy')).not.toBeInTheDocument();
+
+      // It waits for the user to come back from LinkedIn, also when they copy the prompt meanwhile.
+      fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }));
+      await act(() => jest.advanceTimersByTimeAsync(60_000));
+      expect(screen.getByText(BLOCKED)).toBeInTheDocument();
+
+      // The next click works.
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: clipboard }, configurable: true });
+      act(() => void click());
+      await act(() => jest.advanceTimersByTimeAsync(0));
+      expect(clipboard).toHaveBeenLastCalledWith('An AI post');
+      expect(screen.getByText(LINE)).toBeInTheDocument();
+      expect(screen.queryByText(BLOCKED)).not.toBeInTheDocument();
+    });
+
+    it('A guest still has Open in Chat and no LinkedIn button', async () => {
+      asGuest();
+      render(<Home />);
+      await submit('Guest thought');
+      expect(await screen.findByRole('button', { name: /Open in Chat/ })).toBeInTheDocument();
+      await settle();
+      expect(screen.queryByRole('link', { name: LINKEDIN })).not.toBeInTheDocument();
+      expect(screen.queryByText(LINE)).not.toBeInTheDocument();
+    });
   });
 
   it('Writing your post shows while the AI works', async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import type { PostState } from '@/modules/posts/domain/postState';
 import OpenInChatMenu from './openInChatMenu';
 
@@ -16,6 +16,13 @@ interface PostResultProps {
 
 const SMALL_BUTTON =
   'px-3 py-2 rounded-md text-base xs:text-lg font-medium text-white bg-gray-600 hover:bg-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-400';
+
+const LINKEDIN_URL = 'https://www.linkedin.com/';
+
+/** Copies inside the click. Rejects when the browser refuses or has no clipboard. */
+async function startCopy(text: string): Promise<void> {
+  await navigator.clipboard.writeText(text);
+}
 
 function statusText(post: PostState, savingWithoutBackup: boolean): string {
   if (savingWithoutBackup) return 'Saving your reflection...';
@@ -33,29 +40,33 @@ function statusText(post: PostState, savingWithoutBackup: boolean): string {
   }
 }
 
-/** The result right under "Generate Post": prompt buttons on the left, Copy post on the right, the post below. */
+/** The result right under "Generate Post": the prompt buttons, the post, and the step to LinkedIn. */
 export default function PostResult({ prompt, post, saved, savingWithoutBackup, onTryAgain, onCustomize }: PostResultProps) {
   const [promptShown, setPromptShown] = useState(false);
   const [copyMessage, setCopyMessage] = useState('');
+  const [postCopyFailed, setPostCopyFailed] = useState(false);
+  const linkedInLineId = useId();
   const statusRef = useRef<HTMLParagraphElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timerRef.current), []);
 
   /** Starts the copy without waiting for it: Safari blocks a new tab opened after an await. */
-  const copy = (text: string) => {
+  const copyPrompt = () => {
     const say = (message: string) => {
       setCopyMessage(message);
       clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => setCopyMessage(''), 2000);
     };
-    try {
-      navigator.clipboard.writeText(text).then(
-        () => say('Copied!'),
-        () => say('Failed to copy')
-      );
-    } catch {
-      say('Failed to copy'); // no clipboard here
-    }
+    startCopy(prompt).then(
+      () => say('Copied!'),
+      () => say('Failed to copy')
+    );
+  };
+
+  /** The link opens LinkedIn by itself. The message stays until the next click: the user reads it on the way back. */
+  const copyPost = (text: string) => {
+    setPostCopyFailed(false);
+    startCopy(text).catch(() => setPostCopyFailed(true));
   };
 
   const tryAgain = () => {
@@ -76,22 +87,13 @@ export default function PostResult({ prompt, post, saved, savingWithoutBackup, o
         >
           {promptShown ? 'Hide prompt' : 'Show prompt'}
         </button>
-        <button type="button" onClick={() => copy(prompt)} className={SMALL_BUTTON}>
+        <button type="button" onClick={copyPrompt} className={SMALL_BUTTON}>
           Copy prompt
         </button>
-        <OpenInChatMenu prompt={prompt} onOpen={() => copy(prompt)} buttonClassName={SMALL_BUTTON} />
+        <OpenInChatMenu prompt={prompt} onOpen={copyPrompt} buttonClassName={SMALL_BUTTON} />
         <span aria-live="polite" className="text-base text-green-400">
           {copyMessage}
         </span>
-        {post.kind === 'ready' && (
-          <button
-            type="button"
-            onClick={() => copy(post.post)}
-            className="ml-auto px-3 py-2 rounded-md text-base xs:text-lg font-medium text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500"
-          >
-            Copy post
-          </button>
-        )}
       </div>
 
       {promptShown && (
@@ -119,9 +121,27 @@ export default function PostResult({ prompt, post, saved, savingWithoutBackup, o
       </div>
 
       {post.kind === 'ready' && (
-        <p className="mt-3 whitespace-pre-wrap break-words rounded-md bg-gray-700 p-4 text-base xs:text-lg sm:text-xl text-gray-100">
-          {post.post}
-        </p>
+        <>
+          <p className="mt-3 whitespace-pre-wrap break-words rounded-md bg-gray-700 p-4 text-base xs:text-lg sm:text-xl text-gray-100">
+            {post.post}
+          </p>
+          {/* A real link, so popup blockers leave the new tab alone. */}
+          <a
+            href={LINKEDIN_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-describedby={linkedInLineId}
+            onClick={() => copyPost(post.post)}
+            className="mt-3 inline-flex min-h-11 items-center px-3 py-2 rounded-md text-base xs:text-lg font-medium text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500"
+          >
+            Copy post and open LinkedIn
+          </a>
+          <p id={linkedInLineId} aria-live="polite" className="mt-2 text-base text-gray-300">
+            {postCopyFailed
+              ? "We couldn't copy your post. Select it above and copy it yourself."
+              : 'We copy your post. Paste it on LinkedIn.'}
+          </p>
+        </>
       )}
     </div>
   );
