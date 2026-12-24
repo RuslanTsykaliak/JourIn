@@ -450,8 +450,10 @@ One button after the last question saves the reflection, builds the Post Prompt 
 For professional stories you want to share. AI turns your reflection into a post.
 
 ✓ Reflection saved
-[Show prompt] [Copy prompt] [Open in Chat ▾]          [Copy post]
+[Show prompt] [Copy prompt] [Open in Chat ▾]
 (the post, full width)
+[ Copy post and open LinkedIn ]
+We copy your post. Paste it on LinkedIn.
 ```
 
 ```gherkin
@@ -467,7 +469,11 @@ Feature: Turning the entry just written into a post
   Scenario: The post is written while the entry is only backed up
   Scenario: No post is written when the entry is neither saved nor backed up
   Scenario: Reflection saved appears only after the save succeeds
-  Scenario: Copy post appears only with a post
+  Scenario: The LinkedIn button appears only with a post                         # US060
+  Scenario: One click copies the post and opens LinkedIn in a new tab            # US060
+  Scenario: The post stays in jourIn after LinkedIn opens                        # US060
+  Scenario: When copying is blocked, LinkedIn opens and the page says how to copy   # US060
+  Scenario: A guest still has Open in Chat and no LinkedIn button                # US060
   Scenario: Writing your post shows while the AI works
   Scenario: Try again after a failure writes the post without a second entry
   Scenario: The third failure points to another AI chat
@@ -507,6 +513,7 @@ Feature: Turning the entry just written into a post
 
 **STATUS**
 - All 22 US051 scenarios: covered by `generatePost.test.tsx`, same names (page level, with a stand-in server). "Saving a new entry retries the older waiting ones" is covered by `safeSaving.test.tsx` and `modules/reflection/useJournal.test.tsx`. "A cut-off post counts as a failed attempt" is covered by `api/generateDb.route.test.ts` as well. The one-post rules are covered by `modules/posts/postState.test.ts`, the chat links by `modules/posts/chatLinks.test.ts`, the call and the 30 s limit by `modules/posts/httpPostWriter.test.ts`, and the run handling by `modules/posts/usePostResult.test.tsx`.
+- US060, all five scenarios: covered by `generatePost.test.tsx`, same names. The tests prove the link and the copy, not the new tab itself.
 - Rule 15 (buttons wrap, the post stays full width on a phone) is checked by hand.
 - The Post Prompt contains only answered questions and the goal: covered by `generatePromptText.test.ts: should include the journal entries in the prompt` and `the default template gets every answer, the goal and nothing else`.
 - Generate Post sends only the entry just written: covered by `promptInputSection.test.tsx: Generate Post sends only the entry just written, after it is saved` and `api/generateDb.route.test.ts: builds the post only from the entry just written`.
