@@ -189,6 +189,31 @@ describe('An entry written in a focus', () => {
     expect(screen.getByText(/hidden by this focus/).compareDocumentPosition(screen.getByRole('button', { name: 'Generate Post' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
+  it('The line in No focus counts one or several answers not shown', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: TICKS, draft: { whatILearned: 'Closures', nextStep: 'Apply' } });
+    await open();
+    const line = () => screen.queryByText(/^Includes \d/)?.textContent;
+    await user.type(goalField(), 'Find a job'); // the Goal never counts
+    expect(line()).toBeUndefined();
+
+    await switchFocus(user, 'All', 'No focus');
+    expect(line()).toBe('Includes 1 answer not shown here.');
+
+    await switchFocus(user, 'No focus', 'All');
+    await user.type(timeField(), 'Standup at nine'); // Time Journaling does
+    await switchFocus(user, 'All', 'No focus');
+    expect(line()).toBe('Includes 2 answers not shown here.');
+
+    // In a focus the words stay as they were.
+    await switchFocus(user, 'No focus', 'Job search');
+    expect(line()).toBe('Includes 2 answers hidden by this focus.');
+    await switchFocus(user, 'Job search', 'All');
+    await user.clear(timeField());
+    await switchFocus(user, 'All', 'Job search');
+    expect(line()).toBe('Includes 1 answer hidden by this focus.');
+  });
+
   it('No line shows when no answer is hidden', async () => {
     const user = userEvent.setup();
     setUpFocusPage({ focuses, ticks: TICKS, open: CAREER.id, draft: { whatWentWell: 'Shipped it', nextStep: '   ', timeJournaling: ' \n' } });
