@@ -1,7 +1,7 @@
 // Reflection domain: Focus rules. No React, Next, Prisma or browser APIs here.
 // Runtime imports are relative `.ts` paths only: scripts/move-questions.ts loads this file with Node's
 // native TypeScript, which can't resolve the `@/` alias.
-import { addGuestQuestions, type Question } from './question.ts';
+import { addGuestQuestions, hasCard, type Question } from './question.ts';
 
 /** A named group of Reflection Questions. A question keeps the ids of its focuses in `Question.focuses` (its ticks). */
 export type Focus = { id: string; name: string };
@@ -51,9 +51,32 @@ export function isFocusName(text: string): boolean {
   return check.ok || check.reason === 'no-focus';
 }
 
-/** A question shows in All (`null`) and in its own focuses. One with no Focus shows only in All. */
-export function isShownIn(question: Question, focusId: string | null): boolean {
-  return focusId === null || question.focuses.includes(focusId);
+/** What the page shows: every question, those in no Focus, or those of one Focus. */
+export type FocusView = { kind: 'all' } | { kind: 'no-focus' } | { kind: 'focus'; focusId: string };
+export const ALL_VIEW: FocusView = { kind: 'all' };
+export const NO_FOCUS_VIEW: FocusView = { kind: 'no-focus' };
+
+/** A question shows in All, and in its own focuses. One with no Focus shows in No focus instead. */
+export function isShownIn(question: Question, view: FocusView): boolean {
+  switch (view.kind) {
+    case 'all':
+      return true;
+    case 'no-focus':
+      return question.focuses.length === 0;
+    case 'focus':
+      return question.focuses.includes(view.focusId);
+  }
+}
+
+/** What the view is called on the page. */
+export function viewName(view: FocusView, focuses: Focus[]): string {
+  if (view.kind === 'no-focus') return NO_FOCUS;
+  return (view.kind === 'focus' && focuses.find(focus => focus.id === view.focusId)?.name) || ALL_QUESTIONS;
+}
+
+/** Time Journaling never counts: it has no card, so it can't be given a Focus. */
+export function hasQuestionWithoutFocus(questions: Question[]): boolean {
+  return questions.some(question => hasCard(question) && question.focuses.length === 0);
 }
 
 /** The questions with these focuses for one question. */
@@ -63,7 +86,7 @@ export function withTicks(questions: Question[], questionId: string, focusIds: s
   );
 }
 
-/** Drops ticks of focuses that don't exist, so a question left with none shows only in All, with the icon for no Focus. */
+/** Drops ticks of focuses that don't exist, so a question left with none is one without a Focus. */
 export function withoutUnknownFocuses({ questions, focuses }: QuestionsAndFocuses): QuestionsAndFocuses {
   const known = new Set(focuses.map(focus => focus.id));
   return {

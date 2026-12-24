@@ -29,7 +29,7 @@ import type { SubmitEntryResult } from '@/modules/reflection/application/submitE
 import { usePostResult } from '@/modules/posts/ui/usePostResult';
 import { useOpenFocus } from '@/modules/reflection/ui/useOpenFocus';
 import { useQuestions } from '@/modules/reflection/ui/useQuestions';
-import { isShownIn } from '@/modules/reflection/domain/focus';
+import { ALL_VIEW, isShownIn, viewName } from '@/modules/reflection/domain/focus';
 import { hasCard, ownQuestionIds, toCustomTitles } from '@/modules/reflection/domain/question';
 
 interface PromptInputSectionProps {
@@ -75,9 +75,8 @@ export default function PromptInputSection({
   // The Reflection Questions: loading, saving and the "never save before a good load" rule live in useQuestions.
   const questions = useQuestions(status);
   const { customTitles, ownIds: additionalFields, loadFailed: questionsLoadFailed, load: loadQuestions } = questions;
-  // Which focus is open; null is All. Remembered per person in this browser.
-  const { openFocus, open: openFocusById, restore: restoreOpenFocus } = useOpenFocus(owner, questions.focuses);
-  const openFocusId = openFocus?.id ?? null;
+  // What the page shows: All or one focus. Remembered per person in this browser.
+  const { view, open: openView, restore: restoreOpenFocus } = useOpenFocus(owner, questions.focuses);
   // At most one focus menu is open: the switch, or the icon of one question.
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const changeMenu = (menu: string, open: boolean) => setOpenMenu(current => (open ? menu : current === menu ? null : current));
@@ -86,12 +85,12 @@ export default function PromptInputSection({
   const cards = useMemo(() => questions.questions.filter(hasCard), [questions.questions]);
   const shownIds = useMemo(
     // A question keeps showing while its own menu is open, and hides when that closes.
-    () => cards.filter(question => isShownIn(question, openFocusId) || question.id === openMenu).map(question => question.id),
-    [cards, openFocusId, openMenu]
+    () => cards.filter(question => isShownIn(question, view) || question.id === openMenu).map(question => question.id),
+    [cards, view, openMenu]
   );
   // Time Journaling has no card and no focus: only All shows it. The Goal too, but that is not an answer.
   const hiddenIds = questions.questions
-    .filter(question => (hasCard(question) ? !shownIds.includes(question.id) : openFocusId !== null))
+    .filter(question => (hasCard(question) ? !shownIds.includes(question.id) : view.kind !== 'all'))
     .map(question => question.id);
   const menuQuestion = cards.find(question => question.id === openMenu);
 
@@ -219,10 +218,10 @@ export default function PromptInputSection({
    * the save; if it fails, the user's writing stays on screen with an error and no post is written.
    */
   const handleGenerateClick = async () => {
-    const focusName = openFocus?.name; // the focus of the click, also when the user switches while it saves
+    const focusName = view.kind === 'focus' ? viewName(view, questions.focuses) : undefined; // the focus of the click, also when the user switches while it saves
     /** A problem in a hidden question can only be fixed where it shows. */
     const showQuestion = (questionId: string) => {
-      if (hiddenIds.includes(questionId)) openFocusById(null);
+      if (hiddenIds.includes(questionId)) openView(ALL_VIEW);
     };
     if (submittingRef.current) return; // ignore double clicks while a save is in flight
     if (journalEntries === clearedAnswersRef.current) return; // already submitted
@@ -344,7 +343,7 @@ export default function PromptInputSection({
         </p>
       )}
       {/* Hidden, not removed: it holds the times picked but not inserted yet. */}
-      <div hidden={openFocusId !== null}>
+      <div hidden={view.kind !== 'all'}>
         <TimeJournalingSection
           value={journalEntries.timeJournaling || ''}
           onChange={(value) => handleJournalEntriesChange({ ...journalEntries, timeJournaling: value })}
@@ -356,8 +355,8 @@ export default function PromptInputSection({
         <div className="mt-6 text-left">
           <FocusSwitch
             focuses={questions.focuses}
-            openFocus={openFocus}
-            onSwitch={openFocusById}
+            view={view}
+            onSwitch={openView}
             onCreate={questions.createFocus}
             menuOpen={openMenu === SWITCH_MENU}
             onMenuOpenChange={open => changeMenu(SWITCH_MENU, open)}
@@ -373,10 +372,10 @@ export default function PromptInputSection({
         onCustomTitleChange={handleCustomTitleChange}
         additionalFields={additionalFields}
         // A new question joins the open focus.
-        setAdditionalFields={ids => questions.setOwnQuestionIds(ids, openFocusId === null ? [] : [openFocusId])}
+        setAdditionalFields={ids => questions.setOwnQuestionIds(ids, view.kind === 'focus' ? [view.focusId] : [])}
         onFieldRemoved={handleFieldRemoved}
         shownIds={shownIds}
-        onShowAll={() => openFocusById(null)}
+        onShowAll={() => openView(ALL_VIEW)}
         onDragFinished={() => setOpenMenu(null)}
         focusMenus={
           questions.canEditFocuses
@@ -384,7 +383,7 @@ export default function PromptInputSection({
                 focuses: questions.focuses,
                 ticks: Object.fromEntries(cards.map(question => [question.id, question.focuses])),
                 openId: menuQuestion?.id ?? null,
-                hidesOnClose: menuQuestion !== undefined && !isShownIn(menuQuestion, openFocusId),
+                hidesOnClose: menuQuestion !== undefined && !isShownIn(menuQuestion, view),
                 onOpenChange: changeMenu,
                 onTicksChange: questions.setTicks,
                 onCreate: (questionId, name) => questions.createFocus(name, questionId),
@@ -393,7 +392,7 @@ export default function PromptInputSection({
         }
       />
 
-      <div className="mt-8" hidden={openFocusId !== null}>
+      <div className="mt-8" hidden={view.kind !== 'all'}>
         <div className="mt-4 space-y-4">
           <div>
             <textarea

@@ -1,15 +1,20 @@
 // US055: the Focus rules, without a page or a database.
 import {
+  ALL_VIEW,
   applyFocusChanges,
   checkFocusName,
   focusChanges,
+  hasQuestionWithoutFocus,
   isFocusName,
   isShownIn,
   keepFocuses,
   MAX_FOCUSES,
+  NO_FOCUS_VIEW,
+  viewName,
   withoutUnknownFocuses,
   withTicks,
   type Focus,
+  type FocusView,
   type QuestionsAndFocuses,
 } from '@/modules/reflection/domain/focus';
 import { questionsFromLegacy, withOwnQuestionIds, withTitle, type Question } from '@/modules/reflection/domain/question';
@@ -75,11 +80,23 @@ describe('Focus names', () => {
 });
 
 describe('Ticks', () => {
-  it('a question shows in All and in its focuses, and only in All without one', () => {
+  const views: FocusView[] = [ALL_VIEW, { kind: 'focus', focusId: CAREER.id }, { kind: 'focus', focusId: JOB.id }, NO_FOCUS_VIEW];
+
+  it('a question shows in All and in its focuses, or in No focus', () => {
     const [ticked, free] = withTicks(questions, 'whatWentWell', [CAREER.id, CAREER.id]);
     expect(ticked.focuses).toEqual([CAREER.id]);
-    expect([null, CAREER.id, JOB.id].map(id => isShownIn(ticked, id))).toEqual([true, true, false]);
-    expect([null, CAREER.id, JOB.id].map(id => isShownIn(free, id))).toEqual([true, false, false]);
+    expect(views.map(view => isShownIn(ticked, view))).toEqual([true, true, false, false]);
+    expect(views.map(view => isShownIn(free, view))).toEqual([true, false, false, true]);
+  });
+
+  it('each view has a name', () => {
+    expect(views.map(view => viewName(view, [CAREER, JOB]))).toEqual(['All', 'Career Capital', 'Job search', 'No focus']);
+  });
+
+  it('Time Journaling does not count as a question without a focus', () => {
+    const allTicked = questions.map(q => (q.id === 'timeJournaling' ? q : { ...q, focuses: [CAREER.id] }));
+    expect(hasQuestionWithoutFocus(allTicked)).toBe(false);
+    expect(hasQuestionWithoutFocus(withTicks(allTicked, 'nextStep', []))).toBe(true);
   });
 
   it('a new Own Question can start in a focus; kept ones keep theirs', () => {

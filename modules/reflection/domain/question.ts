@@ -25,7 +25,7 @@ export const NEW_QUESTION_TITLE = 'New Field';
 
 /**
  * One Reflection Question of a user. `id` is the key its Answer is stored under (a Default Question key or
- * a `customField_*` id). `focuses` holds the ids of its Focuses; empty means it shows only in All.
+ * a `customField_*` id). `focuses` holds the ids of its Focuses; empty means it is in none.
  */
 export type Question = {
   id: string;

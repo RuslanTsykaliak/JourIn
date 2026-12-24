@@ -1,7 +1,7 @@
 "use client";
 
 import React from 'react';
-import { ALL_QUESTIONS, type Focus } from '@/modules/reflection/domain/focus';
+import { ALL_QUESTIONS, ALL_VIEW, viewName, type Focus, type FocusView } from '@/modules/reflection/domain/focus';
 import type { CreateFocusResult } from '@/modules/reflection/ui/useQuestions';
 import FocusMenu, { FOCUS_ROW_CLASS } from './focusMenu';
 import NewFocusField from './newFocusField';
@@ -11,19 +11,25 @@ export const FOCUS_SWITCH_ID = 'focus-switch';
 
 interface FocusSwitchProps {
   focuses: Focus[];
-  /** null is All. */
-  openFocus: Focus | null;
-  onSwitch: (focusId: string | null) => void;
+  /** What the page shows now. */
+  view: FocusView;
+  onSwitch: (view: FocusView) => void;
   onCreate: (name: string) => CreateFocusResult;
   menuOpen: boolean;
   onMenuOpenChange: (open: boolean) => void;
   describedBy?: string;
 }
 
+/** Not the name: a focus can have the name of a view. */
+const viewKey = (view: FocusView) => (view.kind === 'focus' ? view.focusId : `#${view.kind}`);
+
 /** "◐ Career Capital ▾" above the first question: shows the open focus and switches between them. */
-export default function FocusSwitch({ focuses, openFocus, onSwitch, onCreate, menuOpen, onMenuOpenChange, describedBy }: FocusSwitchProps) {
-  const name = openFocus?.name ?? ALL_QUESTIONS;
-  const rows: { id: string | null; name: string }[] = [{ id: null, name: ALL_QUESTIONS }, ...focuses];
+export default function FocusSwitch({ focuses, view, onSwitch, onCreate, menuOpen, onMenuOpenChange, describedBy }: FocusSwitchProps) {
+  const name = viewName(view, focuses);
+  const rows: { view: FocusView; name: string }[] = [
+    { view: ALL_VIEW, name: ALL_QUESTIONS },
+    ...focuses.map(focus => ({ view: { kind: 'focus' as const, focusId: focus.id }, name: focus.name })),
+  ];
   return (
     <FocusMenu
       buttonId={FOCUS_SWITCH_ID}
@@ -44,14 +50,14 @@ export default function FocusSwitch({ focuses, openFocus, onSwitch, onCreate, me
         <>
           <ul>
             {rows.map(row => {
-              const isOpen = row.id === (openFocus?.id ?? null);
+              const isOpen = viewKey(row.view) === viewKey(view);
               return (
-                <li key={row.id ?? ALL_QUESTIONS}>
+                <li key={viewKey(row.view)}>
                   <button
                     type="button"
                     aria-current={isOpen ? 'true' : undefined}
                     onClick={() => {
-                      onSwitch(row.id);
+                      onSwitch(row.view);
                       close();
                     }}
                     className={`${FOCUS_ROW_CLASS} ${isOpen ? 'bg-gray-700/60 font-medium' : ''}`}
@@ -66,7 +72,7 @@ export default function FocusSwitch({ focuses, openFocus, onSwitch, onCreate, me
             onCreate={text => {
               const result = onCreate(text);
               if (result.ok) {
-                onSwitch(result.focus.id);
+                onSwitch({ kind: 'focus', focusId: result.focus.id });
                 close();
               }
               return result;

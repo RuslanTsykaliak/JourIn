@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { QUESTION_SAVE_DELAY_MS, useQuestions, type SessionStatus } from '@/modules/reflection/ui/useQuestions';
 import { useOpenFocus } from '@/modules/reflection/ui/useOpenFocus';
 import { localQuestionRepository } from '@/modules/reflection/adapters/localQuestionRepository';
-import type { FocusChanges, QuestionsAndFocuses } from '@/modules/reflection/domain/focus';
+import { ALL_VIEW, type FocusChanges, type FocusView, type QuestionsAndFocuses } from '@/modules/reflection/domain/focus';
 import { questionsFromLegacy } from '@/modules/reflection/domain/question';
 
 const CAREER = { id: 'focus_1', name: 'Career Capital' };
@@ -203,24 +203,25 @@ describe('useOpenFocus', () => {
     return hook.result;
   };
 
-  const choose = (owner: string, focusId: string | null) => {
+  const inFocus = (focusId: string): FocusView => ({ kind: 'focus', focusId });
+  const choose = (owner: string, view: FocusView) => {
     const result = open(owner);
-    act(() => result.current.open(focusId));
+    act(() => result.current.open(view));
   };
 
   it('remembers the open focus per person', () => {
-    choose('guest', CAREER.id);
-    choose('user:a', JOB.id);
-    expect(open('guest').current.openFocus).toEqual(CAREER);
-    expect(open('user:a').current.openFocus).toEqual(JOB);
-    expect(open('user:b').current.openFocus).toBeNull();
-    choose('guest', null);
-    expect(open('guest').current.openFocus).toBeNull();
+    choose('guest', inFocus(CAREER.id));
+    choose('user:a', inFocus(JOB.id));
+    expect(open('guest').current.view).toEqual(inFocus(CAREER.id));
+    expect(open('user:a').current.view).toEqual(inFocus(JOB.id));
+    expect(open('user:b').current.view).toEqual(ALL_VIEW);
+    choose('guest', ALL_VIEW);
+    expect(open('guest').current.view).toEqual(ALL_VIEW);
   });
 
   it('opens in All when the remembered focus is gone, and loading writes nothing', () => {
     localStorage.setItem('jourin_open_focus:guest', 'focus_gone');
-    expect(open('guest').current.openFocus).toBeNull();
+    expect(open('guest').current.view).toEqual(ALL_VIEW);
     expect(localStorage.getItem('jourin_open_focus:guest')).toBe('focus_gone');
   });
 });
