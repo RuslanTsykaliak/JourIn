@@ -327,6 +327,58 @@ describe('No focus view', () => {
     expect(cardIds()).toEqual([expect.stringMatching(/^customField_/)]);
   });
 
+  it.each([
+    ['others are left', TICKS, 'whatILearned'],
+    ['it is the last one', ONE_LEFT, 'nextStep'],
+  ])('+ on a question that just got a focus puts the keyboard in the new question (%s)', async (_case, ticks, id) => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    await tick(user, id, 'Career Capital');
+
+    await user.click(within(screen.getByTestId(`sortable-item-${id}`)).getByRole('button', { name: /^Add question below/ }));
+
+    const newId = cardIds().find(card => card.startsWith('customField_'))!;
+    expect(cardIds()).not.toContain(id);
+    expect(answerField(newId)).toHaveFocus();
+    await user.keyboard('Read a book');
+    expect(answerField(newId)).toHaveValue('Read a book');
+  });
+
+  it('a click in the answer of the last question, just after it got a focus, keeps the keyboard there', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: ONE_LEFT });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    await tick(user, 'nextStep', 'Job search');
+
+    await user.click(answerField('nextStep'));
+
+    expect(focusSwitch('All')).toBeInTheDocument();
+    expect(answerField('nextStep')).toHaveFocus();
+    await user.keyboard('Apply');
+    expect(answerField('nextStep')).toHaveValue('Apply');
+  });
+
+  it('Reset on the last question, just after it got a focus, keeps the keyboard there', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: ONE_LEFT, titles: { nextStep: 'Next?' } });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    await tick(user, 'nextStep', 'Job search');
+
+    await user.click(screen.getByRole('button', { name: 'Reset question "Next?"' }));
+
+    expect(focusSwitch('All')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reset question "What’s my next step?"' })).toHaveFocus();
+    // One step back is the answer of the same question, and typing lands there.
+    await user.tab({ shift: true });
+    expect(answerField('nextStep')).toHaveFocus();
+    await user.keyboard('Apply');
+    expect(answerField('nextStep')).toHaveValue('Apply');
+  });
+
   it('a new focus made from the icon of the last question closes No focus only with the menu', async () => {
     const user = userEvent.setup();
     setUpFocusPage({ focuses, ticks: ONE_LEFT });

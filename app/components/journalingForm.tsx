@@ -249,6 +249,8 @@ export default function JournalingForm({
   // Id of the element to focus once the list has re-rendered: an answer field, a focus icon,
   // the focus switch or the "Add question" button of an empty focus.
   const focusAfterRenderRef = useRef<string | null>(null);
+  // The same, for a menu that closes: used only if the keyboard was left on its icon, or its place is gone.
+  const focusAfterMenuRef = useRef<{ id: string; iconId: string; keyboardAt: Element | null } | null>(null);
   // Every question card, also the hidden ones, so no question ever drops out of the saved order.
   const [items, setItems] = useState<SortableItem[]>([]);
   const shownItems = shownIds ? items.filter(item => shownIds.includes(item.id)) : items;
@@ -288,12 +290,15 @@ export default function JournalingForm({
     showReward("Question added!");
   };
 
-  /** When closing the menu hides the card the keyboard is in, the keyboard moves to the next card's icon. */
+  /**
+   * When closing the menu hides the card the keyboard is in, the keyboard moves to the next card's icon, or to
+   * the switch. A click elsewhere wins: on "+" the new question gets it, and in a card that stays it stays.
+   */
   const handleFocusMenuChange = (id: string, open: boolean, keyboardAt: Element | null) => {
     if (!open && focusMenus?.openId === id && focusMenus.hidesOnClose && document.getElementById(cardId(id))?.contains(keyboardAt)) {
       const index = shownItems.findIndex(item => item.id === id);
       const next = shownItems[index + 1] ?? shownItems[index - 1];
-      focusAfterRenderRef.current = next ? focusButtonId(next.id) : FOCUS_SWITCH_ID;
+      focusAfterMenuRef.current = { id: next ? focusButtonId(next.id) : FOCUS_SWITCH_ID, iconId: focusButtonId(id), keyboardAt };
     }
     focusMenus?.onOpenChange(id, open);
   };
@@ -328,7 +333,10 @@ export default function JournalingForm({
   };
 
   useEffect(() => {
-    const id = focusAfterRenderRef.current;
+    const afterMenu = focusAfterMenuRef.current;
+    focusAfterMenuRef.current = null;
+    const leftBehind = afterMenu && (afterMenu.keyboardAt?.id === afterMenu.iconId || !afterMenu.keyboardAt?.isConnected);
+    const id = focusAfterRenderRef.current ?? (leftBehind ? afterMenu.id : null);
     if (!id) return;
     const element = document.getElementById(id);
     if (element) {

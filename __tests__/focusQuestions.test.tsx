@@ -214,6 +214,26 @@ describe('Questions in a focus', () => {
     expect(target).toHaveFocus();
   });
 
+  it.each([
+    ['others are left', inCareer()],
+    ['it is the last one', { nextStep: [CAREER.id] }],
+  ])('+ on a question that just left the focus puts the keyboard in the new question (%s)', async (_case, ticks) => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses: [CAREER], ticks, open: CAREER.id });
+    await open();
+    await user.click(focusIcon('nextStep'));
+    await user.click(screen.getByRole('checkbox', { name: 'Career Capital' }));
+
+    await user.click(screen.getByRole('button', { name: 'Add question below "What’s my next step?"' }));
+
+    const newId = cardIds().at(-1)!;
+    expect(newId).toMatch(/^customField_/);
+    expect(cardIds()).not.toContain('nextStep');
+    expect(answerField(newId)).toHaveFocus();
+    await user.keyboard('Read a book');
+    expect(answerField(newId)).toHaveValue('Read a book');
+  });
+
   it('removing a question moves to the next shown one, never to a hidden one', async () => {
     const user = userEvent.setup();
     setUpFocusPage({ focuses: [CAREER, JOB], ticks: inCareer({ nextStep: [JOB.id], customField_1: [CAREER.id] }), own: ['customField_1'], open: CAREER.id });
