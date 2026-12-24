@@ -23,7 +23,7 @@ async function open() {
   await waitFor(() => expect(cardIds()).not.toEqual([]));
 }
 
-/** whatWentWell shows in Career Capital only, nextStep in Job search only; the others only in All. */
+/** whatWentWell shows in Career Capital only, nextStep in Job search only; the others have no focus. */
 const TICKS = { whatWentWell: [CAREER.id], nextStep: [JOB.id] };
 const focuses = [CAREER, JOB];
 

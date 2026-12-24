@@ -44,7 +44,7 @@ describe('addGuestFocuses', () => {
     expect(merged.focuses.map(focus => focus.id)).toEqual(['focus_s1', 'focus_s2', 'focus_g2']);
   });
 
-  it('stops at 100 focuses, and such a question shows only in All', () => {
+  it('stops at 100 focuses, and such a question has no focus', () => {
     const full = { ...server, focuses: Array.from({ length: MAX_FOCUSES }, (_, i) => ({ id: `focus_${i}`, name: `Focus ${i}` })) };
     const guest: QuestionsAndFocuses = {
       questions: withTicks(questionsFromLegacy({ customField_g1_title: 'New one' }, ['customField_g1']), 'customField_g1', ['focus_g1']),
