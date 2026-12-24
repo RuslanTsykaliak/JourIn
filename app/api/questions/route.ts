@@ -50,7 +50,7 @@ async function sessionUserId(): Promise<string | null> {
   return session?.user?.id ?? null;
 }
 
-/** The signed-in user's Focuses, and Reflection Questions in order. Derived from the old fields until moved; never writes. */
+/** The signed-in user's Focuses, and Reflection Questions in order. The first load adds the Templates (US057). */
 export async function GET() {
   const userId = await sessionUserId();
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

@@ -2,7 +2,8 @@
 // Prisma client as an argument and has relative `.ts` runtime imports only (Node runs the script natively).
 import type { PrismaClient } from '@/app/generated/prisma/client';
 import { inOrder, isMoved, ownQuestionIds, questionsFromLegacy, toCustomTitles, type Question } from '../domain/question.ts';
-import { applyFocusChanges, withoutUnknownFocuses, type Focus } from '../domain/focus.ts';
+import { applyFocusChanges, withoutUnknownFocuses, type Focus, type QuestionsAndFocuses } from '../domain/focus.ts';
+import { addTemplates } from '../domain/templates.ts';
 import type { QuestionStore } from '../ports/QuestionStore.ts';
 
 type UserClient = Pick<PrismaClient, 'user'>;
@@ -17,13 +18,56 @@ const toStored = (questions: Question[]): Question[] =>
 /** Only the Focus fields. Users from before US055 have none. */
 const toFocuses = (focuses: Focus[] | null | undefined): Focus[] => (focuses ?? []).map(({ id, name }) => ({ id, name }));
 
+type LoadedUser = { data: QuestionsAndFocuses; moved: boolean; templatesAdded: boolean };
+
 export function prismaQuestionStore(prisma: UserClient): QuestionStore {
+  async function read(userId: string): Promise<LoadedUser | null> {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { ...questionFields, focuses: true, templatesAdded: true },
+    });
+    if (!user) return null;
+    const moved = isMoved(user.questions);
+    const questions = moved ? toStored(user.questions) : questionsFromLegacy(user.customTitles, user.additionalFields);
+    return {
+      data: withoutUnknownFocuses({ questions, focuses: toFocuses(user.focuses) }),
+      moved,
+      templatesAdded: user.templatesAdded === true,
+    };
+  }
+
+  /**
+   * Adds the Templates once, in one update that only a user without them gets. It appends (`push`), so an edit
+   * saved since the read stays.
+   */
+  async function storeTemplates(userId: string, { data, moved }: LoadedUser): Promise<void> {
+    const next = addTemplates(data);
+    const questions = toStored(next.questions);
+    const newFocuses = next.focuses.slice(data.focuses.length);
+    await prisma.user.updateMany({
+      where: { id: userId, OR: [{ templatesAdded: { isSet: false } }, { templatesAdded: null }] },
+      data: {
+        questions: moved ? { push: questions.slice(data.questions.length) } : { set: questions },
+        focuses: data.focuses.length > 0 ? { push: newFocuses } : { set: newFocuses },
+        customTitles: toCustomTitles(questions),
+        additionalFields: ownQuestionIds(questions),
+        templatesAdded: true,
+      },
+    });
+  }
+
   return {
     async load(userId) {
-      const user = await prisma.user.findUnique({ where: { id: userId }, select: { ...questionFields, focuses: true } });
-      if (!user) return null;
-      const questions = isMoved(user.questions) ? toStored(user.questions) : questionsFromLegacy(user.customTitles, user.additionalFields);
-      return withoutUnknownFocuses({ questions, focuses: toFocuses(user.focuses) });
+      const user = await read(userId);
+      if (!user || user.templatesAdded) return user && user.data;
+      try {
+        await storeTemplates(userId, user);
+        // Read again: another tab may have added them, or saved an edit meanwhile.
+        return (await read(userId))?.data ?? null;
+      } catch (error) {
+        console.error('Failed to add the templates; the next load tries again:', error);
+        return user.data;
+      }
     },
 
     async save(userId, questions, changes) {

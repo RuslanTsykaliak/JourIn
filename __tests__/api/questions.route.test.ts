@@ -9,13 +9,15 @@ import {
   withTitle,
   type Question,
 } from '@/modules/reflection/domain/question';
+import { addTemplates } from '@/modules/reflection/domain/templates';
 
 jest.mock('@/app/auth/lib/auth', () => ({ authOptions: {} }));
 jest.mock('next-auth/next', () => ({ getServerSession: jest.fn() }));
-jest.mock('@/app/lib/prisma', () => ({ user: { findUnique: jest.fn(), update: jest.fn() } }));
+jest.mock('@/app/lib/prisma', () => ({ user: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() } }));
 
 const mockFindUnique = prisma.user.findUnique as jest.Mock;
 const mockUpdate = prisma.user.update as jest.Mock;
+const mockUpdateMany = prisma.user.updateMany as jest.Mock;
 
 const questions = withTitle(questionsFromLegacy({ whatWentWell: 'Wins today' }, ['customField_1']), 'customField_1_title', 'Exercise?');
 
@@ -33,6 +35,7 @@ describe('/api/questions', () => {
     (getServerSession as jest.Mock).mockResolvedValue({ user: { id: 'user-1', email: 'ann@example.com' } });
     mockFindUnique.mockReset();
     mockUpdate.mockReset().mockResolvedValue({ id: 'user-1' });
+    mockUpdateMany.mockReset().mockResolvedValue({ count: 1 });
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -46,8 +49,9 @@ describe('/api/questions', () => {
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
-  it('GET derives the questions from the old fields while they are not moved, and writes nothing', async () => {
+  it('GET derives the questions from the old fields while they are not moved, and writes nothing once the templates were added', async () => {
     mockFindUnique.mockResolvedValue({
+      templatesAdded: true,
       questions: [],
       customTitles: { whatWentWell: 'Wins today', customField_1_title: 'Exercise?' },
       additionalFields: ['customField_1'],
@@ -59,13 +63,14 @@ describe('/api/questions', () => {
     expect(await res.json()).toEqual({ questions, focuses: [] });
     expect(mockFindUnique).toHaveBeenCalledWith({
       where: { id: 'user-1' },
-      select: { focuses: true, questions: true, customTitles: true, additionalFields: true },
+      select: { focuses: true, questions: true, customTitles: true, additionalFields: true, templatesAdded: true },
     });
     expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockUpdateMany).not.toHaveBeenCalled();
   });
 
   it('GET gives the default questions to a user who never saved any', async () => {
-    mockFindUnique.mockResolvedValue({ questions: [], customTitles: null, additionalFields: null });
+    mockFindUnique.mockResolvedValue({ questions: [], customTitles: null, additionalFields: null, templatesAdded: true });
 
     const body = await (await GET()).json();
 
@@ -74,12 +79,24 @@ describe('/api/questions', () => {
 
   it('GET returns moved questions in order, not the old fields', async () => {
     mockFindUnique.mockResolvedValue({
+      templatesAdded: true,
       questions: [...questions].reverse(),
       customTitles: { whatWentWell: 'Stale title' },
       additionalFields: [],
     });
 
     expect(await (await GET()).json()).toEqual({ questions, focuses: [] });
+  });
+
+  it('GET adds the templates for the session user on the first visit, in the same reply shape', async () => {
+    const added = addTemplates({ questions, focuses: [] });
+    mockFindUnique.mockResolvedValueOnce({ questions, focuses: [] }).mockResolvedValue({ ...added, templatesAdded: true });
+    const body = await (await GET()).json();
+    expect(Object.keys(body)).toEqual(['questions', 'focuses']);
+    expect(body.focuses).toHaveLength(13);
+    expect(body.questions.slice(0, questions.length)).toEqual(questions);
+    expect(mockUpdateMany).toHaveBeenCalledTimes(1);
+    expect(mockUpdateMany.mock.calls[0][0].where.id).toBe('user-1');
   });
 
   it('GET answers 404 for a user that no longer exists', async () => {
@@ -190,7 +207,7 @@ describe('/api/questions', () => {
   const ticked = (id: string, focuses: string[]) => questions.map(q => (q.id === id ? { ...q, focuses } : q));
 
   it('GET returns the focuses, and drops ticks of a focus that does not exist', async () => {
-    mockFindUnique.mockResolvedValue({ questions: ticked('nextStep', ['focus_gone', 'focus_1']), focuses: [CAREER] });
+    mockFindUnique.mockResolvedValue({ questions: ticked('nextStep', ['focus_gone', 'focus_1']), focuses: [CAREER], templatesAdded: true });
 
     expect(await (await GET()).json()).toEqual({ questions: ticked('nextStep', ['focus_1']), focuses: [CAREER] });
   });

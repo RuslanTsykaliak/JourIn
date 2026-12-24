@@ -1,6 +1,8 @@
 /** @jest-environment node */
 import { prismaQuestionStore } from '@/modules/reflection/adapters/prismaQuestionStore';
-import { questionsFromLegacy } from '@/modules/reflection/domain/question';
+import { questionsFromLegacy, toCustomTitles, withTitle, type Question } from '@/modules/reflection/domain/question';
+import { withTicks, type Focus } from '@/modules/reflection/domain/focus';
+import { addTemplates } from '@/modules/reflection/domain/templates';
 
 function fakePrisma() {
   return {
@@ -37,5 +39,129 @@ describe('prismaQuestionStore (used by the move script)', () => {
       where: { id: 'u1', OR: [{ questions: { isSet: false } }, { questions: { isEmpty: true } }] },
       data: { questions: { set: questions } },
     });
+  });
+});
+
+type User = {
+  id: string; questions?: Question[]; focuses?: Focus[]; customTitles?: unknown; additionalFields?: unknown; templatesAdded?: boolean;
+};
+type ListUpdate = { set?: unknown[]; push?: unknown[] };
+
+/** One user in memory, with the few Prisma calls the store uses. Every call is one step, like in MongoDB. */
+function fakeDatabase(user: User) {
+  const apply = (data: Record<string, unknown>) => {
+    for (const [key, value] of Object.entries(data)) {
+      const list = value as ListUpdate | null;
+      const old = ((user as Record<string, unknown>)[key] as unknown[]) ?? [];
+      const next = key === 'questions' || key === 'focuses' ? (list!.set ?? [...old, ...list!.push!]) : value;
+      (user as Record<string, unknown>)[key] = structuredClone(next);
+    }
+  };
+  const read = async () => structuredClone({ ...user, questions: user.questions ?? [], focuses: user.focuses ?? [], templatesAdded: user.templatesAdded ?? null });
+  const prisma = fakePrisma();
+  prisma.user.findUnique.mockImplementation(read);
+  prisma.user.update.mockImplementation(async ({ data }) => apply(data));
+  prisma.user.updateMany.mockImplementation(async ({ data }) => {
+    if (user.templatesAdded !== undefined) return { count: 0 };
+    apply(data);
+    return { count: 1 };
+  });
+  return { prisma, store: storeOf(prisma), user };
+}
+
+describe("an account's Templates", () => {
+  const MINE = { id: 'focus_1', name: 'Leadership' };
+  const own = withTicks(withTitle(questionsFromLegacy({ customField_1_title: 'Exercise?' }, ['customField_1']), 'nextStep', 'Next?'), 'customField_1', [MINE.id]);
+  const moved = (): User => ({ id: 'u1', questions: structuredClone(own), focuses: [MINE] });
+  const T1 = 'customField_template_careerCapital_1';
+  beforeEach(() => jest.spyOn(console, 'error').mockImplementation(() => {}));
+  afterEach(() => jest.restoreAllMocks());
+
+  it('the first load adds them in one conditional update that only adds', async () => {
+    const { prisma, store, user } = fakeDatabase(moved());
+    const expected = addTemplates({ questions: own, focuses: [MINE] });
+
+    expect(await store.load('u1')).toEqual(expected);
+
+    expect(user).toMatchObject({ ...expected, templatesAdded: true });
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.user.updateMany).toHaveBeenCalledTimes(1);
+    const [{ where, data }] = prisma.user.updateMany.mock.calls[0];
+    expect(where).toEqual({ id: 'u1', OR: [{ templatesAdded: { isSet: false } }, { templatesAdded: null }] });
+    expect(data).toEqual({
+      questions: { push: expected.questions.slice(own.length) },
+      focuses: { push: expected.focuses.slice(1) },
+      customTitles: toCustomTitles(expected.questions),
+      additionalFields: expect.arrayContaining(['customField_1', T1]),
+      templatesAdded: true,
+    });
+  });
+
+  it('a user whose questions are still in the old fields, and a new user, get them too', async () => {
+    const old = fakeDatabase({ id: 'u1', customTitles: { whatWentWell: 'Wins', customField_1_title: 'Exercise?' }, additionalFields: ['customField_1'] });
+    const expected = addTemplates({ questions: questionsFromLegacy({ whatWentWell: 'Wins', customField_1_title: 'Exercise?' }, ['customField_1']), focuses: [] });
+    expect(await old.store.load('u1')).toEqual(expected);
+    expect(old.user).toMatchObject({ ...expected, templatesAdded: true });
+
+    const fresh = fakeDatabase({ id: 'u1', customTitles: null, additionalFields: null });
+    expect((await fresh.store.load('u1'))?.focuses).toHaveLength(13);
+    expect(fresh.user.questions).toHaveLength(5 + 56);
+  });
+
+  it('A second visit adds nothing', async () => {
+    const { prisma, store, user } = fakeDatabase(moved());
+    const first = await store.load('u1');
+    const stored = JSON.stringify(user);
+    expect(await store.load('u1')).toEqual(first);
+    expect(prisma.user.updateMany).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(user)).toBe(stored);
+  });
+
+  it('A renamed template question is not added again', async () => {
+    const { store } = fakeDatabase(moved());
+    const first = (await store.load('u1'))!;
+    await store.save('u1', withTitle(first.questions, `${T1}_title`, 'My skill?'));
+    const again = (await store.load('u1'))!;
+    expect(again.questions).toEqual(withTitle(first.questions, `${T1}_title`, 'My skill?'));
+    expect(again.focuses).toEqual(first.focuses);
+  });
+
+  it('A deleted template focus does not come back', async () => {
+    const { store, user } = fakeDatabase(moved());
+    await store.load('u1');
+    user.focuses = user.focuses!.filter(focus => focus.id !== 'focus_template_careerCapital');
+    const again = (await store.load('u1'))!;
+    expect(again.focuses).toHaveLength(13);
+    expect(again.focuses.map(focus => focus.name)).not.toContain('Career Capital');
+    expect(again.questions.find(q => q.id === T1)?.focuses).toEqual([]);
+  });
+
+  it('Two tabs opened together add the focuses once', async () => {
+    const { prisma, store, user } = fakeDatabase(moved());
+    const [a, b] = await Promise.all([store.load('u1'), store.load('u1')]);
+    expect(prisma.user.updateMany).toHaveBeenCalledTimes(2); // both tried; the second changed nothing
+    expect(a).toEqual(b);
+    expect(user.focuses).toHaveLength(14);
+    expect(new Set(user.questions!.map(q => q.id)).size).toBe(user.questions!.length);
+    expect(user.questions).toHaveLength(own.length + 56);
+  });
+
+  it("a save that lands between the read and the write keeps the user's edit", async () => {
+    const { prisma, store, user } = fakeDatabase(moved());
+    const write = prisma.user.updateMany.getMockImplementation()!;
+    prisma.user.updateMany.mockImplementationOnce(async args => {
+      user.questions = withTitle(own, 'whatWentWell', 'Wins'); // an old tab
+      return write(args);
+    });
+    const loaded = (await store.load('u1'))!;
+    expect(user.questions!.slice(0, own.length)).toEqual(withTitle(own, 'whatWentWell', 'Wins'));
+    expect(loaded.questions).toEqual(user.questions);
+  });
+
+  it("gives the user's own data when the write fails, and tries again on the next load", async () => {
+    const { prisma, store } = fakeDatabase(moved());
+    prisma.user.updateMany.mockRejectedValueOnce(new Error('connection reset'));
+    expect(await store.load('u1')).toEqual({ questions: own, focuses: [MINE] });
+    expect((await store.load('u1'))?.focuses).toHaveLength(14);
   });
 });

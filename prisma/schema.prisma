@@ -35,6 +35,7 @@ model User {
   additionalFields Json?   // Store additional fields for user
   questions    Question[] // US054: the user's Reflection Questions. customTitles/additionalFields are mirrored until a removal story.
   focuses      Focus[]    // US055: the user's Focuses. Missing on older users: read as [].
+  templatesAdded Boolean? // US057: the ready-made focuses were added. Missing: not yet.
   milestones   Milestone[]
   journalEntries JournalEntry[]
   habitEntries  HabitEntry[]
