@@ -306,6 +306,54 @@ describe('Focus switch', () => {
     jest.restoreAllMocks();
   });
 
+  describe('The whole list is in view when it opens', () => {
+    const HEIGHT = 680;
+    const scrolls: unknown[] = [];
+    /** jsdom has no layout: the button is at `top`, and its open list (380px high) right under it. */
+    function placeButtonAt(top: number) {
+      scrolls.length = 0;
+      window.innerHeight = HEIGHT;
+      jest.spyOn(window, 'scrollBy').mockImplementation(options => void scrolls.push(options));
+      jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const isList = this.id !== '' && document.querySelector('[aria-expanded="true"]')?.getAttribute('aria-controls') === this.id;
+        const [from, to] = isList ? [top + 48, top + 428] : [top, top + 44];
+        return { top: from, bottom: to, left: 0, right: 0, x: 0, y: from, width: 0, height: to - from, toJSON: () => ({}) };
+      });
+    }
+    const height = window.innerHeight;
+    afterEach(() => {
+      window.innerHeight = height;
+      jest.restoreAllMocks();
+    });
+
+    it.each([['the switch', () => focusSwitch('All')], ['the icon of a question', () => focusIcon('nextStep')]] as const)(
+      'only as far as needed, and the keyboard stays (%s)',
+      async (_name, button) => {
+        const user = userEvent.setup();
+        setUpFocusPage({ focuses: [CAREER, JOB] });
+        await open();
+
+        placeButtonAt(100); // it fits
+        await user.click(button());
+        expect(scrolls).toEqual([]);
+        await user.click(button());
+
+        placeButtonAt(600);
+        await user.click(button());
+        expect(scrolls).toEqual([{ top: 600 + 428 + 16 - HEIGHT, behavior: 'instant' }]);
+        expect(button()).toHaveFocus();
+        await user.click(button()); // closing moves nothing
+        expect(scrolls).toHaveLength(1);
+
+        // A window too low for the list: the button stays in view.
+        placeButtonAt(150);
+        window.innerHeight = 300;
+        await user.click(button());
+        expect(scrolls).toEqual([{ top: 150 - 16, behavior: 'instant' }]);
+      }
+    );
+  });
+
   it('Escape, a click outside and Tab close the list', async () => {
     const user = userEvent.setup();
     setUpFocusPage({ focuses: [CAREER] });

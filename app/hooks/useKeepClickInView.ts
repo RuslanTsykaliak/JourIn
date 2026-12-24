@@ -10,7 +10,7 @@ function clickedControl(target: EventTarget | null): Element | null {
 }
 
 /** Scrolls only as far as needed. The open list of a button counts as part of it. Never animated. */
-function scrollIntoWindow(element: Element) {
+export function scrollIntoWindow(element: Element) {
   const list = document.getElementById(element.getAttribute('aria-controls') ?? '');
   const places = [element, ...(list ? [list] : [])].map(part => part.getBoundingClientRect());
   const top = Math.min(...places.map(place => place.top));
@@ -19,7 +19,7 @@ function scrollIntoWindow(element: Element) {
   const toTop = top - MARGIN;
   // Too high for the window: its top matters most.
   const distance = top < 0 ? toTop : Math.min(toTop, bottom + MARGIN - window.innerHeight);
-  window.scrollBy({ top: distance, behavior: 'instant' });
+  if (distance !== 0) window.scrollBy({ top: distance, behavior: 'instant' });
 }
 
 /**

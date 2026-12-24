@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useId, useRef } from 'react';
+import { scrollIntoWindow } from '../hooks/useKeepClickInView';
 
 interface FocusMenuProps {
   buttonId: string;
@@ -52,6 +53,11 @@ export default function FocusMenu({ buttonId, label, describedBy, button, button
     };
   }, [open]);
 
+  // The list opens below the button, often past the bottom of the window.
+  useEffect(() => {
+    if (open && buttonRef.current) scrollIntoWindow(buttonRef.current);
+  }, [open]);
+
   const close = () => {
     buttonRef.current?.focus({ preventScroll: true });
     onOpenChange(false, buttonRef.current);
@@ -88,7 +94,8 @@ export default function FocusMenu({ buttonId, label, describedBy, button, button
       {open && (
         <div
           id={panelId}
-          className="absolute left-0 top-full z-20 mt-1 max-h-96 w-max min-w-56 max-w-[calc(100vw-3rem)] overflow-y-auto rounded-md border border-gray-600 bg-gray-800 py-1 text-left shadow-lg"
+          // The scrollbar always shows (macOS hides it otherwise), so a long list is seen to continue.
+          className="[&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-400 absolute left-0 top-full z-20 mt-1 max-h-96 w-max min-w-56 max-w-[calc(100vw-3rem)] overflow-y-auto rounded-md border border-gray-600 bg-gray-800 py-1 text-left shadow-lg"
         >
           {children(close)}
         </div>

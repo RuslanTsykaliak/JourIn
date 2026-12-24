@@ -37,14 +37,16 @@ async function tick(user: User, questionId: string, name: string) {
   await user.click(screen.getByRole('checkbox', { name }));
 }
 
-/** jsdom has no layout: puts the element with this id (and the open list, if given) at these heights. */
+/** jsdom has no layout: puts the element with this id (and the open list, if given) at these heights. A scroll moves them. */
 function placeAt(places: { id: string; top: number; bottom: number }[], list?: { top: number; bottom: number }) {
+  let scrolled = 0;
   jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const inList = this.id !== '' && this.id === focusSwitchButton()?.getAttribute('aria-controls');
-    const place = (inList && list) || places.find(({ id }) => id === this.id) || { top: 0, bottom: 0 };
+    const placed = (inList && list) || places.find(({ id }) => id === this.id);
+    const place = placed ? { top: placed.top - scrolled, bottom: placed.bottom - scrolled } : { top: 0, bottom: 0 };
     return { ...place, left: 0, right: 0, x: 0, y: place.top, width: 0, height: place.bottom - place.top, toJSON: () => ({}) };
   });
-  return jest.spyOn(window, 'scrollBy').mockImplementation(() => {});
+  return jest.spyOn(window, 'scrollBy').mockImplementation(options => { scrolled += (options as ScrollToOptions).top!; });
 }
 const focusSwitchButton = () => document.getElementById('focus-switch');
 const scrolledBy = (scrollBy: jest.SpyInstance) => scrollBy.mock.calls.map(([options]) => options);
@@ -478,12 +480,15 @@ describe('No focus view', () => {
     render(<h1>My journal</h1>);
     await open();
     await switchFocus(user, 'All', 'No focus');
-    const scrollBy = placeAt([{ id: 'focus-switch', top: 2000, bottom: 2044 }]);
-    await switchFocus(user, 'No focus', 'All');
-    await switchFocus(user, 'All', 'No focus');
-    await switchFocus(user, 'No focus', 'Job search');
-    await switchFocus(user, 'Job search', 'No focus');
-    expect(scrollBy).not.toHaveBeenCalled();
+    let scrollBy!: jest.SpyInstance;
+    for (const [from, to] of [['No focus', 'All'], ['All', 'No focus'], ['No focus', 'Job search'], ['Job search', 'No focus']]) {
+      placeAt([]);
+      await user.click(focusSwitch(from)); // opening the list may scroll, choosing a view may not
+      scrollBy = placeAt([{ id: 'focus-switch', top: 2000, bottom: 2044 }]);
+      await user.click(screen.getByRole('button', { name: to }));
+      expect(focusSwitch(to)).toBeInTheDocument();
+      expect(scrollBy).not.toHaveBeenCalled();
+    }
 
     await tick(user, 'nextStep', 'Job search');
     await user.click(screen.getByRole('heading', { name: 'My journal' }));
