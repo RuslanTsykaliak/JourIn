@@ -6,6 +6,7 @@ import PromptInputSection from '../app/components/promptInputSection';
 import '@testing-library/jest-dom';
 import { useSession } from 'next-auth/react';
 import { emptyAnswers, DEFAULT_QUESTION_TITLES } from '@/modules/reflection/domain/entry';
+import { withoutTemplates } from './test-utils';
 
 jest.mock('next-auth/react', () => ({
   useSession: jest.fn(),
@@ -34,6 +35,7 @@ describe('Remove question button', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    withoutTemplates();
     confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false);
   });
 

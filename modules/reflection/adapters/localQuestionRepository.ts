@@ -1,12 +1,22 @@
 import {
   inOrder,
   isMoved,
+  isTemplateQuestionId,
+  keepTemplateQuestions,
   ownQuestionIds,
   questionsFromLegacy,
   toCustomTitles,
   type Question,
 } from '../domain/question';
-import { applyFocusChanges, withoutUnknownFocuses, type Focus, type FocusChanges, type QuestionsAndFocuses } from '../domain/focus';
+import {
+  applyFocusChanges,
+  focusChanges,
+  withoutUnknownFocuses,
+  type Focus,
+  type FocusChanges,
+  type QuestionsAndFocuses,
+} from '../domain/focus';
+import { addTemplates } from '../domain/templates';
 import type { QuestionRepository } from '../ports/QuestionRepository';
 
 /** A guest's questions in the new shape. */
@@ -22,6 +32,12 @@ export const LEGACY_FIELDS_KEY = 'jourin_additional_fields';
 export const FOCUSES_KEY = 'jourin_focuses';
 /** Unreadable focuses are copied here (plus Date.now()) before anything new is written. Never removed. */
 export const UNREADABLE_FOCUSES_PREFIX = 'jourin_focuses_unreadable_';
+
+/**
+ * A guest's Template Questions once more. The key exists = the Templates were added. A tab opened before US057
+ * doesn't know this key, so it can't lose them by rewriting `jourin_questions`.
+ */
+export const TEMPLATES_KEY = 'jourin_templates';
 
 type StoredFocuses = { v: 1; focuses: Focus[]; ticks: Record<string, string[]> };
 type StoredQuestions = { v: 1; questions: Question[] };
@@ -120,6 +136,42 @@ function writeFocusChanges(questions: Question[], changes: FocusChanges) {
   localStorage.setItem(FOCUSES_KEY, JSON.stringify(written));
 }
 
+/** The Template Questions kept apart: null when the Templates were not added yet. */
+function readTemplateQuestions(): Question[] | null | 'unreadable' {
+  try {
+    if (localStorage.getItem(TEMPLATES_KEY) === null) return null;
+  } catch {
+    return 'unreadable'; // storage is blocked
+  }
+  const stored = readJson(TEMPLATES_KEY) as Partial<StoredQuestions> | null;
+  return stored?.v === 1 && Array.isArray(stored.questions) && stored.questions.every(isQuestion) ? stored.questions : 'unreadable';
+}
+
+function writeTemplateQuestions(questions: Question[]) {
+  const templates = questions.filter(question => isTemplateQuestionId(question.id)).map(question => ({ ...question, focuses: [] }));
+  localStorage.setItem(TEMPLATES_KEY, JSON.stringify({ v: 1, questions: templates } satisfies StoredQuestions));
+}
+
+/** The guest's questions with their focuses. The first time, the Templates are added and stored. */
+function withTemplates(questions: Question[]): QuestionsAndFocuses {
+  const templates = readTemplateQuestions();
+  const focuses = readFocuses();
+  const list = Array.isArray(templates) ? keepTemplateQuestions(templates, questions) : questions;
+  const data = withoutUnknownFocuses(withStoredTicks(list, focuses));
+  if (templates !== null || focuses.unreadable !== undefined) return data;
+  try {
+    const next = addTemplates(data);
+    const changes = focusChanges(data, next);
+    writeQuestions(next.questions);
+    if (changes) writeFocusChanges(next.questions, changes);
+    writeTemplateQuestions(next.questions); // last: until it is there, the next load tries again
+    return next;
+  } catch (error) {
+    console.error('Failed to add the templates; the next load tries again', error);
+    return data;
+  }
+}
+
 /** Never overwrites an earlier copy. */
 function backupUnreadableFocuses(raw: string) {
   const base = `${UNREADABLE_FOCUSES_PREFIX}${Date.now()}`;
@@ -142,34 +194,38 @@ export type BrowserQuestionRepository = QuestionRepository & {
 
 /**
  * Guest storage in this browser. The first load moves the old keys into `jourin_questions` with the same
- * titles and order; a later load only reads. Loading never changes the old keys. When an old key can't be
- * read, nothing is moved, so the next load tries again. Call only after hydration.
+ * titles and order, and adds the Templates (US057); a later load only reads. Loading never changes the old keys.
+ * When an old key can't be read, nothing is moved, so the next load tries again. Call only after hydration.
  */
 export const localQuestionRepository: BrowserQuestionRepository = {
   loadNow() {
     const stored = readQuestions();
-    const withFocuses = (questions: Question[]) => withoutUnknownFocuses(withStoredTicks(questions, readFocuses()));
-    if (stored) return { ...withFocuses(stored), complete: true };
+    if (stored) return { ...withTemplates(stored), complete: true };
     const titles = readLegacy(LEGACY_TITLES_KEY, isTitles);
     const fields = readLegacy(LEGACY_FIELDS_KEY, Array.isArray);
     const moved = questionsFromLegacy(titles.value, fields.value);
-    if (titles.unreadable || fields.unreadable) return { ...withFocuses(moved), complete: false };
+    if (titles.unreadable || fields.unreadable) {
+      return { ...withoutUnknownFocuses(withStoredTicks(moved, readFocuses())), complete: false };
+    }
     try {
       writeQuestions(moved);
     } catch (error) {
       // Storage full or blocked: the questions still show; the move is tried again on the next load.
       console.error('Failed to move the questions to the new shape', error);
     }
-    return { ...withFocuses(moved), complete: true };
+    return { ...withTemplates(moved), complete: true };
   },
 
   saveNow({ questions }, changes) {
-    const ordered = inOrder(questions);
+    const templates = readTemplateQuestions();
+    const added = Array.isArray(templates);
+    const ordered = inOrder(added ? keepTemplateQuestions(templates, questions, changes?.removedQuestions) : questions);
     writeQuestions(ordered);
     localStorage.setItem(LEGACY_TITLES_KEY, JSON.stringify(toCustomTitles(ordered)));
     localStorage.setItem(LEGACY_FIELDS_KEY, JSON.stringify(ownQuestionIds(ordered)));
+    if (added) writeTemplateQuestions(ordered);
     // Last: when storage is full, only a label is lost.
-    if (changes) writeFocusChanges(ordered, changes);
+    if (changes && (changes.put.length > 0 || Object.keys(changes.ticks).length > 0)) writeFocusChanges(ordered, changes);
   },
 
   async load() {

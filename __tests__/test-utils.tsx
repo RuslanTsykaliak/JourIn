@@ -39,11 +39,18 @@ export function savedQuestions(body: BodyInit | null | undefined): { customTitle
 
 // US055: a page with focuses, for a guest (in the browser) or a signed-in user (a small fake server).
 import { useSession } from 'next-auth/react';
+import { addTemplates } from '@/modules/reflection/domain/templates';
 import { screen as page } from '@testing-library/react';
 import { applyFocusChanges, type Focus, type QuestionsAndFocuses } from '@/modules/reflection/domain/focus';
 
 export const CAREER: Focus = { id: 'focus_1', name: 'Career Capital' };
 export const JOB: Focus = { id: 'focus_2', name: 'Job search' };
+
+/**
+ * A guest who already got the ready-made focuses and has none of them left: only the questions of the test, and
+ * the page opens in All. Call it before the page loads.
+ */
+export const withoutTemplates = () => localStorage.setItem('jourin_templates', JSON.stringify({ v: 1, questions: [] }));
 
 type FocusPage = {
   mode?: 'guest' | 'signed-in';
@@ -56,12 +63,15 @@ type FocusPage = {
   /** The remembered focus. */
   open?: string;
   draft?: Record<string, string>;
+  /** The next load adds the ready-made focuses. Default: they were added already, and none are left. */
+  templates?: 'not-yet';
 };
 export type SentEntry = Record<string, unknown> & { id: string; timestamp: number; focus?: string };
 
 /** Puts the data in place. The test file mocks `next-auth/react` with `useSession: jest.fn()`. */
-export function setUpFocusPage({ mode = 'guest', focuses = [], ticks = {}, titles = {}, own = [], open, draft }: FocusPage = {}) {
+export function setUpFocusPage({ mode = 'guest', focuses = [], ticks = {}, titles = {}, own = [], open, draft, templates }: FocusPage = {}) {
   const questions = questionsFromLegacy(titles, own);
+  let addsTemplates = templates === 'not-yet';
   const server: { data: QuestionsAndFocuses; entries: SentEntry[]; puts: Record<string, unknown>[]; aiBodies: string[] } = {
     data: { questions: questions.map(q => ({ ...q, focuses: ticks[q.id] ?? [] })), focuses },
     entries: [],
@@ -74,6 +84,7 @@ export function setUpFocusPage({ mode = 'guest', focuses = [], ticks = {}, title
   if (mode === 'guest') {
     (useSession as jest.Mock).mockReturnValue({ data: null, status: 'unauthenticated' });
     localStorage.setItem('jourin_questions', JSON.stringify({ v: 1, questions }));
+    if (!templates) withoutTemplates();
     if (focuses.length > 0) localStorage.setItem('jourin_focuses', JSON.stringify({ v: 1, focuses, ticks }));
   } else {
     (useSession as jest.Mock).mockReturnValue({ data: { user: { id: 'user-1' } }, status: 'authenticated' });
@@ -86,6 +97,8 @@ export function setUpFocusPage({ mode = 'guest', focuses = [], ticks = {}, title
         server.puts.push(body);
         server.data = applyFocusChanges(server.data, body.questions, body.focusChanges);
       }
+      if (addsTemplates) server.data = addTemplates(server.data); // like the first GET
+      addsTemplates = false;
       return reply(server.data);
     }
     if (url === '/api/journal' && options?.method === 'POST') {

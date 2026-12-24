@@ -5,6 +5,7 @@ import { useOpenFocus } from '@/modules/reflection/ui/useOpenFocus';
 import { localQuestionRepository } from '@/modules/reflection/adapters/localQuestionRepository';
 import { ALL_VIEW, NO_FOCUS_VIEW, type FocusChanges, type FocusView, type QuestionsAndFocuses } from '@/modules/reflection/domain/focus';
 import { questionsFromLegacy } from '@/modules/reflection/domain/question';
+import { withoutTemplates } from '../../test-utils';
 
 const CAREER = { id: 'focus_1', name: 'Career Capital' };
 const JOB = { id: 'focus_2', name: 'Job search' };
@@ -38,6 +39,7 @@ describe('useQuestions', () => {
     jest.useFakeTimers();
     jest.spyOn(console, 'error').mockImplementation(() => {});
     localStorage.clear();
+    withoutTemplates();
     saves = [];
     server.load.mockReset().mockResolvedValue({ questions: questionsFromLegacy(null, null), focuses: [CAREER] });
   });
@@ -196,7 +198,10 @@ describe('useQuestions', () => {
 });
 
 describe('useOpenFocus', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    withoutTemplates();
+  });
   const inFocus = (focusId: string): FocusView => ({ kind: 'focus', focusId });
   const LOADED = { ready: true, noFocusAvailable: true };
   /** The hook after a page load, for one person. */

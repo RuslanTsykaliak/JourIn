@@ -7,7 +7,7 @@ import '@testing-library/jest-dom';
 import { useSession } from 'next-auth/react';
 import { toast } from 'sonner';
 import { emptyAnswers, DEFAULT_QUESTION_TITLES } from '@/modules/reflection/domain/entry';
-import { questionsReply, savedQuestions as fromPut } from './test-utils';
+import { questionsReply, savedQuestions as fromPut, withoutTemplates } from './test-utils';
 
 jest.mock('next-auth/react', () => ({
   useSession: jest.fn(),
@@ -102,6 +102,7 @@ function savedQuestions(mode: Mode): Questions | null {
 describe.each<Mode>(['guest', 'signed-in'])('Add question (%s)', mode => {
   beforeEach(() => {
     localStorage.clear();
+    withoutTemplates();
     (toast.success as jest.Mock).mockClear();
     setup(mode);
   });
@@ -256,6 +257,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Add question (%s)', mode => {
 describe('Question card buttons', () => {
   beforeEach(() => {
     localStorage.clear();
+    withoutTemplates();
     (toast.success as jest.Mock).mockClear();
     setup('guest');
   });

@@ -5,9 +5,11 @@ import {
   UNREADABLE_FOCUSES_PREFIX,
   LEGACY_FIELDS_KEY,
   LEGACY_TITLES_KEY,
+  TEMPLATES_KEY,
 } from '@/modules/reflection/adapters/localQuestionRepository';
 import { httpQuestionRepository, QUESTION_SAVE_TIMEOUT_MS } from '@/modules/reflection/adapters/httpQuestionRepository';
-import { withTicks, type QuestionsAndFocuses } from '@/modules/reflection/domain/focus';
+import { focusChanges, withTicks, type QuestionsAndFocuses } from '@/modules/reflection/domain/focus';
+import { addTemplates } from '@/modules/reflection/domain/templates';
 import {
   DEFAULT_QUESTION_TITLES,
   questionsFromLegacy,
@@ -16,11 +18,16 @@ import {
   withTitle,
 } from '@/modules/reflection/domain/question';
 
+/** Guests whose templates were added before, with none left. */
+const withoutTemplates = () => localStorage.setItem(TEMPLATES_KEY, JSON.stringify({ v: 1, questions: [] }));
 const guestTitles = { ...DEFAULT_QUESTION_TITLES, whatWentWell: 'Wins today', customField_2_title: 'Reading?', customField_1_title: 'Exercise?' };
 const stored = (key: string) => localStorage.getItem(key);
 
 describe('localQuestionRepository', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    withoutTemplates();
+  });
 
   it("A guest's questions move to the new shape on first load", async () => {
     localStorage.setItem(LEGACY_TITLES_KEY, JSON.stringify(guestTitles));
@@ -127,7 +134,10 @@ describe("a guest's focuses", () => {
   const newCareer = { put: [CAREER], ticks: { nextStep: [CAREER.id] } };
   const backups = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).filter(key => key.startsWith(UNREADABLE_FOCUSES_PREFIX));
 
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    withoutTemplates();
+  });
 
   it("A guest's focuses are kept in the browser", async () => {
     await localQuestionRepository.save(career, newCareer);
@@ -206,6 +216,134 @@ describe("a guest's focuses", () => {
   it('a question ticked for a focus that is gone shows as having none', async () => {
     localStorage.setItem(FOCUSES_KEY, JSON.stringify({ v: 1, focuses: [], ticks: { nextStep: ['focus_gone'] } }));
     expect(await localQuestionRepository.load()).toEqual({ questions: questionsFromLegacy(null, null), focuses: [] });
+  });
+});
+
+describe("a guest's Templates", () => {
+  const MINE = { id: 'focus_1', name: 'Leadership' };
+  const T1 = 'customField_template_careerCapital_1';
+  const own = withTitle(questionsFromLegacy({ customField_1_title: 'Exercise?' }, ['customField_1']), 'nextStep', 'Next?');
+  const mine: QuestionsAndFocuses = { questions: withTicks(own, 'customField_1', [MINE.id]), focuses: [MINE] };
+  const all = addTemplates(mine);
+  const { load, save } = localQuestionRepository;
+  const storeMine = () => {
+    localStorage.setItem(QUESTIONS_KEY, JSON.stringify({ v: 1, questions: own }));
+    localStorage.setItem(FOCUSES_KEY, JSON.stringify({ v: 1, focuses: [MINE], ticks: { customField_1: [MINE.id], customField_other: [MINE.id] } }));
+  };
+  /** What a page does: saves the new list with what changed since it loaded. */
+  const saveFrom = (loaded: QuestionsAndFocuses, next: QuestionsAndFocuses) => save(next, focusChanges(loaded, next));
+  const snapshot = () => Object.fromEntries(Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).map(key => [key, stored(key)]));
+  const failOn = (failing: string) => {
+    const real = localStorage.setItem;
+    return jest.spyOn(localStorage, 'setItem').mockImplementation((key: string, value: string) => {
+      if (key === failing) throw new Error('QuotaExceededError');
+      real(key, value);
+    });
+  };
+  beforeEach(() => {
+    localStorage.clear();
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('A guest gets the ready-made focuses in the browser', async () => {
+    expect(await load()).toEqual(addTemplates({ questions: questionsFromLegacy(null, null), focuses: [] }));
+    expect(JSON.parse(stored(QUESTIONS_KEY)!).questions).toHaveLength(5 + 56);
+    expect(JSON.parse(stored(FOCUSES_KEY)!).focuses).toHaveLength(13);
+    expect(JSON.parse(stored(TEMPLATES_KEY)!).questions).toHaveLength(56);
+  });
+
+  it("adds to a guest's own questions and focuses, and changes none of them", async () => {
+    storeMine();
+    expect(await load()).toEqual(all);
+    expect(JSON.parse(stored(QUESTIONS_KEY)!).questions.slice(0, own.length)).toEqual(own);
+    expect(JSON.parse(stored(FOCUSES_KEY)!).ticks).toMatchObject({ customField_1: [MINE.id], customField_other: [MINE.id] });
+  });
+
+  it('A second visit adds nothing', async () => {
+    storeMine();
+    await load();
+    const before = snapshot();
+    expect(await load()).toEqual(all);
+    expect(snapshot()).toEqual(before);
+  });
+
+  it('A removed template question does not come back', async () => {
+    storeMine();
+    const loaded = await load();
+    const without = { ...loaded, questions: loaded.questions.filter(q => q.id !== T1) };
+    await saveFrom(loaded, without);
+    expect(await load()).toEqual(without);
+    // Another new tab still shows it and saves its whole list.
+    await saveFrom(loaded, { ...loaded, questions: withTitle(loaded.questions, 'nextStep', 'Then?') });
+    expect(await load()).toEqual({ ...without, questions: withTitle(without.questions, 'nextStep', 'Then?') });
+  });
+
+  it('A deleted template focus does not come back', async () => {
+    await load();
+    const saved = JSON.parse(stored(FOCUSES_KEY)!);
+    localStorage.setItem(FOCUSES_KEY, JSON.stringify({ ...saved, focuses: saved.focuses.slice(1) }));
+    const again = await load();
+    expect(again.focuses).toHaveLength(12);
+    expect(again.questions.find(q => q.id === T1)?.focuses).toEqual([]);
+  });
+
+  it('Two tabs opened together add the focuses once', async () => {
+    storeMine();
+    const [a, b] = await Promise.all([load(), load()]);
+    expect(b).toEqual(a);
+    await saveFrom(a, { ...a, questions: withTitle(a.questions, `${T1}_title`, 'My skill?') });
+    await saveFrom(b, { ...b, questions: withTitle(b.questions, `${T1}_title`, 'My skill?') });
+    expect(await load()).toEqual({ ...all, questions: withTitle(all.questions, `${T1}_title`, 'My skill?') });
+  });
+
+  it('An old tab saving questions keeps the ready-made focuses', async () => {
+    storeMine();
+    const loaded = await load();
+    await saveFrom(loaded, { ...loaded, questions: withTitle(loaded.questions, `${T1}_title`, 'My skill?') });
+    // A tab from before the release writes its own list, with one more question.
+    const oldList = withOwnQuestionIds(own, ['customField_1', 'customField_2']);
+    localStorage.setItem(QUESTIONS_KEY, JSON.stringify({ v: 1, questions: oldList }));
+
+    const { questions, focuses } = await load();
+    expect(focuses).toEqual(all.focuses);
+    expect(questions.slice(0, oldList.length).map(q => q.id)).toEqual(oldList.map(q => q.id));
+    const templates = (list: typeof questions) => list.filter(q => q.id.includes('template')).map(({ id, title, focuses }) => ({ id, title, focuses }));
+    expect(templates(questions)).toEqual(templates(withTitle(all.questions, `${T1}_title`, 'My skill?')));
+  });
+
+  it.each([
+    ['the questions', LEGACY_FIELDS_KEY, undefined],
+    ['the focuses', FOCUSES_KEY, 'not json'],
+    ['which templates were added', TEMPLATES_KEY, '{"v":2}'],
+  ])('Nothing is added when the questions cannot be loaded (%s)', async (_case, key, raw) => {
+    if (key !== LEGACY_FIELDS_KEY) storeMine();
+    localStorage.setItem(key, raw ?? 'not json');
+    const before = snapshot();
+    const loaded = await load();
+    expect(loaded.questions.some(q => q.id === T1)).toBe(false);
+    expect(loaded.focuses.some(focus => focus.id.includes('template'))).toBe(false);
+    expect(snapshot()).toEqual(before);
+  });
+
+  it.each([QUESTIONS_KEY, FOCUSES_KEY, TEMPLATES_KEY])('when storage is full at %s, the guest sees their own data and the next load makes no doubles', async key => {
+    storeMine();
+    const setItem = failOn(key);
+    expect(await load()).toEqual(mine);
+    setItem.mockRestore();
+    // An edit in that page keeps working too.
+    await saveFrom(mine, { ...mine, questions: withTitle(mine.questions, 'whatWentWell', 'Wins') });
+    expect(await load()).toEqual({ ...all, questions: withTitle(all.questions, 'whatWentWell', 'Wins') });
+  });
+
+  it('a removal that could not be stored goes with the next save', async () => {
+    const loaded = await load();
+    const without = { ...loaded, questions: loaded.questions.filter(q => q.id !== T1) };
+    const setItem = failOn(TEMPLATES_KEY);
+    await expect(saveFrom(loaded, without)).rejects.toThrow('QuotaExceededError');
+    setItem.mockRestore();
+    await saveFrom(loaded, without);
+    expect(await load()).toEqual(without);
   });
 });
 

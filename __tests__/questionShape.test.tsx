@@ -6,7 +6,7 @@ import '@testing-library/jest-dom';
 import { useSession } from 'next-auth/react';
 import { emptyAnswers } from '@/modules/reflection/domain/entry';
 import { DEFAULT_QUESTION_TITLES, questionsFromLegacy, withTitle } from '@/modules/reflection/domain/question';
-import { questionsReply } from './test-utils';
+import { questionsReply, withoutTemplates } from './test-utils';
 
 jest.mock('next-auth/react', () => ({
   useSession: jest.fn(),
@@ -27,7 +27,10 @@ const waitPastDebounce = () =>
   });
 
 describe('Questions in their own shape', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    withoutTemplates();
+  });
 
   afterEach(async () => {
     cleanup();

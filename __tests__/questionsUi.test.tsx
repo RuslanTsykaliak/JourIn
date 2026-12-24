@@ -1,8 +1,9 @@
-// Default questions on a fresh browser, and the add/remove question toasts (guest).
+// Default questions without the ready-made focuses, and the add/remove question toasts (guest).
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { toast } from 'sonner';
 import PromptInputSection from '../app/components/promptInputSection';
+import { withoutTemplates } from './test-utils';
 
 jest.mock('sonner', () => ({ toast: { success: jest.fn() } }));
 jest.mock('next-auth/react', () => ({
@@ -17,10 +18,11 @@ describe('Reflection questions on screen', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    withoutTemplates();
     (toast.success as jest.Mock).mockClear();
   });
 
-  it('A new user sees the default questions', async () => {
+  it('A user without ready-made focuses sees the default questions', async () => {
     const { container } = render(<PromptInputSection onPromptGenerated={onPromptGenerated} />);
 
     await screen.findByText(DEFAULT_TITLES[0]);

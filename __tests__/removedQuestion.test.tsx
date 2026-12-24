@@ -7,7 +7,7 @@ import { useSession } from 'next-auth/react';
 import { toast } from 'sonner';
 import type { CustomTitles, JournalEntries } from '../app/types';
 import { emptyAnswers } from '@/modules/reflection/domain/entry';
-import { questionsReply, savedQuestions as fromPut } from './test-utils';
+import { questionsReply, savedQuestions as fromPut, withoutTemplates } from './test-utils';
 
 jest.mock('next-auth/react', () => ({
   useSession: jest.fn(),
@@ -56,6 +56,7 @@ describe.each<Mode>(['guest', 'signed-in'])('Removed questions (%s)', mode => {
 
   beforeEach(() => {
     localStorage.clear();
+    withoutTemplates();
     onPromptGenerated = jest.fn().mockResolvedValue({ ok: true, entry: {} });
     alertSpy = jest.spyOn(window, 'alert').mockImplementation(() => {});
   });
@@ -363,6 +364,7 @@ describe('Removed questions when the question list could not be loaded (signed-i
   it('keeps every answer in the draft when the server questions failed to load', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     localStorage.clear();
+    withoutTemplates();
     (useSession as jest.Mock).mockReturnValue({ data: { user: { id: 'user-1' } }, status: 'authenticated' });
     global.fetch = jest.fn(() => Promise.reject(new TypeError('Failed to fetch'))) as unknown as typeof fetch;
     storeDraft({ ...emptyAnswers(), customField_1: 'Not on screen, but not lost', customField_1_title: 'Exercise?' });
@@ -396,6 +398,7 @@ describe('Removed questions when the guest question list could not be read', () 
   it("keeps every answer in the draft when the guest question list can't be read", async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     localStorage.clear();
+    withoutTemplates();
     (useSession as jest.Mock).mockReturnValue({ data: null, status: 'unauthenticated' });
     global.fetch = jest.fn((url: string) => Promise.reject(new Error(`Unhandled fetch for ${url}`))) as unknown as typeof fetch;
     localStorage.setItem('jourin_custom_titles', JSON.stringify({ whatWentWell: 'Wins today', customField_1_title: 'Exercise?' }));

@@ -6,7 +6,7 @@ import '@testing-library/jest-dom';
 import { useSession } from 'next-auth/react';
 import type { CustomTitles, JournalEntries } from '../app/types';
 import { emptyAnswers, DEFAULT_QUESTION_TITLES } from '@/modules/reflection/domain/entry';
-import { questionsReply } from './test-utils';
+import { questionsReply, withoutTemplates } from './test-utils';
 
 jest.mock('next-auth/react', () => ({
   useSession: jest.fn(),
@@ -32,7 +32,10 @@ function asGuest(titles: CustomTitles, fields: string | string[], draft: Journal
 const page = () => render(<PromptInputSection onPromptGenerated={jest.fn()} />);
 
 describe('Guest question titles', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    withoutTemplates();
+  });
 
   afterEach(async () => {
     // Debounced saves outlive unmount; let them fire before the next test.
