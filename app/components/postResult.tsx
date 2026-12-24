@@ -125,6 +125,15 @@ export default function PostResult({ prompt, post, saved, savingWithoutBackup, o
           <p className="mt-3 whitespace-pre-wrap break-words rounded-md bg-gray-700 p-4 text-base xs:text-lg sm:text-xl text-gray-100">
             {post.post}
           </p>
+          <p
+            id={linkedInLineId}
+            aria-live="polite"
+            className={`mt-3 text-base ${postCopyFailed ? 'rounded-md bg-yellow-900/60 p-3 text-yellow-100' : 'text-gray-300'}`}
+          >
+            {postCopyFailed
+              ? "We couldn't copy your post. Select it above and copy it yourself."
+              : 'We copy your post. Paste it on LinkedIn.'}
+          </p>
           {/* A real link, so popup blockers leave the new tab alone. */}
           <a
             href={LINKEDIN_URL}
@@ -132,15 +141,10 @@ export default function PostResult({ prompt, post, saved, savingWithoutBackup, o
             rel="noopener noreferrer"
             aria-describedby={linkedInLineId}
             onClick={() => copyPost(post.post)}
-            className="mt-3 inline-flex min-h-11 items-center px-3 py-2 rounded-md text-base xs:text-lg font-medium text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500"
+            className="mt-2 inline-flex min-h-11 items-center px-3 py-2 rounded-md text-base xs:text-lg font-medium text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500"
           >
             Copy post and open LinkedIn
           </a>
-          <p id={linkedInLineId} aria-live="polite" className="mt-2 text-base text-gray-300">
-            {postCopyFailed
-              ? "We couldn't copy your post. Select it above and copy it yourself."
-              : 'We copy your post. Paste it on LinkedIn.'}
-          </p>
         </>
       )}
     </div>

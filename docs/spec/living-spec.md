@@ -452,8 +452,8 @@ For professional stories you want to share. AI turns your reflection into a post
 ✓ Reflection saved
 [Show prompt] [Copy prompt] [Open in Chat ▾]
 (the post, full width)
-[ Copy post and open LinkedIn ]
 We copy your post. Paste it on LinkedIn.
+[ Copy post and open LinkedIn ]
 ```
 
 ```gherkin

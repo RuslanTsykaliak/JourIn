@@ -285,6 +285,10 @@ describe('Generate Post', () => {
       expect(link()).toHaveAttribute('target', '_blank');
       expect(link()).toHaveAttribute('rel', 'noopener noreferrer');
       expect(link()).toHaveAccessibleDescription(LINE);
+      // Between the post and the link, so it is not missed below the window.
+      const line = screen.getByText(LINE);
+      expect(screen.getByText('An AI post').compareDocumentPosition(line)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(line.compareDocumentPosition(link())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(clipboard).not.toHaveBeenCalled();
 
       act(() => {
@@ -333,12 +337,16 @@ describe('Generate Post', () => {
     ])('When copying is blocked, LinkedIn opens and the page says how to copy (%s)', async (_case, blocked) => {
       Object.defineProperty(navigator, 'clipboard', { value: blocked, configurable: true });
       await openPost();
+      const line = screen.getByText(LINE);
+      expect(line).toHaveAttribute('aria-live', 'polite'); // the change is read aloud
+      expect(line).not.toHaveClass('text-yellow-100');
       jest.useFakeTimers();
       let prevented = true;
       act(() => { prevented = click(); });
       await act(() => jest.advanceTimersByTimeAsync(0));
       expect(prevented).toBe(false);
-      expect(screen.getByText(BLOCKED)).toBeInTheDocument();
+      expect(screen.getByText(BLOCKED)).toBe(line); // the same element: a new one would not be read aloud
+      expect(line).toHaveClass('bg-yellow-900/60', 'text-yellow-100');
       expect(screen.queryByText(LINE)).not.toBeInTheDocument();
       expect(screen.queryByText('Failed to copy')).not.toBeInTheDocument();
 
