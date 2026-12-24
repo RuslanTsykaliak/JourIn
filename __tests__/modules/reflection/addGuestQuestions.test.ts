@@ -44,6 +44,12 @@ describe('addGuestQuestions', () => {
     expect(merged.filter(q => q.isDefault)).toHaveLength(5);
   });
 
+  it("The merge rule does not copy a guest's template focuses or questions", () => {
+    const id = 'customField_template_careerCapital_1';
+    const guest = withTitle(questionsFromLegacy({ customField_g1_title: 'Reading?' }, [id, 'customField_g1']), `${id}_title`, 'Renamed by the guest');
+    expect(addGuestQuestions(server, guest).slice(server.length).map(q => q.id)).toEqual(['customField_g1']);
+  });
+
   it('never imports a Default Question, even one missing from the server list', () => {
     const partial = server.filter(q => q.id !== 'timeJournaling');
     const guest = questionsFromLegacy({ timeJournaling: 'Guest timeline' }, []);

@@ -1,5 +1,6 @@
 // US055: the guest-to-account merge rule for focuses, as a pure function (not wired into login yet).
 import { addGuestFocuses, MAX_FOCUSES, withTicks, type QuestionsAndFocuses } from '@/modules/reflection/domain/focus';
+import { addTemplates } from '@/modules/reflection/domain/templates';
 import { questionsFromLegacy } from '@/modules/reflection/domain/question';
 
 const server: QuestionsAndFocuses = {
@@ -33,6 +34,26 @@ describe('addGuestFocuses', () => {
     expect(JSON.stringify([server, guest])).toBe(before);
     // Running it again adds nothing.
     expect(addGuestFocuses(merged, guest)).toEqual(merged);
+  });
+
+  it("The merge rule does not copy a guest's template focuses or questions", () => {
+    const own = questionsFromLegacy({ customField_g1_title: 'Reading?' }, ['customField_g1']);
+    const guest = addTemplates({ questions: own, focuses: [] });
+    const [careerCapital, jobSearch] = guest.focuses;
+    // Renamed, and one Own Question is in two template focuses.
+    guest.focuses = guest.focuses.map(focus => (focus.id === careerCapital.id ? { ...focus, name: 'My career' } : focus));
+    guest.questions = withTicks(guest.questions, 'customField_g1', [careerCapital.id, jobSearch.id]);
+
+    const merged = addGuestFocuses(server, guest);
+
+    expect(merged.focuses).toEqual(server.focuses);
+    expect(merged.questions.slice(0, server.questions.length)).toEqual(server.questions);
+    // The Own Question comes, with only the tick of a focus the account has (here by name: Job search).
+    expect(merged.questions.slice(server.questions.length).map(q => [q.id, q.focuses])).toEqual([['customField_g1', ['focus_s1']]]);
+    // An account with the same template focus keeps both ticks.
+    const account = addTemplates({ questions: questionsFromLegacy(null, null), focuses: [] });
+    expect(addGuestFocuses(account, guest).questions.at(-1)?.focuses).toEqual([careerCapital.id, jobSearch.id]);
+    expect(addGuestFocuses(account, guest).focuses).toEqual(account.focuses);
   });
 
   it('compares names ignoring dots too, and a name of only dots matches nothing', () => {

@@ -168,13 +168,14 @@ export function sameQuestionTitle(a: string, b: string): boolean {
 
 /**
  * Merge rule (not wired yet): the server list first, unchanged. Guest Own Questions are added at the end, in
- * guest order, only when no question has the same id or the same title. Default Questions are never added.
+ * guest order, only when no question has the same id or the same title. Default and Template Questions are never
+ * added: the account has its own.
  */
 export function addGuestQuestions(server: Question[], guest: Question[]): Question[] {
   const merged = inOrder(server);
   let order = merged.reduce((max, question) => Math.max(max, question.order), -1);
   for (const question of inOrder(guest)) {
-    if (question.isDefault || isDefaultKey(question.id)) continue;
+    if (question.isDefault || isDefaultKey(question.id) || isTemplateQuestionId(question.id)) continue;
     const known = merged.some(other => other.id === question.id || sameQuestionTitle(other.title, question.title));
     if (known) continue;
     order += 1;
