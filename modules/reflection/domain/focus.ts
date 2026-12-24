@@ -5,6 +5,8 @@ import { addGuestQuestions, hasCard, type Question } from './question.ts';
 
 /** A named group of Reflection Questions. A question keeps the ids of its focuses in `Question.focuses` (its ticks). */
 export type Focus = { id: string; name: string };
+/** The ids of the ready-made Focuses start like this. */
+export const TEMPLATE_FOCUS_PREFIX = 'focus_template_';
 export type QuestionsAndFocuses = { questions: Question[]; focuses: Focus[] };
 
 export const MAX_FOCUS_NAME_LENGTH = 30;
@@ -17,7 +19,7 @@ export const NO_FOCUS = 'No focus';
 /** What counts in a name. Case, spaces and dots don't, as in Gmail addresses: "Job search" is also "job.search". */
 const comparable = (name: string) => name.normalize('NFC').replace(/[\s.]+/g, '').toLowerCase();
 /** A name of only dots and spaces is no name, so it never matches another one. */
-const sameFocusName = (a: string, b: string) => comparable(a) !== '' && comparable(a) === comparable(b);
+export const sameFocusName = (a: string, b: string) => comparable(a) !== '' && comparable(a) === comparable(b);
 
 export type FocusNameProblem =
   | { reason: 'empty' }

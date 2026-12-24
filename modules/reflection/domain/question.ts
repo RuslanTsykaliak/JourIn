@@ -40,6 +40,10 @@ export const MAX_QUESTIONS = 500;
 export const MAX_QUESTION_TITLE_LENGTH = 20_000;
 export const QUESTION_ID_PATTERN = /^[A-Za-z0-9_]{1,100}$/;
 
+/** The ids of Template Questions start like this. Otherwise they are stored like Own Questions. */
+export const TEMPLATE_QUESTION_PREFIX = 'customField_template_';
+export const isTemplateQuestionId = (id: string) => id.startsWith(TEMPLATE_QUESTION_PREFIX);
+
 const TITLE_SUFFIX = '_title';
 /** True for the id of a Default Question. */
 export const isDefaultKey = (id: string) => (DEFAULT_QUESTION_KEYS as readonly string[]).includes(id);
