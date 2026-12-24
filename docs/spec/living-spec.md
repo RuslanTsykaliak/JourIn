@@ -16,10 +16,18 @@
 ```gherkin
 Feature: Reflection questions
 
-  Scenario: A new user sees the default questions
-    Given a browser with no saved questions
+  Scenario: jourIn opens in Career Capital until the user chooses another view   # US057
+    Given a user who never chose a view on this device
     When the home page loads
+    Then it shows the focus "Career Capital" with its 4 questions
+    And the focus list has All, the user's own focuses, the 13 ready-made ones, No focus and "+ New focus"
+    And the view the user chooses next, also All or No focus, is still open after a reload
+
+  Scenario: All shows the general questions and every template question        # US057
+    Given a user who has the ready-made focuses
+    When the user opens All
     Then the user sees "Time Journaling", "What went well today?", "What did I learn today?", "What would I do differently?" and "What’s my next step?"
+    And then the 56 questions of the ready-made focuses
     And each question card except "Time Journaling" has its own add button, with none after the last question
 
   Scenario: every question card has an add button and there is none at the bottom   # US046
@@ -92,7 +100,7 @@ Feature: Reflection questions
 ```
 
 **STATUS**
-- A new user sees the default questions: covered by `questionsUi.test.tsx: A new user sees the default questions` (titles in order, one add button per card).
+- US057, both scenarios: covered by `readyMadeFocuses.test.tsx`, same names, for guests and signed-in users; the other US057 scenarios are there and in `modules/reflection/templates.test.ts`. The order of the general questions and one add button per card: `questionsUi.test.tsx: A user without ready-made focuses sees the default questions`.
 - US046, all six scenarios: covered by `addQuestionButton.test.tsx`, same names; the first four run for guests and signed-in users. They replace the US033 scenario "Add question adds a question at the end and focuses it". What the hint looks like on hover and focus needs a real browser: the test checks its text and CSS classes only.
 - Renaming a question by double-click: covered by `editableTitle.test.tsx: saves new value on Enter key press`, `saves new value on blur` and `reverts to initial value on Escape key press`.
 - US035, all three scenarios: covered by `editableTitle.test.tsx`, same names (`Hint appears inside the card on hover`, `Hint appears on keyboard focus`, `Hint does not cover the remove button`).
