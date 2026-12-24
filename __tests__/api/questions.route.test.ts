@@ -156,6 +156,16 @@ describe('/api/questions', () => {
     expect(data).not.toHaveProperty('focuses');
   });
 
+  it('PUT accepts a focus called No focus, which an old tab can still create', async () => {
+    mockFindUnique.mockResolvedValue({ questions, focuses: [CAREER] });
+    const focus = { id: 'focus_2', name: 'No focus' };
+
+    const res = await PUT(put({ questions, focusChanges: { put: [focus], ticks: { nextStep: ['focus_2'] } } }));
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).focuses).toEqual([CAREER, focus]);
+  });
+
   it("A stale new tab's title edit keeps another device's focus", async () => {
     mockFindUnique.mockResolvedValue({ questions: ticked('whatWentWell', ['focus_2']), focuses: [CAREER, JOB] });
 

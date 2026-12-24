@@ -10,8 +10,9 @@ export type QuestionsAndFocuses = { questions: Question[]; focuses: Focus[] };
 export const MAX_FOCUS_NAME_LENGTH = 30;
 /** More would need a search in the list. */
 export const MAX_FOCUSES = 100;
-/** The view with no Focus. Not a Focus, so no Focus may have this name. */
+/** The names of the two views that are not a Focus, so no Focus may be called that. */
 export const ALL_QUESTIONS = 'All';
+export const NO_FOCUS = 'No focus';
 
 /** What counts in a name. Case, spaces and dots don't, as in Gmail addresses: "Job search" is also "job.search". */
 const comparable = (name: string) => name.normalize('NFC').replace(/[\s.]+/g, '').toLowerCase();
@@ -22,6 +23,7 @@ export type FocusNameProblem =
   | { reason: 'empty' }
   | { reason: 'too-long' }
   | { reason: 'all' }
+  | { reason: 'no-focus' }
   | { reason: 'duplicate'; existing: string }
   | { reason: 'too-many' };
 export type FocusNameCheck = { ok: true; name: string } | ({ ok: false } & FocusNameProblem);
@@ -32,6 +34,7 @@ export function checkFocusName(text: string, focuses: Focus[], exceptId?: string
   if (comparable(name) === '') return { ok: false, reason: 'empty' };
   if ([...name].length > MAX_FOCUS_NAME_LENGTH) return { ok: false, reason: 'too-long' };
   if (sameFocusName(name, ALL_QUESTIONS)) return { ok: false, reason: 'all' };
+  if (sameFocusName(name, NO_FOCUS)) return { ok: false, reason: 'no-focus' };
   const others = focuses.filter(focus => focus.id !== exceptId);
   const existing = others.find(focus => sameFocusName(focus.name, name));
   if (existing) return { ok: false, reason: 'duplicate', existing: existing.name };
@@ -39,9 +42,13 @@ export function checkFocusName(text: string, focuses: Focus[], exceptId?: string
   return { ok: true, name };
 }
 
-/** True when the text is a usable Focus name on its own, whatever other focuses exist. */
+/**
+ * True when the server may store this Focus name, whatever other focuses exist. "No focus" is refused only on
+ * the page: a focus may have got that name before it was reserved, and its entries and saves must keep working.
+ */
 export function isFocusName(text: string): boolean {
-  return checkFocusName(text, []).ok;
+  const check = checkFocusName(text, []);
+  return check.ok || check.reason === 'no-focus';
 }
 
 /** A question shows in All (`null`) and in its own focuses. One with no Focus shows only in All. */

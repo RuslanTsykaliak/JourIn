@@ -37,6 +37,10 @@ describe('Focus names', () => {
     expect(checkFocusName(text, [CAREER, JOB])).toEqual({ ok: false, ...problem });
   });
 
+  it.each(['No focus', ' no FOCUS ', 'nofocus', 'No.Focus'])('A focus cannot be called No focus (%s)', text => {
+    expect(checkFocusName(text, [CAREER])).toEqual({ ok: false, reason: 'no-focus' });
+  });
+
   it('trims a good name and accepts 1 to 30 characters', () => {
     expect(checkFocusName('  Leadership ', [CAREER])).toEqual({ ok: true, name: 'Leadership' });
     expect(checkFocusName('x', []).ok).toBe(true);
@@ -62,6 +66,7 @@ describe('Focus names', () => {
 
   it('checks one name on its own for the server', () => {
     expect(isFocusName('Career Capital')).toBe(true);
+    expect(isFocusName('No focus')).toBe(true); // refused on the page only
     expect(isFocusName('All')).toBe(false);
     expect(isFocusName('A.l.l')).toBe(false);
     expect(isFocusName('...')).toBe(false);

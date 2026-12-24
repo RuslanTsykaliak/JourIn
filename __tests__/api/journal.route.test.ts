@@ -114,6 +114,13 @@ describe('POST /api/journal', () => {
     expect(mockCreate.mock.calls[0][0].data).toMatchObject({ focus: 'Career Capital', dynamicFields: {}, customTitles: {} });
   });
 
+  it('A focus already called No focus keeps working', async () => {
+    const res = await POST(post({ whatWentWell: 'Shipped it', timestamp: 1, customTitles: {}, focus: 'No focus' }));
+
+    expect(res.status).toBe(201);
+    expect(mockCreate.mock.calls[0][0].data).toMatchObject({ focus: 'No focus' });
+  });
+
   it.each([
     ['empty', ''],
     ['too long', 'x'.repeat(31)],

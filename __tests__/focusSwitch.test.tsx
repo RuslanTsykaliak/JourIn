@@ -169,6 +169,22 @@ describe('Focus switch', () => {
     expect(JSON.parse(localStorage.getItem('jourin_focuses')!).focuses).toEqual([CAREER, JOB]);
   });
 
+  it('A focus cannot be called No focus', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses: [CAREER] });
+    await open();
+    await createFocus(user, 'All', 'No focus');
+    const field = screen.getByRole('textbox', { name: 'Focus name' });
+    for (const text of ['No focus', 'nofocus', 'No.Focus']) {
+      await user.clear(field);
+      await user.type(field, text);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Create' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('“No focus” is already used. Choose another name.');
+    }
+    expect(JSON.parse(localStorage.getItem('jourin_focuses')!).focuses).toEqual([CAREER]);
+  });
+
   it('says so when there are already 100 focuses', async () => {
     const user = userEvent.setup();
     setUpFocusPage({ focuses: Array.from({ length: 100 }, (_, i) => ({ id: `focus_${i}`, name: `Focus ${i}` })) });

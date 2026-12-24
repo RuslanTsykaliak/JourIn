@@ -13,6 +13,8 @@ function messageFor(problem: FocusNameProblem): string {
       return 'Use 30 characters or fewer.';
     case 'all':
       return 'All is already used. Choose another name.';
+    case 'no-focus':
+      return '“No focus” is already used. Choose another name.';
     case 'duplicate':
       return `You already have a focus called ${problem.existing}.`;
     case 'too-many':
