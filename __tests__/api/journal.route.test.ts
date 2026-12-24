@@ -107,6 +107,17 @@ describe('POST /api/journal', () => {
     expect(data.timeJournaling).toBe('9:00am - 10:00am focus');
   });
 
+  it('stores a template answer like any extra question', async () => {
+    const id = 'customField_template_careerCapital_1';
+    const titles = { [`${id}_title`]: 'What skill did I practise today?' };
+    const res = await POST(post({ [id]: 'Closures', ...titles, timestamp: 1, customTitles: titles, focus: 'Career Capital' }));
+
+    expect(res.status).toBe(201);
+    const { data } = mockCreate.mock.calls[0][0];
+    expect(data.dynamicFields).toEqual({ [id]: 'Closures' });
+    expect(data.customTitles).toEqual(titles);
+  });
+
   it('The entry records the focus name', async () => {
     const res = await POST(post({ whatWentWell: 'Shipped it', timestamp: 1, customTitles: {}, focus: ' Career Capital ' }));
 

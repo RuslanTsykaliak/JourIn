@@ -146,7 +146,7 @@ describe('Questions in a focus', () => {
     expect(cardIds()).toEqual([...DEFAULT_CARDS, 'customField_1']);
     expect(focusSwitch('All')).toHaveFocus();
     expect(screen.queryByText(EMPTY_FOCUS_MESSAGE)).not.toBeInTheDocument();
-    expect(localStorage.getItem('jourin_open_focus:guest')).toBeNull();
+    expect(localStorage.getItem('jourin_open_focus:guest')).toBe('#all');
 
     // Add question: a new question in this focus, after all the others.
     await switchFocus(user, 'All', 'Job search');

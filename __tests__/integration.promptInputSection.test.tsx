@@ -4,6 +4,7 @@ import PromptInputSection from '../app/components/promptInputSection';
 import '@testing-library/jest-dom';
 import userEvent from '@testing-library/user-event'; // Import userEvent
 import { useSession } from 'next-auth/react';
+import { withoutTemplates } from './test-utils';
 
 jest.mock('next-auth/react', () => ({
   useSession: jest.fn(),
@@ -22,6 +23,7 @@ describe('PromptInputSection', () => {
     mockFetch.mockImplementation((url) => Promise.reject(new Error(`Unhandled fetch for ${url}`)));
     // Default mock for useSession to be unauthenticated
     (useSession as jest.Mock).mockReturnValue({ data: null, status: 'unauthenticated' });
+    withoutTemplates();
   });
 
   it('should allow users to edit journal entry titles via inline editing', async () => {

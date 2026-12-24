@@ -5,6 +5,7 @@ import React, { act } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import Home from '../app/page';
 import { generatePromptText } from '../app/utils/generatePromptText';
+import { withoutTemplates } from './test-utils';
 
 // Mock JournalHistorySection to prevent its internal logic from interfering
 jest.mock('../app/components/journalHistorySection', () => {
@@ -33,6 +34,7 @@ describe('Streak Counter Integration', () => {
   beforeEach(() => {
     // Clear localStorage before each test to ensure a clean state
     localStorage.clear();
+    withoutTemplates();
     // Reset mocks before each test
     jest.spyOn(require('../app/lib/fireUp'), 'getStreakData').mockClear();
     jest.spyOn(require('../app/lib/fireUp'), 'updateStreak').mockClear();

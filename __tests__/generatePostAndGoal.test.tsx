@@ -3,7 +3,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useSession } from 'next-auth/react';
 import PromptInputSection from '../app/components/promptInputSection';
-import { questionsReply } from './test-utils';
+import { questionsReply, withoutTemplates } from './test-utils';
 
 jest.mock('next-auth/react', () => ({
   ...jest.requireActual('next-auth/react'),
@@ -32,6 +32,7 @@ describe('Generate Post and the user goal', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    withoutTemplates();
     onPromptGenerated = jest.fn().mockResolvedValue({ ok: true, entry: {} });
     jest.spyOn(console, 'error').mockImplementation(() => {});
   });

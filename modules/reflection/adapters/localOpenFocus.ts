@@ -3,25 +3,30 @@
 import { ALL_VIEW, NO_FOCUS_VIEW, type FocusView } from '../domain/focus';
 
 const OPEN_FOCUS_PREFIX = 'jourin_open_focus:';
-/** Stored for No focus. A focus id never has a `#`. */
+/** Stored for No focus and All. A focus id never has a `#`. */
 const NO_FOCUS_MARK = '#no-focus';
+const ALL_MARK = '#all';
 
-/** `owner`: "guest", or "user:<id>", so two accounts in one browser never overwrite each other. */
-export function loadOpenFocus(owner: string): FocusView {
+/**
+ * `owner`: "guest", or "user:<id>", so two accounts in one browser never overwrite each other.
+ * Undefined: this person never chose a view here.
+ */
+export function loadOpenFocus(owner: string): FocusView | undefined {
   try {
     const stored = localStorage.getItem(`${OPEN_FOCUS_PREFIX}${owner}`);
     if (stored === NO_FOCUS_MARK) return NO_FOCUS_VIEW;
-    return stored ? { kind: 'focus', focusId: stored } : ALL_VIEW;
+    if (stored === ALL_MARK) return ALL_VIEW;
+    return stored ? { kind: 'focus', focusId: stored } : undefined;
   } catch {
-    return ALL_VIEW; // storage is blocked: open in All
+    return undefined; // storage is blocked
   }
 }
 
-/** Remembers the open view. All is remembered as no key. Never throws: when storage is full only the memory is lost. */
+/** Remembers the view the user chose. Never throws: when storage is full only the memory is lost. */
 export function saveOpenFocus(owner: string, view: FocusView): void {
   try {
-    if (view.kind === 'all') localStorage.removeItem(`${OPEN_FOCUS_PREFIX}${owner}`);
-    else localStorage.setItem(`${OPEN_FOCUS_PREFIX}${owner}`, view.kind === 'focus' ? view.focusId : NO_FOCUS_MARK);
+    const mark = view.kind === 'all' ? ALL_MARK : NO_FOCUS_MARK;
+    localStorage.setItem(`${OPEN_FOCUS_PREFIX}${owner}`, view.kind === 'focus' ? view.focusId : mark);
   } catch (error) {
     console.error('Failed to remember the open focus', error);
   }

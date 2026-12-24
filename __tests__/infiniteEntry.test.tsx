@@ -1,7 +1,7 @@
 // __tests__/infiniteEntry.test.tsx
 // Page-level tests for saving an entry (guest user, browser storage).
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from './test-utils';
+import { render, screen, fireEvent, waitFor, withoutTemplates } from './test-utils';
 import { questionsReply } from './test-utils';
 import Home from '../app/page';
 import * as fireUp from '../app/lib/fireUp';
@@ -28,6 +28,7 @@ describe('Saving a journal entry', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    withoutTemplates();
     jest.clearAllMocks();
     saveSpy = jest.spyOn(localJournalRepository, 'save');
     (fireUp.getStreakData as jest.Mock).mockReturnValue({ currentStreak: 0, lastPostDate: null });

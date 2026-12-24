@@ -80,20 +80,6 @@ describe('Focus switch', () => {
     expect(cardIds()).toEqual(DEFAULT_CARDS);
   });
 
-  it('A new user sees only All', async () => {
-    const user = userEvent.setup();
-    setUpFocusPage();
-    await open();
-
-    expect(focusSwitch('All')).toHaveTextContent('◐All▾');
-    await user.click(focusSwitch('All'));
-    expect(menuRows()).toEqual(['All', '+ New focus']);
-    expect(cardIds()).toEqual(DEFAULT_CARDS);
-    expect(timeField()).toBeVisible();
-    expect(goalField()).toBeVisible();
-    expect(screen.queryByText(EMPTY_FOCUS_MESSAGE)).not.toBeInTheDocument();
-  });
-
   it.each(['guest', 'signed-in'] as const)('An open focus shows only its own questions (%s)', async mode => {
     const user = userEvent.setup();
     setUpFocusPage({ mode, focuses: [CAREER, JOB], ticks: { ...TICKS, whatILearned: [CAREER.id, JOB.id] } });

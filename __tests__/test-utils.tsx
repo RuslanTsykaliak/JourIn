@@ -60,8 +60,8 @@ type FocusPage = {
   titles?: Record<string, string>;
   /** Own Question ids. */
   own?: string[];
-  /** The remembered focus. */
-  open?: string;
+  /** What is remembered: a focus id, or null for a user who never chose a view. Default: All. */
+  open?: string | null;
   draft?: Record<string, string>;
   /** The next load adds the ready-made focuses. Default: they were added already, and none are left. */
   templates?: 'not-yet';
@@ -69,7 +69,7 @@ type FocusPage = {
 export type SentEntry = Record<string, unknown> & { id: string; timestamp: number; focus?: string };
 
 /** Puts the data in place. The test file mocks `next-auth/react` with `useSession: jest.fn()`. */
-export function setUpFocusPage({ mode = 'guest', focuses = [], ticks = {}, titles = {}, own = [], open, draft, templates }: FocusPage = {}) {
+export function setUpFocusPage({ mode = 'guest', focuses = [], ticks = {}, titles = {}, own = [], open = '#all', draft, templates }: FocusPage = {}) {
   const questions = questionsFromLegacy(titles, own);
   let addsTemplates = templates === 'not-yet';
   const server: { data: QuestionsAndFocuses; entries: SentEntry[]; puts: Record<string, unknown>[]; aiBodies: string[] } = {

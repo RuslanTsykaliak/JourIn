@@ -1,6 +1,6 @@
 // US042: unreadable guest history is kept, never deleted (page level, guest, browser storage).
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from './test-utils';
+import { render, screen, fireEvent, waitFor, withoutTemplates } from './test-utils';
 import Home from '../app/page';
 import * as fireUp from '../app/lib/fireUp';
 import * as generatePromptText from '../app/utils/generatePromptText';
@@ -37,6 +37,7 @@ describe('Unreadable guest history', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    withoutTemplates();
     jest.clearAllMocks();
     saveSpy = jest.spyOn(localJournalRepository, 'save');
     (fireUp.getStreakData as jest.Mock).mockReturnValue({ currentStreak: 0, lastPostDate: null });

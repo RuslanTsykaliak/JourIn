@@ -5,7 +5,7 @@ import Home from '../app/page';
 import { useSession } from 'next-auth/react';
 import { localEntryOutbox, OUTBOX_PREFIX } from '@/modules/reflection/adapters/localEntryOutbox';
 import type { IdentifiedEntry } from '@/modules/reflection/domain/waitingEntries';
-import { questionsReply } from './test-utils';
+import { questionsReply, withoutTemplates } from './test-utils';
 
 jest.mock('next-auth/react', () => ({ ...jest.requireActual('next-auth/react'), useSession: jest.fn() }));
 jest.mock('next/navigation', () => ({ useRouter: jest.fn(() => ({ push: jest.fn() })) }));
@@ -77,6 +77,7 @@ function blockBackups() {
 describe('Safe saving', () => {
   beforeEach(() => {
     localStorage.clear();
+    withoutTemplates();
     rows = [];
     sent = [];
     testEnd = new Promise(resolve => (endTest = () => resolve(reply(401)))); // 401: no second attempt

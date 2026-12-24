@@ -1,6 +1,6 @@
 // US041: each streak milestone popup shows only once (page level).
 import React from 'react';
-import { render, screen, fireEvent, waitFor, act } from './test-utils';
+import { render, screen, fireEvent, waitFor, act, withoutTemplates } from './test-utils';
 import Home from '../app/page';
 import * as fireUp from '../app/lib/fireUp';
 import { useSession } from 'next-auth/react';
@@ -62,6 +62,7 @@ function expectNoPopup() {
 describe('Streak milestone popup', () => {
   beforeEach(() => {
     localStorage.clear();
+    withoutTemplates();
     jest.clearAllMocks();
     serverStreak = 0;
     global.fetch = jest.fn((url: string) => {

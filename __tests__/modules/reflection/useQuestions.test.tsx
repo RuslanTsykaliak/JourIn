@@ -223,7 +223,7 @@ describe('useOpenFocus', () => {
     choose('user:a', inFocus(JOB.id));
     expect(viewAfterLoad('guest')).toEqual(inFocus(CAREER.id));
     expect(viewAfterLoad('user:a')).toEqual(inFocus(JOB.id));
-    expect(viewAfterLoad('user:b')).toEqual(ALL_VIEW);
+    expect(viewAfterLoad('user:b')).toEqual(inFocus(CAREER.id)); // never chose
     choose('guest', ALL_VIEW);
     expect(viewAfterLoad('guest')).toEqual(ALL_VIEW);
   });
@@ -234,10 +234,37 @@ describe('useOpenFocus', () => {
     expect(localStorage.getItem('jourin_open_focus:guest')).toBe('focus_gone');
   });
 
+  it('jourIn opens in Career Capital until the user chooses another view', () => {
+    const { result } = load('guest');
+    expect(result.current.view).toEqual(inFocus(CAREER.id));
+    // After a failed load too, and the next good load opens there.
+    expect(viewAfterLoad('guest', { ready: false, noFocusAvailable: false })).toEqual(inFocus(CAREER.id));
+    expect(localStorage.getItem('jourin_open_focus:guest')).toBeNull(); // opening there is not a choice
+    act(() => result.current.open(inFocus(JOB.id)));
+    expect(viewAfterLoad('guest')).toEqual(inFocus(JOB.id));
+  });
+
+  it('A user who chooses All still sees All after a reload', () => {
+    choose('guest', ALL_VIEW);
+    expect(viewAfterLoad('guest')).toEqual(ALL_VIEW);
+    expect(viewAfterLoad('user:a')).toEqual(inFocus(CAREER.id));
+  });
+
+  it('A user who chooses No focus still sees it after a reload', () => {
+    choose('guest', NO_FOCUS_VIEW);
+    expect(viewAfterLoad('guest')).toEqual(NO_FOCUS_VIEW);
+  });
+
+  it('The page opens in All when Career Capital no longer exists', () => {
+    const { result } = renderHook(() => useOpenFocus('guest', [JOB], LOADED));
+    act(() => result.current.restore());
+    expect(result.current.view).toEqual(ALL_VIEW);
+  });
+
   it('No focus is remembered after a reload', () => {
     choose('guest', NO_FOCUS_VIEW);
     expect(viewAfterLoad('guest')).toEqual(NO_FOCUS_VIEW);
-    expect(viewAfterLoad('user:a')).toEqual(ALL_VIEW);
+    expect(viewAfterLoad('user:a')).toEqual(inFocus(CAREER.id)); // never chose
   });
 
   it('The page stays in All when a question loses its focus later', () => {

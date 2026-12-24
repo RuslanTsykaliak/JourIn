@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import Home from '../app/page';
 import { useSession } from 'next-auth/react';
 import { OUTBOX_PREFIX } from '@/modules/reflection/adapters/localEntryOutbox';
-import { questionsReply } from './test-utils';
+import { questionsReply, withoutTemplates } from './test-utils';
 
 jest.mock('next-auth/react', () => ({ ...jest.requireActual('next-auth/react'), useSession: jest.fn() }));
 jest.mock('next/navigation', () => ({ useRouter: jest.fn(() => ({ push: jest.fn() })) }));
@@ -71,6 +71,7 @@ const noAnchorNavigation = (event: MouseEvent) => {
 describe('Generate Post', () => {
   beforeEach(() => {
     localStorage.clear();
+    withoutTemplates();
     rows = [];
     sent = [];
     aiCalls = [];

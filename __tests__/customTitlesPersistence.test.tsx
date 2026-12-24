@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import PromptInputSection from '../app/components/promptInputSection';
 import '@testing-library/jest-dom';
 import { useSession } from 'next-auth/react';
-import { questionsReply, savedQuestions, type LegacyQuestions } from './test-utils';
+import { questionsReply, savedQuestions, type LegacyQuestions, withoutTemplates } from './test-utils';
 
 jest.mock('next-auth/react', () => ({
   useSession: jest.fn(),
@@ -37,6 +37,7 @@ function serverReturns(getResponse: () => Promise<Reply>) {
 describe('Custom question titles for signed-in users', () => {
   beforeEach(() => {
     localStorage.clear();
+    withoutTemplates();
     (useSession as jest.Mock).mockReturnValue({
       data: { user: { id: 'user-1', email: 'test@example.com' } },
       status: 'authenticated',

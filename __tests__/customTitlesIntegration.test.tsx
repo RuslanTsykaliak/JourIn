@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import PromptInputSection from '../app/components/promptInputSection';
 import '@testing-library/jest-dom';
 import { useSession } from 'next-auth/react';
+import { withoutTemplates } from './test-utils';
 
 jest.mock('next-auth/react', () => ({
   useSession: jest.fn(),
@@ -15,6 +16,7 @@ const saved = () => jest.fn().mockResolvedValue({ ok: true, entry: {} });
 describe('Custom question titles for guests', () => {
   beforeEach(() => {
     localStorage.clear();
+    withoutTemplates();
     (useSession as jest.Mock).mockReturnValue({ data: null, status: 'unauthenticated' });
   });
 
