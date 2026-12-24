@@ -1,8 +1,7 @@
 // Reflection domain: the Templates, ready-made Focuses with their questions. No React, Next, Prisma or browser
 // APIs here. Runtime imports are relative `.ts` paths only, like in focus.ts.
-import { MAX_FOCUSES, sameFocusName, type Focus, type QuestionsAndFocuses } from './focus.ts';
+import { MAX_FOCUSES, sameFocusName, TEMPLATE_FOCUS_PREFIX, type Focus, type QuestionsAndFocuses } from './focus.ts';
 import { MAX_QUESTIONS, sameQuestionTitle, TEMPLATE_QUESTION_PREFIX, type Question } from './question.ts';
-import { TEMPLATE_FOCUS_PREFIX } from './focus.ts';
 
 /** A ready-made Focus with its questions, given to every user once. */
 export type Template = { id: string; name: string; questions: string[] };

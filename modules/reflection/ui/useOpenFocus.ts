@@ -13,7 +13,8 @@ interface NoFocusState {
 }
 
 /**
- * Which view is open. Until the user chooses one it is Career Capital, and nothing is remembered. A remembered Focus that no longer exists gives All, without changing what is remembered.
+ * Which view is open. Until the user chooses one it is Career Capital, and nothing is remembered.
+ * A remembered Focus that no longer exists gives All, without changing what is remembered.
  * No focus closes itself when it is no longer available: then All is chosen, as if the user did it, so it does
  * not come back when a question loses its focus later.
  * @param owner "guest" or "user:<id>"; null while the session is loading.
