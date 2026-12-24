@@ -1,6 +1,6 @@
 // US058: the No focus view, which shows only the questions without a focus.
 import React from 'react';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PromptInputSection from '../app/components/promptInputSection';
 import { answerField, cardIds, CAREER, EMPTY_FOCUS_MESSAGE, focusIcon, focusSwitch, JOB, setUpFocusPage, switchFocus } from './test-utils';
@@ -36,6 +36,18 @@ async function tick(user: User, questionId: string, name: string) {
   await user.click(focusIcon(questionId));
   await user.click(screen.getByRole('checkbox', { name }));
 }
+
+/** jsdom has no layout: puts the element with this id (and the open list, if given) at these heights. */
+function placeAt(places: { id: string; top: number; bottom: number }[], list?: { top: number; bottom: number }) {
+  jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const inList = this.id !== '' && this.id === focusSwitchButton()?.getAttribute('aria-controls');
+    const place = (inList && list) || places.find(({ id }) => id === this.id) || { top: 0, bottom: 0 };
+    return { ...place, left: 0, right: 0, x: 0, y: place.top, width: 0, height: place.bottom - place.top, toJSON: () => ({}) };
+  });
+  return jest.spyOn(window, 'scrollBy').mockImplementation(() => {});
+}
+const focusSwitchButton = () => document.getElementById('focus-switch');
+const scrolledBy = (scrollBy: jest.SpyInstance) => scrollBy.mock.calls.map(([options]) => options);
 
 describe('No focus view', () => {
   beforeEach(() => localStorage.clear());
@@ -377,6 +389,106 @@ describe('No focus view', () => {
     expect(answerField('nextStep')).toHaveFocus();
     await user.keyboard('Apply');
     expect(answerField('nextStep')).toHaveValue('Apply');
+  });
+
+  // The window is 768px high in jsdom. 16px stay free beside the element.
+  it.each([
+    ['below the window', 1400, 1500, [{ top: 748, behavior: 'instant' }]],
+    ['above the window', -300, -200, [{ top: -316, behavior: 'instant' }]],
+    ['higher than the window', 900, 1900, [{ top: 884, behavior: 'instant' }]],
+    ['already in view', 600, 700, []],
+  ])('What the user clicked stays in view when No focus closes itself (%s)', async (_case, top, bottom, scrolls) => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: ONE_LEFT });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    await tick(user, 'nextStep', 'Job search');
+    const scrollBy = placeAt([{ id: 'nextStep', top, bottom }]);
+
+    await user.click(answerField('nextStep'));
+
+    expect(focusSwitch('All')).toBeInTheDocument();
+    expect(scrolledBy(scrollBy)).toEqual(scrolls);
+    expect(answerField('nextStep')).toHaveFocus();
+  });
+
+  it.each([
+    ['the list is below the window', { top: 700, bottom: 744 }, { top: 744, bottom: 960 }, [{ top: 208, behavior: 'instant' }]],
+    ['both are above it', { top: -900, bottom: -856 }, { top: -856, bottom: -640 }, [{ top: -916, behavior: 'instant' }]],
+    ['higher than the window', { top: 700, bottom: 744 }, { top: 744, bottom: 1600 }, [{ top: 684, behavior: 'instant' }]],
+    ['already in view', { top: 100, bottom: 144 }, { top: 144, bottom: 360 }, []],
+  ])('The switch and its open list stay in view when No focus closes itself (%s)', async (_case, button, list, scrolls) => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: ONE_LEFT });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    await tick(user, 'nextStep', 'Job search');
+    const scrollBy = placeAt([{ id: 'focus-switch', ...button }], list);
+
+    await user.click(focusSwitch('No focus'));
+
+    expect(focusSwitch('All')).toHaveAttribute('aria-expanded', 'true');
+    expect(scrolledBy(scrollBy)).toEqual(scrolls);
+  });
+
+  it.each([
+    ['Reset in Safari (the button gets no keyboard)', 'reset'],
+    ['an empty spot of the card', 'card-of-nextStep'],
+  ])('a click on %s stays in view too', async (_case, id) => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: ONE_LEFT });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    await tick(user, 'nextStep', 'Job search');
+    const reset = screen.getByRole('button', { name: /^Reset question/ });
+    reset.id = 'reset';
+    const scrollBy = placeAt([{ id, top: 1400, bottom: 1500 }]);
+
+    if (id === 'reset') {
+      fireEvent.mouseDown(reset);
+      act(() => document.getElementById('card-of-nextStep')!.focus()); // Safari: the card gets it instead
+      fireEvent.mouseUp(reset);
+      fireEvent.click(reset);
+    } else {
+      await user.click(document.getElementById(id)!);
+    }
+
+    expect(focusSwitch('All')).toBeInTheDocument();
+    expect(scrolledBy(scrollBy)).toEqual([{ top: 748, behavior: 'instant' }]);
+  });
+
+  it('after Escape the page follows the keyboard, not an earlier click', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: ONE_LEFT });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    await user.click(focusIcon('nextStep'));
+    await user.tab();
+    await user.keyboard(' ');
+    // The browser scrolled to the switch when it got the keyboard; the icon is far below.
+    const scrollBy = placeAt([{ id: 'focus-switch', top: 300, bottom: 344 }, { id: 'focus-of-nextStep', top: 1500, bottom: 1544 }]);
+    await user.keyboard('{Escape}');
+    expect(focusSwitch('All')).toHaveFocus();
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  it('nothing scrolls after a click on plain text, or when the user chooses another view', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: ONE_LEFT });
+    render(<h1>My journal</h1>);
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    const scrollBy = placeAt([{ id: 'focus-switch', top: 2000, bottom: 2044 }]);
+    await switchFocus(user, 'No focus', 'All');
+    await switchFocus(user, 'All', 'No focus');
+    await switchFocus(user, 'No focus', 'Job search');
+    await switchFocus(user, 'Job search', 'No focus');
+    expect(scrollBy).not.toHaveBeenCalled();
+
+    await tick(user, 'nextStep', 'Job search');
+    await user.click(screen.getByRole('heading', { name: 'My journal' }));
+    expect(focusSwitch('All')).toBeInTheDocument();
+    expect(scrollBy).not.toHaveBeenCalled();
   });
 
   it('a new focus made from the icon of the last question closes No focus only with the menu', async () => {

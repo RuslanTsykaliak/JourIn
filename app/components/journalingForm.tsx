@@ -19,6 +19,7 @@ import {
   reorderShown,
 } from '@/modules/reflection/domain/entry';
 import { loadQuestionOrder, saveQuestionOrder } from '@/modules/reflection/adapters/localQuestionOrder';
+import { useKeepClickInView } from "../hooks/useKeepClickInView";
 import { useReward } from "../hooks/useReward";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
@@ -344,6 +345,10 @@ export default function JournalingForm({
       focusAfterRenderRef.current = null;
     }
   }, [items, shownIds]);
+
+  // It closes itself when every question has a focus. The user can choose another view only while one has none.
+  const everyQuestionHasFocus = focusMenus !== undefined && Object.values(focusMenus.ticks).every(ids => ids.length > 0);
+  useKeepClickInView(closesWhenEmpty, everyQuestionHasFocus);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
