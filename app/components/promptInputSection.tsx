@@ -29,7 +29,7 @@ import type { SubmitEntryResult } from '@/modules/reflection/application/submitE
 import { usePostResult } from '@/modules/posts/ui/usePostResult';
 import { useOpenFocus } from '@/modules/reflection/ui/useOpenFocus';
 import { useQuestions } from '@/modules/reflection/ui/useQuestions';
-import { ALL_VIEW, isShownIn, viewName } from '@/modules/reflection/domain/focus';
+import { ALL_VIEW, hasQuestionWithoutFocus, isShownIn, viewName } from '@/modules/reflection/domain/focus';
 import { hasCard, ownQuestionIds, toCustomTitles } from '@/modules/reflection/domain/question';
 
 interface PromptInputSectionProps {
@@ -75,14 +75,20 @@ export default function PromptInputSection({
   // The Reflection Questions: loading, saving and the "never save before a good load" rule live in useQuestions.
   const questions = useQuestions(status);
   const { customTitles, ownIds: additionalFields, loadFailed: questionsLoadFailed, load: loadQuestions } = questions;
-  // What the page shows: All or one focus. Remembered per person in this browser.
-  const { view, open: openView, restore: restoreOpenFocus } = useOpenFocus(owner, questions.focuses);
   // At most one focus menu is open: the switch, or the icon of one question.
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const cards = useMemo(() => questions.questions.filter(hasCard), [questions.questions]);
+  // An open icon menu keeps No focus open: the last question leaves it only when that menu closes.
+  const noFocusAvailable =
+    questions.focuses.length > 0 && (hasQuestionWithoutFocus(cards) || cards.some(question => question.id === openMenu));
+  // What the page shows: All, one focus or No focus. Remembered per person in this browser.
+  const { view, open: openView, restore: restoreOpenFocus } = useOpenFocus(owner, questions.focuses, {
+    ready: questions.canEditFocuses,
+    noFocusAvailable,
+  });
   const changeMenu = (menu: string, open: boolean) => setOpenMenu(current => (open ? menu : current === menu ? null : current));
 
-  // The focus only hides cards. Drafts, checks, saving and the Post Prompt keep using every question.
-  const cards = useMemo(() => questions.questions.filter(hasCard), [questions.questions]);
+  // The view only hides cards. Drafts, checks, saving and the Post Prompt keep using every question.
   const shownIds = useMemo(
     // A question keeps showing while its own menu is open, and hides when that closes.
     () => cards.filter(question => isShownIn(question, view) || question.id === openMenu).map(question => question.id),

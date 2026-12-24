@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { QUESTION_SAVE_DELAY_MS, useQuestions, type SessionStatus } from '@/modules/reflection/ui/useQuestions';
 import { useOpenFocus } from '@/modules/reflection/ui/useOpenFocus';
 import { localQuestionRepository } from '@/modules/reflection/adapters/localQuestionRepository';
-import { ALL_VIEW, type FocusChanges, type FocusView, type QuestionsAndFocuses } from '@/modules/reflection/domain/focus';
+import { ALL_VIEW, NO_FOCUS_VIEW, type FocusChanges, type FocusView, type QuestionsAndFocuses } from '@/modules/reflection/domain/focus';
 import { questionsFromLegacy } from '@/modules/reflection/domain/question';
 
 const CAREER = { id: 'focus_1', name: 'Career Capital' };
@@ -197,31 +197,74 @@ describe('useQuestions', () => {
 
 describe('useOpenFocus', () => {
   beforeEach(() => localStorage.clear());
-  const open = (owner: string | null, focuses = [CAREER, JOB]) => {
-    const hook = renderHook(() => useOpenFocus(owner, focuses));
-    act(() => hook.result.current.restore());
-    return hook.result;
-  };
-
   const inFocus = (focusId: string): FocusView => ({ kind: 'focus', focusId });
+  const LOADED = { ready: true, noFocusAvailable: true };
+  /** The hook after a page load, for one person. */
+  const load = (owner: string, state = LOADED) => {
+    const hook = renderHook((props: typeof LOADED & { owner: string }) => useOpenFocus(props.owner, [CAREER, JOB], props), {
+      initialProps: { owner, ...state },
+    });
+    act(() => hook.result.current.restore());
+    return hook;
+  };
+  const viewAfterLoad = (owner: string, state = LOADED) => load(owner, state).result.current.view;
   const choose = (owner: string, view: FocusView) => {
-    const result = open(owner);
+    const { result } = load(owner);
     act(() => result.current.open(view));
   };
 
   it('remembers the open focus per person', () => {
     choose('guest', inFocus(CAREER.id));
     choose('user:a', inFocus(JOB.id));
-    expect(open('guest').current.view).toEqual(inFocus(CAREER.id));
-    expect(open('user:a').current.view).toEqual(inFocus(JOB.id));
-    expect(open('user:b').current.view).toEqual(ALL_VIEW);
+    expect(viewAfterLoad('guest')).toEqual(inFocus(CAREER.id));
+    expect(viewAfterLoad('user:a')).toEqual(inFocus(JOB.id));
+    expect(viewAfterLoad('user:b')).toEqual(ALL_VIEW);
     choose('guest', ALL_VIEW);
-    expect(open('guest').current.view).toEqual(ALL_VIEW);
+    expect(viewAfterLoad('guest')).toEqual(ALL_VIEW);
   });
 
   it('opens in All when the remembered focus is gone, and loading writes nothing', () => {
     localStorage.setItem('jourin_open_focus:guest', 'focus_gone');
-    expect(open('guest').current.view).toEqual(ALL_VIEW);
+    expect(viewAfterLoad('guest')).toEqual(ALL_VIEW);
     expect(localStorage.getItem('jourin_open_focus:guest')).toBe('focus_gone');
+  });
+
+  it('No focus is remembered after a reload', () => {
+    choose('guest', NO_FOCUS_VIEW);
+    expect(viewAfterLoad('guest')).toEqual(NO_FOCUS_VIEW);
+    expect(viewAfterLoad('user:a')).toEqual(ALL_VIEW);
+  });
+
+  it('The page stays in All when a question loses its focus later', () => {
+    choose('guest', NO_FOCUS_VIEW);
+    const { result, rerender } = load('guest');
+    rerender({ owner: 'guest', ready: true, noFocusAvailable: false });
+    expect(result.current.view).toEqual(ALL_VIEW);
+    rerender({ owner: 'guest', ...LOADED });
+    expect(result.current.view).toEqual(ALL_VIEW);
+    expect(viewAfterLoad('guest')).toEqual(ALL_VIEW);
+  });
+
+  it('The page opens in All when No focus is no longer available', () => {
+    choose('guest', NO_FOCUS_VIEW);
+    expect(viewAfterLoad('guest', { ready: true, noFocusAvailable: false })).toEqual(ALL_VIEW);
+    expect(viewAfterLoad('guest')).toEqual(ALL_VIEW); // All is what is remembered now
+  });
+
+  it('No focus is still remembered after the questions could not be loaded', () => {
+    choose('guest', NO_FOCUS_VIEW);
+    expect(viewAfterLoad('guest', { ready: false, noFocusAvailable: false })).toEqual(ALL_VIEW);
+    expect(viewAfterLoad('guest')).toEqual(NO_FOCUS_VIEW);
+  });
+
+  it("signing in opens the account's own view and leaves the guest's alone", () => {
+    choose('user:a', inFocus(JOB.id));
+    choose('guest', NO_FOCUS_VIEW);
+    const { result, rerender } = load('guest');
+    rerender({ owner: 'user:a', ready: false, noFocusAvailable: false });
+    act(() => result.current.restore());
+    rerender({ owner: 'user:a', ready: true, noFocusAvailable: false });
+    expect(result.current.view).toEqual(inFocus(JOB.id));
+    expect(viewAfterLoad('guest')).toEqual(NO_FOCUS_VIEW);
   });
 });
