@@ -245,6 +245,24 @@ describe('useOpenFocus', () => {
     expect(viewAfterLoad('guest')).toEqual(ALL_VIEW);
   });
 
+  it('No focus never shows for a moment without questions while it closes', () => {
+    choose('guest', NO_FOCUS_VIEW);
+    const rendered: string[] = [];
+    const hook = renderHook(
+      (state: typeof LOADED) => {
+        const result = useOpenFocus('guest', [CAREER], state);
+        rendered.push(result.view.kind);
+        return result;
+      },
+      { initialProps: LOADED }
+    );
+    act(() => hook.result.current.restore());
+    expect(rendered.at(-1)).toBe('no-focus');
+    rendered.length = 0;
+    hook.rerender({ ready: true, noFocusAvailable: false });
+    expect(new Set(rendered)).toEqual(new Set(['all']));
+  });
+
   it('The page opens in All when No focus is no longer available', () => {
     choose('guest', NO_FOCUS_VIEW);
     expect(viewAfterLoad('guest', { ready: true, noFocusAvailable: false })).toEqual(ALL_VIEW);
