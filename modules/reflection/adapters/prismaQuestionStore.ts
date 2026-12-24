@@ -18,6 +18,14 @@ const toStored = (questions: Question[]): Question[] =>
 /** Only the Focus fields. Users from before US055 have none. */
 const toFocuses = (focuses: Focus[] | null | undefined): Focus[] => (focuses ?? []).map(({ id, name }) => ({ id, name }));
 
+const MAX_TEMPLATE_ATTEMPTS = 3;
+
+/**
+ * For a save that read a user without the Templates. The first load may add them before the save writes its
+ * list; then this makes the next load add them again.
+ */
+export const templatesStillMissing = { templatesAdded: null };
+
 type LoadedUser = { data: QuestionsAndFocuses; moved: boolean; templatesAdded: boolean };
 
 export function prismaQuestionStore(prisma: UserClient): QuestionStore {
@@ -58,21 +66,24 @@ export function prismaQuestionStore(prisma: UserClient): QuestionStore {
 
   return {
     async load(userId) {
-      const user = await read(userId);
-      if (!user || user.templatesAdded) return user && user.data;
-      try {
-        await storeTemplates(userId, user);
-        // Read again: another tab may have added them, or saved an edit meanwhile.
-        return (await read(userId))?.data ?? null;
-      } catch (error) {
-        console.error('Failed to add the templates; the next load tries again:', error);
-        return user.data;
+      for (let attempt = 1; ; attempt += 1) {
+        const user = await read(userId);
+        if (!user || user.templatesAdded) return user && user.data;
+        // Never a list without the Templates: the page would drop text typed in one. It counts as a failed load.
+        if (attempt > MAX_TEMPLATE_ATTEMPTS) throw new Error('The templates are still missing');
+        try {
+          await storeTemplates(userId, user);
+        } catch (error) {
+          // MongoDB refuses one of two tabs that add them at the same moment. The other one is done soon.
+          if (attempt === MAX_TEMPLATE_ATTEMPTS) throw error;
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
       }
     },
 
     async save(userId, questions, changes) {
       // Read first: only `changes` may change a focus or a tick, never the questions of the request (US055).
-      const user = await prisma.user.findUnique({ where: { id: userId }, select: { questions: true, focuses: true } });
+      const user = await prisma.user.findUnique({ where: { id: userId }, select: { questions: true, focuses: true, templatesAdded: true } });
       const next = applyFocusChanges({ questions: user?.questions ?? [], focuses: toFocuses(user?.focuses) }, questions, changes);
       const stored = toStored(next.questions);
       await prisma.user.update({
@@ -83,6 +94,7 @@ export function prismaQuestionStore(prisma: UserClient): QuestionStore {
           // Mirror until the removal story, so a rollback to the old code still sees every edit.
           customTitles: toCustomTitles(stored),
           additionalFields: ownQuestionIds(stored),
+          ...(!user?.templatesAdded && templatesStillMissing),
         },
         select: { id: true },
       });

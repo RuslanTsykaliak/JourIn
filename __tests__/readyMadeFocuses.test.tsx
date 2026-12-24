@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import Home from '../app/page';
 import { TEMPLATES } from '@/modules/reflection/domain/templates';
+import { prismaQuestionStore } from '@/modules/reflection/adapters/prismaQuestionStore';
 import { answerField, cardIds, focusSwitch, JOB, setUpFocusPage, switchFocus } from './test-utils';
 
 jest.mock('next-auth/react', () => ({ ...jest.requireActual('next-auth/react'), useSession: jest.fn() }));
@@ -353,6 +354,41 @@ describe('Ready-made focuses', () => {
       await letSavesFire();
       cleanup(); // the sign-in page
       setUpFocusPage({ mode: 'signed-in', ...NEW });
+      await open();
+      expect(answerField(T1)).toHaveValue('Closures');
+    });
+
+    it('Text typed as a guest in a template question is still there when the account cannot store the templates yet', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      const user = userEvent.setup();
+      setUpFocusPage(NEW);
+      await open();
+      await user.type(answerField(T1), 'Closures');
+      await letSavesFire();
+      cleanup(); // the sign-in page
+
+      // The real store and the route's answer; the database can be read, but not written.
+      const server = setUpFocusPage({ mode: 'signed-in', ...NEW });
+      const works = global.fetch;
+      const noWrites = prismaQuestionStore({
+        user: {
+          findUnique: async () => ({ ...server.data, templatesAdded: null }),
+          updateMany: async () => { throw new Error('connection reset'); },
+        },
+      } as unknown as Parameters<typeof prismaQuestionStore>[0]);
+      global.fetch = jest.fn(async (url: string, options?: RequestInit) => {
+        if (url !== '/api/questions') return works(url, options);
+        const loaded = await noWrites.load('user-1').catch(() => null);
+        return { ok: loaded !== null, status: loaded ? 200 : 500, json: async () => loaded };
+      }) as unknown as typeof fetch;
+      render(<Home />);
+      await waitFor(() => expect(cardIds()).toEqual(GENERAL));
+      await user.type(answerField('nextStep'), 'Apply');
+      await letSavesFire();
+      expect(storedDraft()).toMatchObject({ [T1]: 'Closures', nextStep: 'Apply' });
+      cleanup();
+
+      global.fetch = works;
       await open();
       expect(answerField(T1)).toHaveValue('Closures');
     });

@@ -33,7 +33,7 @@ describe('/api/questions', () => {
   beforeEach(() => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     (getServerSession as jest.Mock).mockResolvedValue({ user: { id: 'user-1', email: 'ann@example.com' } });
-    mockFindUnique.mockReset();
+    mockFindUnique.mockReset().mockResolvedValue({ templatesAdded: true });
     mockUpdate.mockReset().mockResolvedValue({ id: 'user-1' });
     mockUpdateMany.mockReset().mockResolvedValue({ count: 1 });
   });
@@ -97,6 +97,15 @@ describe('/api/questions', () => {
     expect(body.questions.slice(0, questions.length)).toEqual(questions);
     expect(mockUpdateMany).toHaveBeenCalledTimes(1);
     expect(mockUpdateMany.mock.calls[0][0].where.id).toBe('user-1');
+  });
+
+  it('GET answers 500 without details when the templates cannot be stored', async () => {
+    mockFindUnique.mockResolvedValue({ questions, focuses: [] });
+    mockUpdateMany.mockRejectedValue(new Error('secret host'));
+    const res = await GET();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Internal server error' });
+    expect(console.error).toHaveBeenCalled();
   });
 
   it('GET answers 404 for a user that no longer exists', async () => {

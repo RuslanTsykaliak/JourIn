@@ -5,6 +5,7 @@ import { CustomTitles } from "@/app/types";
 import prisma from "@/app/lib/prisma";
 import { isMoved, isTemplateQuestionId, keepTemplateQuestions, ownQuestionIds, questionsFromLegacy, type Question } from "@/modules/reflection/domain/question";
 import { keepFocuses } from "@/modules/reflection/domain/focus";
+import { templatesStillMissing } from '@/modules/reflection/adapters/prismaQuestionStore';
 
 export async function GET() {
   
@@ -60,7 +61,7 @@ export async function POST(req: NextRequest) {
     // Without a list in the request, the stored Own Questions are kept.
     const stored = await prisma.user.findUnique({
       where: { id: session.user.id },
-      select: { questions: true, additionalFields: true },
+      select: { questions: true, additionalFields: true, templatesAdded: true },
     });
     const storedQuestions = isMoved(stored?.questions) ? stored.questions : [];
     let ownIds: unknown = additionalFields;
@@ -74,9 +75,11 @@ export async function POST(req: NextRequest) {
       customTitles: CustomTitles;
       additionalFields?: string[];
       questions: { set: Question[] };
+      templatesAdded?: null;
     } = {
       customTitles: customTitles as CustomTitles,
       questions: { set: keepFocuses(questions, storedQuestions) },
+      ...(!stored?.templatesAdded && templatesStillMissing),
     };
 
     if (additionalFields && Array.isArray(additionalFields)) {

@@ -43,7 +43,7 @@ describe('prismaQuestionStore (used by the move script)', () => {
 });
 
 type User = {
-  id: string; questions?: Question[]; focuses?: Focus[]; customTitles?: unknown; additionalFields?: unknown; templatesAdded?: boolean;
+  id: string; questions?: Question[]; focuses?: Focus[]; customTitles?: unknown; additionalFields?: unknown; templatesAdded?: boolean | null;
 };
 type ListUpdate = { set?: unknown[]; push?: unknown[] };
 
@@ -62,7 +62,7 @@ function fakeDatabase(user: User) {
   prisma.user.findUnique.mockImplementation(read);
   prisma.user.update.mockImplementation(async ({ data }) => apply(data));
   prisma.user.updateMany.mockImplementation(async ({ data }) => {
-    if (user.templatesAdded !== undefined) return { count: 0 };
+    if (user.templatesAdded) return { count: 0 };
     apply(data);
     return { count: 1 };
   });
@@ -158,10 +158,44 @@ describe("an account's Templates", () => {
     expect(loaded.questions).toEqual(user.questions);
   });
 
-  it("gives the user's own data when the write fails, and tries again on the next load", async () => {
-    const { prisma, store } = fakeDatabase(moved());
-    prisma.user.updateMany.mockRejectedValueOnce(new Error('connection reset'));
-    expect(await store.load('u1')).toEqual({ questions: own, focuses: [MINE] });
+  it('fails the load when the templates cannot be stored, and the next load adds them', async () => {
+    const { prisma, store, user } = fakeDatabase(moved());
+    const write = prisma.user.updateMany.getMockImplementation()!;
+    prisma.user.updateMany.mockRejectedValue(new Error('connection reset'));
+    // A list without templates would make the page drop the text typed in one.
+    await expect(store.load('u1')).rejects.toThrow('connection reset');
+    expect(user).toEqual(moved());
+    prisma.user.updateMany.mockImplementation(write);
     expect((await store.load('u1'))?.focuses).toHaveLength(14);
+  });
+
+  it('a tab whose write is refused because another tab is adding them gets them too', async () => {
+    const { prisma, store, user } = fakeDatabase(moved());
+    const write = prisma.user.updateMany.getMockImplementation()!;
+    prisma.user.updateMany.mockImplementationOnce(async () => { throw new Error('write conflict'); });
+    prisma.user.updateMany.mockImplementationOnce(async args => {
+      await write(args); // the other tab's write lands first
+      throw new Error('write conflict');
+    });
+    expect(await store.load('u1')).toEqual(addTemplates({ questions: own, focuses: [MINE] }));
+    expect(user.questions).toHaveLength(own.length + 56);
+  });
+
+  it('templates replaced by a save in the same moment are added again on the next load', async () => {
+    const { prisma, store, user } = fakeDatabase(moved());
+    const read = prisma.user.findUnique.getMockImplementation()!;
+    // An old tab's save reads, then the first load runs, then the save writes.
+    prisma.user.findUnique.mockImplementationOnce(async args => {
+      const before = await read(args);
+      await store.load('u1');
+      return before;
+    });
+    const edited = withTitle(own, 'whatWentWell', 'Wins');
+    await store.save('u1', edited);
+    expect(user.questions).toEqual(edited.map((q, i) => ({ ...q, focuses: own[i].focuses })));
+
+    expect(await store.load('u1')).toEqual(addTemplates({ questions: edited, focuses: [MINE] }));
+    await store.save('u1', (await store.load('u1'))!.questions);
+    expect(user.templatesAdded).toBe(true); // an ordinary save leaves it alone
   });
 });

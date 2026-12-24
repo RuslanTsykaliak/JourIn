@@ -24,7 +24,7 @@ describe('/api/custom-titles', () => {
   beforeEach(() => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     (getServerSession as jest.Mock).mockResolvedValue({ user: { id: 'user-1', email: 'ann@example.com' } });
-    mockFindUnique.mockReset();
+    mockFindUnique.mockReset().mockResolvedValue({ templatesAdded: true });
     mockUpdate.mockReset().mockImplementation(({ data }) => Promise.resolve({ id: 'user-1', ...data }));
   });
 
@@ -123,7 +123,7 @@ describe('/api/custom-titles', () => {
 
     expect(mockFindUnique).toHaveBeenCalledWith({
       where: { id: 'user-1' },
-      select: { questions: true, additionalFields: true },
+      select: { questions: true, additionalFields: true, templatesAdded: true },
     });
     const { data } = mockUpdate.mock.calls[0][0];
     expect(data).not.toHaveProperty('additionalFields');
@@ -166,6 +166,16 @@ describe('/api/custom-titles', () => {
     for (const [{ data }] of mockUpdate.mock.calls) {
       expect(data.questions.set).toEqual([{ ...own[0], title: 'Wins' }, ...own.slice(1), template]);
     }
+  });
+
+  it('says the templates are missing when they were when it read the list', async () => {
+    // They may have been added since that read, and this save replaces the list: the next load adds them again.
+    mockFindUnique.mockResolvedValue({ questions: [], additionalFields: [] });
+    await POST(post({ customTitles: {}, additionalFields: [] }));
+    expect(mockUpdate.mock.calls[0][0].data.templatesAdded).toBeNull();
+    mockFindUnique.mockResolvedValue({ questions: [], additionalFields: [], templatesAdded: true });
+    await POST(post({ customTitles: {}, additionalFields: [] }));
+    expect(mockUpdate.mock.calls[1][0].data).not.toHaveProperty('templatesAdded');
   });
 
   it('A database error returns a generic message', async () => {
