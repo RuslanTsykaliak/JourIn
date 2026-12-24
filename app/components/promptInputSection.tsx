@@ -429,7 +429,7 @@ export default function PromptInputSection({
         )}
         {hiddenAnswers > 0 && (
           <p className="mb-3 w-full text-base text-gray-300">
-            Includes {hiddenAnswers} {hiddenAnswers === 1 ? 'answer' : 'answers'} hidden by this focus.
+            Includes {hiddenAnswers} {hiddenAnswers === 1 ? 'answer' : 'answers'} {view.kind === 'no-focus' ? 'not shown here' : 'hidden by this focus'}.
           </p>
         )}
         <GeneratePostButton
