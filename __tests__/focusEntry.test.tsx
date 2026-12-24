@@ -77,6 +77,77 @@ describe('An entry written in a focus', () => {
     expect(server.entries[0]).not.toHaveProperty('focus');
   });
 
+  it.each(['guest', 'signed-in'] as const)('An entry written in No focus has no focus label (%s)', async mode => {
+    const user = userEvent.setup();
+    const server = setUpFocusPage({ mode, focuses, ticks: TICKS, draft: { whatILearned: 'Closures' } });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    generate();
+    const entries = () => (mode === 'guest' ? guestEntries() : server.entries);
+    await waitFor(() => expect(entries()).toHaveLength(1));
+    expect(entries()[0]).toMatchObject({ whatILearned: 'Closures' });
+    expect(entries()[0]).not.toHaveProperty('focus');
+  });
+
+  it('A focus already called No focus keeps working', async () => {
+    const old = { id: 'focus_9', name: 'No focus' };
+    const server = setUpFocusPage({ mode: 'signed-in', focuses: [old], ticks: { whatWentWell: [old.id] }, open: old.id, draft: { whatWentWell: 'Shipped it' } });
+    await open();
+    generate();
+    await waitFor(() => expect(server.entries).toHaveLength(1));
+    expect(server.entries[0].focus).toBe('No focus');
+  });
+
+  it('Hidden answers are saved and used in the post from No focus', async () => {
+    const user = userEvent.setup();
+    const server = setUpFocusPage({
+      mode: 'signed-in', focuses, ticks: TICKS,
+      draft: { whatILearned: 'Closures', nextStep: 'Apply', timeJournaling: 'Standup at nine' },
+    });
+    await open();
+    await user.type(goalField(), 'Find a job');
+    await switchFocus(user, 'All', 'No focus');
+    expect(answerField('nextStep')).toBeNull();
+
+    generate();
+
+    const all = { whatILearned: 'Closures', nextStep: 'Apply', timeJournaling: 'Standup at nine', userGoal: 'Find a job' };
+    await waitFor(() => expect(server.entries).toHaveLength(1));
+    expect(server.entries[0]).toMatchObject(all);
+    await waitFor(() => expect(server.aiBodies).toHaveLength(1));
+    expect(JSON.parse(server.aiBodies[0]).entry).toMatchObject(all);
+  });
+
+  it('A hidden answer without a title blocks saving in No focus and opens All', async () => {
+    const user = userEvent.setup();
+    const alert = jest.spyOn(window, 'alert').mockImplementation(() => {});
+    setUpFocusPage({ focuses, ticks: TICKS, titles: { nextStep: '' }, draft: { whatILearned: 'Closures', nextStep: 'Apply' } });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+
+    generate();
+
+    expect(alert).toHaveBeenCalledWith(NO_TITLE);
+    expect(focusSwitch('All')).toBeInTheDocument();
+    expect(answerField('nextStep')).toHaveValue('Apply');
+    expect(guestEntries()).toEqual([]);
+  });
+
+  it('an answer hidden in No focus that is too long blocks saving and opens All', async () => {
+    const user = userEvent.setup();
+    const long = 'x'.repeat(MAX_ANSWER_LENGTH + 1);
+    const server = setUpFocusPage({ mode: 'signed-in', focuses, ticks: TICKS, draft: { whatILearned: 'Closures', nextStep: long } });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+
+    generate();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('is too long');
+    expect(focusSwitch('All')).toBeInTheDocument();
+    expect(answerField('nextStep')).toHaveValue(long);
+    expect(server.entries).toEqual([]);
+  });
+
   it('The entry records the focus open when Generate Post is clicked', async () => {
     const user = userEvent.setup();
     const server = setUpFocusPage({ mode: 'signed-in', focuses, ticks: TICKS, open: CAREER.id, draft: { whatWentWell: 'Shipped it' } });

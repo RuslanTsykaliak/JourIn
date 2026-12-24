@@ -55,6 +55,8 @@ interface JournalingFormProps {
   onFieldRemoved?: (fieldName: string) => void;
   /** The questions the open focus shows. The others are only hidden: they keep their text and place. Default: all. */
   shownIds?: string[];
+  /** The view closes when its last question goes, so it never shows the message of an empty focus. */
+  closesWhenEmpty?: boolean;
   /** Opens All, from the message of an empty focus. */
   onShowAll?: () => void;
   /** A drag ended. Its click never reaches the page, so an open menu has to be closed here. */
@@ -238,6 +240,7 @@ export default function JournalingForm({
   setAdditionalFields,
   onFieldRemoved,
   shownIds,
+  closesWhenEmpty = false,
   onShowAll,
   onDragFinished,
   focusMenus,
@@ -310,7 +313,8 @@ export default function JournalingForm({
     // A question with an answer is removed only after the user confirms; nothing changes on cancel.
     if (hasAnswer(journalEntries, fieldName) && !window.confirm('Delete this question and its answer?')) return;
     const index = shownItems.findIndex(item => item.id === fieldName);
-    focusAfterRenderRef.current = shownItems[index - 1]?.id ?? shownItems[index + 1]?.id ?? ADD_FIRST_QUESTION_ID;
+    focusAfterRenderRef.current =
+      shownItems[index - 1]?.id ?? shownItems[index + 1]?.id ?? (closesWhenEmpty ? FOCUS_SWITCH_ID : ADD_FIRST_QUESTION_ID);
     setAdditionalFields(additionalFields.filter(field => field !== fieldName));
     const newEntries = { ...journalEntries };
     delete newEntries[fieldName];

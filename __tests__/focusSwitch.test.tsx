@@ -50,8 +50,8 @@ describe('Focus switch', () => {
     await user.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'true');
     const rows = within(button.parentElement!).getAllByRole('button').slice(1);
-    expect(rows.map(row => row.textContent)).toEqual(['All', 'Career Capital', 'Job search', '+ New focus']);
-    expect(rows.map(row => row.getAttribute('aria-current'))).toEqual([null, 'true', null, null]);
+    expect(rows.map(row => row.textContent)).toEqual(['All', 'Career Capital', 'Job search', 'No focus', '+ New focus']);
+    expect(rows.map(row => row.getAttribute('aria-current'))).toEqual([null, 'true', null, null, null]);
     expect(cardIds()).toEqual(['whatWentWell', 'whatILearned']);
 
     await user.click(rows[2]);

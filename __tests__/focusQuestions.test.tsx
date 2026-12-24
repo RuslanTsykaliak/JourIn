@@ -116,6 +116,19 @@ describe('Questions in a focus', () => {
     expect(cardIds()).toEqual(['whatWouldDoDifferently', 'whatILearned', 'whatWentWell', 'nextStep', 'customField_1']);
   });
 
+  it('Dragging in No focus keeps hidden questions in their place', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses: [CAREER], ticks: { whatILearned: [CAREER.id] } });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+
+    await drag('whatWentWell', 'whatWouldDoDifferently');
+
+    expect(cardIds()).toEqual(['whatWouldDoDifferently', 'whatWentWell', 'nextStep']);
+    await switchFocus(user, 'No focus', 'All');
+    expect(cardIds()).toEqual(['whatWouldDoDifferently', 'whatILearned', 'whatWentWell', 'nextStep']);
+  });
+
   it('An empty focus shows a message, Add question and Show all questions', async () => {
     const user = userEvent.setup();
     setUpFocusPage({ focuses: [CAREER, JOB], ticks: inCareer(), own: ['customField_1'], open: CAREER.id });

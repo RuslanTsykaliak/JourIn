@@ -1,0 +1,343 @@
+// US058: the No focus view, which shows only the questions without a focus.
+import React from 'react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import PromptInputSection from '../app/components/promptInputSection';
+import { answerField, cardIds, CAREER, EMPTY_FOCUS_MESSAGE, focusIcon, focusSwitch, JOB, setUpFocusPage, switchFocus } from './test-utils';
+
+jest.mock('next-auth/react', () => ({ ...jest.requireActual('next-auth/react'), useSession: jest.fn() }));
+
+const DEFAULT_CARDS = ['whatWentWell', 'whatILearned', 'whatWouldDoDifferently', 'nextStep'];
+const focuses = [CAREER, JOB];
+/** whatILearned and whatWouldDoDifferently have no focus. */
+const TICKS = { whatWentWell: [CAREER.id], nextStep: [JOB.id] };
+/** Only nextStep has no focus. */
+const ONE_LEFT = { whatWentWell: [CAREER.id], whatILearned: [CAREER.id], whatWouldDoDifferently: [CAREER.id] };
+type User = ReturnType<typeof userEvent.setup>;
+
+const letSavesFire = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });
+async function open() {
+  render(<PromptInputSection onPromptGenerated={jest.fn()} />);
+  await screen.findByRole('button', { name: /^Focus:/ });
+  await waitFor(() => expect(cardIds().length > 0 || screen.queryByText(EMPTY_FOCUS_MESSAGE) !== null).toBe(true));
+}
+async function reload() {
+  await letSavesFire();
+  cleanup();
+  await open();
+}
+async function rowsOf(user: User, name: string) {
+  await user.click(focusSwitch(name));
+  const rows = within(focusSwitch(name).parentElement!).getAllByRole('button').slice(1);
+  return rows;
+}
+const listOf = async (user: User, name: string) => (await rowsOf(user, name)).map(row => row.textContent);
+async function tick(user: User, questionId: string, name: string) {
+  await user.click(focusIcon(questionId));
+  await user.click(screen.getByRole('checkbox', { name }));
+}
+
+describe('No focus view', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(async () => {
+    cleanup();
+    await letSavesFire();
+    jest.restoreAllMocks();
+  });
+
+  it("No focus comes after All and the user's focuses, above New focus", async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: TICKS });
+    await open();
+    expect(await listOf(user, 'All')).toEqual(['All', 'Career Capital', 'Job search', 'No focus', '+ New focus']);
+  });
+
+  it.each(['guest', 'signed-in'] as const)('No focus shows only questions without a focus (%s)', async mode => {
+    const user = userEvent.setup();
+    setUpFocusPage({ mode, focuses, ticks: { ...TICKS, customField_1: [JOB.id] }, own: ['customField_1', 'customField_2'] });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    expect(cardIds()).toEqual(['whatILearned', 'whatWouldDoDifferently', 'customField_2']);
+    expect(screen.queryByText(EMPTY_FOCUS_MESSAGE)).not.toBeInTheDocument();
+  });
+
+  it('Time Journaling and Goal are hidden in No focus', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: TICKS });
+    await open();
+    const fields = [screen.getByPlaceholderText(/^Select a time range/), screen.getByPlaceholderText(/^What's your goal/)];
+    fields.forEach(field => expect(field).toBeVisible());
+    await switchFocus(user, 'All', 'No focus');
+    fields.forEach(field => expect(field).not.toBeVisible());
+    await switchFocus(user, 'No focus', 'All');
+    fields.forEach(field => expect(field).toBeVisible());
+  });
+
+  it('No focus is not listed when the user has no focuses', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage();
+    await open();
+    expect(await listOf(user, 'All')).toEqual(['All', '+ New focus']);
+  });
+
+  it('No focus is not listed when every question has a focus', async () => {
+    const user = userEvent.setup();
+    // Time Journaling has none, and doesn't count.
+    setUpFocusPage({ focuses, ticks: { ...ONE_LEFT, nextStep: [JOB.id] } });
+    await open();
+    expect(await listOf(user, 'All')).toEqual(['All', 'Career Capital', 'Job search', '+ New focus']);
+  });
+
+  it('A question added in No focus stays without a focus', async () => {
+    const user = userEvent.setup();
+    const server = setUpFocusPage({ mode: 'signed-in', focuses, ticks: TICKS });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+
+    await user.click(screen.getByRole('button', { name: 'Add question below "What did I learn today?"' }));
+
+    await waitFor(() => expect(cardIds()).toHaveLength(3));
+    const newId = cardIds()[1];
+    await waitFor(() => expect(document.getElementById(newId)).toHaveFocus());
+    await letSavesFire();
+    expect(server.data.questions.find(q => q.id === newId)?.focuses).toEqual([]);
+    expect(focusSwitch('No focus')).toBeInTheDocument();
+  });
+
+  it('A question given a focus leaves No focus when the menu closes and keeps its text', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: TICKS });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    await user.type(answerField('whatILearned'), 'Closures');
+
+    await tick(user, 'whatILearned', 'Career Capital');
+    expect(cardIds()).toEqual(['whatILearned', 'whatWouldDoDifferently']); // still here while the menu is open
+    await user.keyboard('{Escape}');
+
+    expect(cardIds()).toEqual(['whatWouldDoDifferently']);
+    expect(focusIcon('whatWouldDoDifferently')).toHaveFocus();
+    await switchFocus(user, 'No focus', 'Career Capital');
+    expect(answerField('whatILearned')).toHaveValue('Closures');
+  });
+
+  it.each([
+    ['one of two', TICKS, ['whatILearned', 'whatWouldDoDifferently']],
+    ['the last one', { ...TICKS, whatWouldDoDifferently: [JOB.id] }, ['whatILearned']],
+  ])('A question unticked before the menu closes stays in No focus (%s)', async (_case, ticks, cards) => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+
+    await tick(user, 'whatILearned', 'Career Capital');
+    await user.click(screen.getByRole('checkbox', { name: 'Career Capital' }));
+    await user.keyboard('{Escape}');
+
+    expect(focusSwitch('No focus')).toBeInTheDocument();
+    expect(cardIds()).toEqual(cards);
+    expect(focusIcon('whatILearned')).toHaveFocus();
+  });
+
+  it('Giving the last question a focus opens All', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: ONE_LEFT });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+
+    await tick(user, 'nextStep', 'Job search');
+    expect(focusSwitch('No focus')).toBeInTheDocument();
+    expect(cardIds()).toEqual(['nextStep']);
+    await user.keyboard('{Escape}');
+
+    expect(focusSwitch('All')).toBeInTheDocument();
+    expect(cardIds()).toEqual(DEFAULT_CARDS);
+  });
+
+  it('Removing the last question in No focus opens All', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: { ...ONE_LEFT, nextStep: [JOB.id] }, own: ['customField_1'] });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    expect(cardIds()).toEqual(['customField_1']);
+
+    await user.click(screen.getByRole('button', { name: /^Remove question/ }));
+
+    expect(focusSwitch('All')).toBeInTheDocument();
+    expect(cardIds()).toEqual(DEFAULT_CARDS);
+  });
+
+  it('The page stays in All when a question loses its focus later', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: ONE_LEFT });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    await tick(user, 'nextStep', 'Job search');
+    await user.keyboard('{Escape}');
+
+    await tick(user, 'nextStep', 'Job search'); // now without a focus again
+    await user.keyboard('{Escape}');
+
+    expect(focusSwitch('All')).toBeInTheDocument();
+    expect(cardIds()).toEqual(DEFAULT_CARDS);
+    await reload();
+    expect(focusSwitch('All')).toBeInTheDocument();
+    expect(await listOf(user, 'All')).toContain('No focus');
+  });
+
+  it.each(['guest', 'signed-in'] as const)('No focus is remembered after a reload (%s)', async mode => {
+    const user = userEvent.setup();
+    setUpFocusPage({ mode, focuses, ticks: TICKS });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    await reload();
+    expect(focusSwitch('No focus')).toBeInTheDocument();
+    expect(cardIds()).toEqual(['whatILearned', 'whatWouldDoDifferently']);
+  });
+
+  it('The page opens in All when No focus is no longer available', async () => {
+    const user = userEvent.setup();
+    const server = setUpFocusPage({ mode: 'signed-in', focuses, ticks: TICKS });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    // Another device gives every question a focus.
+    const before = server.data;
+    server.data = { ...before, questions: before.questions.map(q => ({ ...q, focuses: [CAREER.id] })) };
+    await reload();
+    expect(focusSwitch('All')).toBeInTheDocument();
+    expect(cardIds()).toEqual(DEFAULT_CARDS);
+    // It does not come back later.
+    server.data = before;
+    await reload();
+    expect(focusSwitch('All')).toBeInTheDocument();
+  });
+
+  it.each(['guest', 'signed-in'] as const)('No focus is still remembered after the questions could not be loaded (%s)', async mode => {
+    const user = userEvent.setup();
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    setUpFocusPage({ mode, focuses, ticks: TICKS });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    await letSavesFire();
+    cleanup();
+
+    const good = { fetch: global.fetch, questions: localStorage.getItem('jourin_questions') };
+    if (mode === 'signed-in') {
+      global.fetch = jest.fn(async () => ({ ok: false, status: 500, json: async () => ({}) })) as unknown as typeof fetch;
+    } else {
+      localStorage.removeItem('jourin_questions');
+      localStorage.setItem('jourin_additional_fields', 'not json');
+    }
+    render(<PromptInputSection onPromptGenerated={jest.fn()} />);
+    await waitFor(() => expect(cardIds()).toEqual(DEFAULT_CARDS));
+    expect(screen.queryByRole('button', { name: /^Focus:/ })).not.toBeInTheDocument();
+    cleanup();
+
+    global.fetch = good.fetch;
+    if (good.questions) localStorage.setItem('jourin_questions', good.questions);
+    localStorage.removeItem('jourin_additional_fields');
+    await open();
+    expect(focusSwitch('No focus')).toBeInTheDocument();
+  });
+
+  it('The closed switch shows No focus with the empty circle', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: TICKS });
+    await open();
+    expect(focusSwitch('All')).toHaveTextContent('◐All▾');
+    await switchFocus(user, 'All', 'No focus');
+    expect(focusSwitch('No focus')).toHaveTextContent('○No focus▾');
+    const rows = await rowsOf(user, 'No focus');
+    expect(rows.filter(row => row.getAttribute('aria-current') === 'true').map(row => row.textContent)).toEqual(['No focus']);
+  });
+
+  it('A focus already called No focus keeps working', async () => {
+    const user = userEvent.setup();
+    const old = { id: 'focus_9', name: 'No focus' };
+    setUpFocusPage({ focuses: [CAREER, old], ticks: { whatWentWell: [old.id], nextStep: [CAREER.id] } });
+    await open();
+
+    const rows = await rowsOf(user, 'All');
+    expect(rows.map(row => row.textContent)).toEqual(['All', 'Career Capital', 'No focus', 'No focus', '+ New focus']);
+    await user.click(rows[2]); // the focus
+    expect(cardIds()).toEqual(['whatWentWell']);
+    expect(focusSwitch('No focus')).toHaveTextContent('◐No focus▾');
+    expect(focusIcon('whatWentWell')).toHaveTextContent('◐');
+    const again = await rowsOf(user, 'No focus');
+    expect(again.map(row => row.getAttribute('aria-current'))).toEqual([null, null, 'true', null, null]);
+    await user.click(again[3]); // the view
+    expect(cardIds()).toEqual(['whatILearned', 'whatWouldDoDifferently']);
+    expect(focusSwitch('No focus')).toHaveTextContent('○No focus▾');
+  });
+
+  it('No focus is not a checkbox in the icon menu', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: TICKS });
+    await open();
+    await user.click(focusIcon('whatILearned'));
+    expect(screen.getAllByRole('checkbox').map(box => box.closest('label')!.textContent)).toEqual(['Career Capital', 'Job search']);
+  });
+
+  it('Switching to and from No focus keeps typed text', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: TICKS });
+    await open();
+    await user.type(answerField('whatWentWell'), 'Shipped it');
+    await switchFocus(user, 'All', 'No focus');
+    await user.type(answerField('whatILearned'), 'Closures');
+    await switchFocus(user, 'No focus', 'Career Capital');
+    expect(answerField('whatWentWell')).toHaveValue('Shipped it');
+    await switchFocus(user, 'Career Capital', 'No focus');
+    expect(answerField('whatILearned')).toHaveValue('Closures');
+  });
+
+  it.each([
+    ['a tick', { ...ONE_LEFT }, [] as string[]],
+    ['a remove', { ...ONE_LEFT, nextStep: [CAREER.id] }, ['customField_1']],
+  ])('The keyboard goes to the switch when No focus closes itself (%s)', async (how, ticks, own) => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks, own });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+
+    if (how === 'a tick') {
+      await tick(user, 'nextStep', 'Career Capital');
+      await user.keyboard('{Escape}');
+    } else {
+      await user.click(screen.getByRole('button', { name: /^Remove question/ }));
+    }
+    expect(focusSwitch('All')).toHaveFocus();
+
+    // Nothing is left waiting: an empty focus opened next doesn't take the keyboard to "Add question".
+    await switchFocus(user, 'All', 'Job search');
+    expect(screen.getByText(EMPTY_FOCUS_MESSAGE)).toBeInTheDocument();
+    expect(focusSwitch('Job search')).toHaveFocus();
+  });
+
+  it('adding a question below the last one, just after it got a focus, keeps No focus open', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: ONE_LEFT });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    await tick(user, 'nextStep', 'Job search');
+
+    await user.click(screen.getByRole('button', { name: /^Add question below/ }));
+
+    expect(focusSwitch('No focus')).toBeInTheDocument();
+    expect(cardIds()).toEqual([expect.stringMatching(/^customField_/)]);
+  });
+
+  it('a new focus made from the icon of the last question closes No focus only with the menu', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ focuses, ticks: ONE_LEFT });
+    await open();
+    await switchFocus(user, 'All', 'No focus');
+    await user.click(focusIcon('nextStep'));
+    await user.click(screen.getByRole('button', { name: '+ New focus' }));
+    await user.type(screen.getByRole('textbox', { name: 'Focus name' }), 'Leadership{Enter}');
+    expect(screen.getByRole('checkbox', { name: 'Leadership' })).toBeChecked();
+    expect(focusSwitch('No focus')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(focusSwitch('All')).toBeInTheDocument();
+  });
+});

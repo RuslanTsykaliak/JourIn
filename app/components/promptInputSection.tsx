@@ -362,6 +362,7 @@ export default function PromptInputSection({
           <FocusSwitch
             focuses={questions.focuses}
             view={view}
+            noFocusAvailable={noFocusAvailable}
             onSwitch={openView}
             onCreate={questions.createFocus}
             menuOpen={openMenu === SWITCH_MENU}
@@ -377,10 +378,11 @@ export default function PromptInputSection({
         customTitles={customTitles}
         onCustomTitleChange={handleCustomTitleChange}
         additionalFields={additionalFields}
-        // A new question joins the open focus.
+        // A new question joins the open focus. In All and No focus it has none.
         setAdditionalFields={ids => questions.setOwnQuestionIds(ids, view.kind === 'focus' ? [view.focusId] : [])}
         onFieldRemoved={handleFieldRemoved}
         shownIds={shownIds}
+        closesWhenEmpty={view.kind === 'no-focus'}
         onShowAll={() => openView(ALL_VIEW)}
         onDragFinished={() => setOpenMenu(null)}
         focusMenus={
