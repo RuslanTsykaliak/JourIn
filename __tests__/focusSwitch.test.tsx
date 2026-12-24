@@ -108,7 +108,7 @@ describe('Focus switch', () => {
     expect(cardIds()).toEqual(DEFAULT_CARDS);
   });
 
-  it('A question with no focus shows only in All', async () => {
+  it('A question with no focus does not show in a focus', async () => {
     const user = userEvent.setup();
     // Two ways to have no focus: never in one, or only in one that does not exist.
     setUpFocusPage({ focuses: [CAREER, JOB], ticks: { ...TICKS, whatILearned: ['focus_gone'] }, open: CAREER.id });
@@ -120,7 +120,7 @@ describe('Focus switch', () => {
     await switchFocus(user, 'Job search', 'All');
     expect(cardIds()).toEqual(DEFAULT_CARDS);
     for (const id of ['whatILearned', 'whatWouldDoDifferently']) {
-      expect(focusIcon(id)).toHaveAccessibleName(/\(No focus: shown only in All\)$/);
+      expect(focusIcon(id)).toHaveAccessibleName(/\(No focus\)$/);
     }
   });
 

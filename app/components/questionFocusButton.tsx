@@ -1,7 +1,7 @@
 "use client";
 
 import React from 'react';
-import type { Focus } from '@/modules/reflection/domain/focus';
+import { NO_FOCUS, type Focus } from '@/modules/reflection/domain/focus';
 import type { CreateFocusResult } from '@/modules/reflection/ui/useQuestions';
 import FocusMenu, { FOCUS_ROW_CLASS } from './focusMenu';
 import NewFocusField from './newFocusField';
@@ -34,7 +34,7 @@ export default function QuestionFocusButton({
   onMenuOpenChange,
 }: QuestionFocusButtonProps) {
   const names = focuses.filter(focus => ticks.includes(focus.id)).map(focus => focus.name);
-  const hint = names.length > 0 ? `Focus: ${names.join(', ')}` : 'No focus: shown only in All';
+  const hint = names.length > 0 ? `Focus: ${names.join(', ')}` : NO_FOCUS;
   return (
     <FocusMenu
       buttonId={focusButtonId(questionId)}

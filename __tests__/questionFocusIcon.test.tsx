@@ -53,7 +53,7 @@ describe('Focus icon', () => {
     for (const [id, title, sign, hint] of [
       ['whatWentWell', 'What went well today?', '◐', 'Focus: Career Capital'],
       ['whatILearned', 'What did I learn today?', '◐', 'Focus: Career Capital, Job search'],
-      ['nextStep', 'What’s my next step?', '○', 'No focus: shown only in All'],
+      ['nextStep', 'What’s my next step?', '○', 'No focus'],
     ]) {
       const icon = focusIcon(id);
       expect(icon).toHaveAccessibleName(`${title} (${hint})`);
@@ -64,6 +64,13 @@ describe('Focus icon', () => {
       expect(icon.closest('label')).toBeNull();
       expect(icon.compareDocumentPosition(card(id).querySelector('label')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     }
+  });
+
+  it('The icon hint of a question without a focus says No focus', async () => {
+    setUpFocusPage({ focuses: [CAREER] });
+    await open();
+    expect(focusIcon('nextStep')).toHaveAccessibleName('What’s my next step? (No focus)');
+    expect(focusIcon('nextStep')).toHaveTextContent(/^○No focus$/);
   });
 
   it('The icon and switch work with the keyboard', async () => {
@@ -168,7 +175,7 @@ describe('Focus icon', () => {
     expect(focusSwitch('Career Capital')).toHaveFocus();
   });
 
-  it("Unticking a question's last focus leaves it only in All", async () => {
+  it("Unticking a question's last focus hides it from that focus", async () => {
     const user = userEvent.setup();
     setUpFocusPage({ focuses: [CAREER, JOB], ticks: { whatILearned: [CAREER.id], nextStep: [CAREER.id] }, open: CAREER.id });
     await open();
@@ -184,7 +191,7 @@ describe('Focus icon', () => {
     expect(cardIds()).toEqual([]);
     await switchFocus(user, 'Job search', 'All');
     expect(cardIds()).toEqual(DEFAULT_CARDS);
-    expect(focusIcon('whatILearned')).toHaveAccessibleName('What did I learn today? (No focus: shown only in All)');
+    expect(focusIcon('whatILearned')).toHaveAccessibleName('What did I learn today? (No focus)');
   });
 
   it('opening another menu closes the first one', async () => {
