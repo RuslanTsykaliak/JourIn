@@ -41,6 +41,15 @@ describe('sendEntry', () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ id: ID, timestamp: 1000, expectedUserId: 'a' });
   });
 
+  it('sends a waiting entry from before US057 unchanged, with its titles without an answer', async () => {
+    const titles = { whatILearned: 'What did I learn today?', customField_1_title: 'Exercise?' };
+    const old: IdentifiedEntry = { ...entry, customField_1: '', customField_1_title: 'Exercise?', customTitles: titles };
+    localEntryOutbox.put('a', old);
+    fetchMock.mockResolvedValue(saved());
+    await sendEntry(httpJournalRepository, localEntryOutbox, 'a', old);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ ...old, expectedUserId: 'a' });
+  });
+
   it('gives up after two attempts of 15 s without an answer', async () => {
     jest.useFakeTimers();
     fetchMock.mockReturnValue(new Promise(() => {}));
