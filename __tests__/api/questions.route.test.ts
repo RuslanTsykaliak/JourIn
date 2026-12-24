@@ -125,6 +125,66 @@ describe('/api/questions', () => {
     expect(mockUpdate.mock.calls[1][0].data.questions.set).toEqual(stored);
   });
 
+  describe('template questions', () => {
+    const T1 = 'customField_template_careerCapital_1';
+    const T2 = 'customField_template_careerCapital_2';
+    const TEMPLATE_FOCUS = { id: 'focus_template_careerCapital', name: 'Career Capital' };
+    const withTemplates = [
+      ...questions,
+      ...[T1, T2].map((id, i) => ({ id, title: `Template ${i + 1}`, isDefault: false, order: questions.length + i, focuses: [TEMPLATE_FOCUS.id] })),
+    ];
+    const saved = () => mockUpdate.mock.calls.at(-1)![0].data;
+    beforeEach(() => mockFindUnique.mockResolvedValue({ questions: withTemplates, focuses: [TEMPLATE_FOCUS] }));
+
+    it('An old tab saving questions keeps the ready-made focuses', async () => {
+      // Its list is from before the templates; the user renames one question and adds another.
+      const added = { id: 'customField_2', title: 'Reading?', isDefault: false, order: 6, focuses: [] };
+      const res = await PUT(put({ questions: [...withTitle(questions, 'nextStep', 'Next?'), added] }));
+
+      const set: Question[] = saved().questions.set;
+      expect(set.slice(0, 7)).toEqual([...withTitle(questions, 'nextStep', 'Next?'), added]);
+      // At the end, in their order, with their ticks.
+      expect(set.slice(7).map(({ id, title, focuses }) => ({ id, title, focuses }))).toEqual(
+        withTemplates.slice(6).map(({ id, title, focuses }) => ({ id, title, focuses }))
+      );
+      expect(new Set(set.map(q => q.order)).size).toBe(set.length);
+      expect(saved()).not.toHaveProperty('focuses');
+      expect(saved().additionalFields).toEqual(['customField_1', 'customField_2', T1, T2]);
+      expect((await res.json()).focuses).toEqual([TEMPLATE_FOCUS]);
+    });
+
+    it('A removed template question does not come back', async () => {
+      const without = withTemplates.filter(q => q.id !== T1);
+      await PUT(put({ questions: without, focusChanges: { put: [], ticks: {}, removedQuestions: [T1] } }));
+      expect(saved().questions.set).toEqual(without);
+
+      // Another new tab still shows it and saves its whole list.
+      mockFindUnique.mockResolvedValue({ questions: without, focuses: [TEMPLATE_FOCUS] });
+      await PUT(put({ questions: withTitle(withTemplates, 'nextStep', 'Next?') }));
+      expect(saved().questions.set).toEqual(withTitle(without, 'nextStep', 'Next?'));
+    });
+
+    it('a template question can only be removed on purpose, and nothing else by that list', async () => {
+      const without = withTemplates.filter(q => q.id !== T1);
+      await PUT(put({ questions: without }));
+      expect(saved().questions.set.map((q: Question) => q.id)).toContain(T1);
+      // An Own Question is removed by leaving it out, as before; naming it does nothing.
+      await PUT(put({ questions: withTemplates, focusChanges: { put: [], ticks: {}, removedQuestions: ['customField_1', T2] } }));
+      expect(saved().questions.set).toEqual(withTemplates);
+      await PUT(put({ questions: withTemplates.filter(q => q.id !== 'customField_1') }));
+      expect(saved().questions.set.map((q: Question) => q.id)).not.toContain('customField_1');
+    });
+
+    it.each([
+      ['not a list', T1],
+      ['an id with other characters', ['a b']],
+      ['more than 500', Array.from({ length: 501 }, (_, i) => `customField_template_${i}`)],
+    ])('PUT refuses removed questions that are %s', async (_case, removedQuestions) => {
+      expect((await PUT(put({ questions, focusChanges: { put: [], ticks: {}, removedQuestions } }))).status).toBe(400);
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+  });
+
   const CAREER = { id: 'focus_1', name: 'Career Capital' };
   const JOB = { id: 'focus_2', name: 'Job search' };
   const ticked = (id: string, focuses: string[]) => questions.map(q => (q.id === id ? { ...q, focuses } : q));

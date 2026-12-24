@@ -146,6 +146,19 @@ export function withTitle(questions: Question[], key: string, title: string): Qu
   return next;
 }
 
+/**
+ * The list of a save, except that it can't add or drop a Template Question by accident: a tab opened earlier may
+ * not know one yet, or still show one that was removed elsewhere. Only `removed` drops one.
+ */
+export function keepTemplateQuestions(stored: Question[], list: Question[], removed: string[] = []): Question[] {
+  const storedIds = new Set(stored.map(question => question.id));
+  const kept = list.filter(question => !isTemplateQuestionId(question.id) || storedIds.has(question.id));
+  const ids = new Set([...kept.map(question => question.id), ...removed]);
+  const last = kept.reduce((max, question) => Math.max(max, question.order), -1);
+  const missing = inOrder(stored).filter(question => isTemplateQuestionId(question.id) && !ids.has(question.id));
+  return [...kept, ...missing.map((question, index) => ({ ...question, order: last + 1 + index }))];
+}
+
 const comparable = (title: string) => title.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** Two titles name the same question when they match ignoring case and spaces. */

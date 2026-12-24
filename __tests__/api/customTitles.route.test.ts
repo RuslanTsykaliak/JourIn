@@ -151,6 +151,23 @@ describe('/api/custom-titles', () => {
     expect(mockUpdate.mock.calls[0][0].data.questions.set[0].title).toBe('Wins today');
   });
 
+  it('An old tab saving questions keeps the ready-made focuses', async () => {
+    const template = {
+      id: 'customField_template_careerCapital_1', title: 'What skill did I practise today?', isDefault: false, order: 6,
+      focuses: ['focus_template_careerCapital'],
+    };
+    const own = questionsFromLegacy({ customField_1_title: 'Exercise?' }, ['customField_1']);
+    mockFindUnique.mockResolvedValue({ questions: [...own, template], additionalFields: ['customField_1'] });
+
+    // With and without a question list in the request; neither knows the template question.
+    await POST(post({ customTitles: { whatWentWell: 'Wins', customField_1_title: 'Exercise?' }, additionalFields: ['customField_1'] }));
+    await POST(post({ customTitles: { whatWentWell: 'Wins', customField_1_title: 'Exercise?' } }));
+
+    for (const [{ data }] of mockUpdate.mock.calls) {
+      expect(data.questions.set).toEqual([{ ...own[0], title: 'Wins' }, ...own.slice(1), template]);
+    }
+  });
+
   it('A database error returns a generic message', async () => {
     mockUpdate.mockRejectedValue(new Error('connection reset by peer at 10.0.0.5'));
 

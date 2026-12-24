@@ -1,7 +1,7 @@
 // Reflection domain: Focus rules. No React, Next, Prisma or browser APIs here.
 // Runtime imports are relative `.ts` paths only: scripts/move-questions.ts loads this file with Node's
 // native TypeScript, which can't resolve the `@/` alias.
-import { addGuestQuestions, hasCard, type Question } from './question.ts';
+import { addGuestQuestions, hasCard, isTemplateQuestionId, keepTemplateQuestions, type Question } from './question.ts';
 
 /** A named group of Reflection Questions. A question keeps the ids of its focuses in `Question.focuses` (its ticks). */
 export type Focus = { id: string; name: string };
@@ -112,11 +112,13 @@ export type FocusChanges = {
   put: Focus[];
   /** Question id → its full tick list, only for questions the user changed. */
   ticks: Record<string, string[]>;
+  /** Template Questions the user removed. They are never dropped just because the list lacks them. */
+  removedQuestions?: string[];
 };
 
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every(id => b.includes(id));
 
-/** What the user changed since `base`, the last list the storage confirmed. Null when no focus changed. */
+/** What the user changed since `base`, the last list the storage confirmed. Null when it is only the question list. */
 export function focusChanges(base: QuestionsAndFocuses, current: QuestionsAndFocuses): FocusChanges | null {
   const names = new Map(base.focuses.map(focus => [focus.id, focus.name]));
   const put = current.focuses.filter(focus => names.get(focus.id) !== focus.name);
@@ -124,10 +126,13 @@ export function focusChanges(base: QuestionsAndFocuses, current: QuestionsAndFoc
   const ticks = current.questions
     .filter(question => !sameIds(before.get(question.id) ?? [], question.focuses))
     .map(question => [question.id, question.focuses] as const);
-  return put.length > 0 || ticks.length > 0 ? { put, ticks: Object.fromEntries(ticks) } : null;
+  const now = new Set(current.questions.map(question => question.id));
+  const removed = base.questions.map(question => question.id).filter(id => isTemplateQuestionId(id) && !now.has(id));
+  if (put.length === 0 && ticks.length === 0 && removed.length === 0) return null;
+  return { put, ticks: Object.fromEntries(ticks), ...(removed.length > 0 && { removedQuestions: removed }) };
 }
 
-/** The new question list with the stored focuses, plus only the focus changes the save asks for. */
+/** The new question list with the stored focuses and Template Questions, plus only the changes the save asks for. */
 export function applyFocusChanges(
   stored: QuestionsAndFocuses,
   questions: Question[],
@@ -141,7 +146,8 @@ export function applyFocusChanges(
   }
   // A Map, so a question id such as "constructor" never finds something built in.
   const ticks = new Map(Object.entries(changes?.ticks ?? {}));
-  const kept = keepFocuses(questions, stored.questions).map(question => {
+  const list = keepTemplateQuestions(stored.questions, questions, changes?.removedQuestions);
+  const kept = keepFocuses(list, stored.questions).map(question => {
     const ids = ticks.get(question.id);
     return ids ? { ...question, focuses: [...new Set(ids)] } : question;
   });

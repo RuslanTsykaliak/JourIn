@@ -117,6 +117,14 @@ describe('Ticks', () => {
 });
 
 describe('Focus changes', () => {
+  it('name the template questions the user removed, and no others', () => {
+    const template = { id: 'customField_template_careerCapital_1', title: 'T', isDefault: false, order: 9, focuses: [CAREER.id] };
+    const loaded = { questions: [...questions, template], focuses: [CAREER] };
+    expect(focusChanges(loaded, { ...loaded, questions })).toEqual({ put: [], ticks: {}, removedQuestions: [template.id] });
+    expect(focusChanges(loaded, { ...loaded, questions: loaded.questions.filter(q => q.id !== 'customField_1') })).toBeNull();
+    expect(focusChanges({ ...loaded, questions }, loaded)).not.toHaveProperty('removedQuestions');
+  });
+
   const base: QuestionsAndFocuses = { questions: withTicks(questions, 'whatWentWell', [CAREER.id]), focuses: [CAREER] };
 
   it('finds only what the user changed', () => {

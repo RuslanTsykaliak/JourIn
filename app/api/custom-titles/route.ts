@@ -3,7 +3,7 @@ import { authOptions } from "@/app/auth/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { CustomTitles } from "@/app/types";
 import prisma from "@/app/lib/prisma";
-import { isMoved, ownQuestionIds, questionsFromLegacy, type Question } from "@/modules/reflection/domain/question";
+import { isMoved, isTemplateQuestionId, keepTemplateQuestions, ownQuestionIds, questionsFromLegacy, type Question } from "@/modules/reflection/domain/question";
 import { keepFocuses } from "@/modules/reflection/domain/focus";
 
 export async function GET() {
@@ -56,6 +56,7 @@ export async function POST(req: NextRequest) {
 
     // Tabs opened before the questions route (US054) keep posting here, so the new questions list is written
     // in the same update. They know nothing about focuses: the stored ones are kept, by question id (US055).
+    // Template questions are kept as stored when the request doesn't have them (US057).
     // Without a list in the request, the stored Own Questions are kept.
     const stored = await prisma.user.findUnique({
       where: { id: session.user.id },
@@ -64,8 +65,10 @@ export async function POST(req: NextRequest) {
     const storedQuestions = isMoved(stored?.questions) ? stored.questions : [];
     let ownIds: unknown = additionalFields;
     if (!Array.isArray(additionalFields)) {
-      ownIds = storedQuestions.length > 0 ? ownQuestionIds(storedQuestions) : stored?.additionalFields;
+      ownIds = storedQuestions.length > 0 ? ownQuestionIds(storedQuestions).filter(id => !isTemplateQuestionId(id)) : stored?.additionalFields;
     }
+
+    const questions = keepTemplateQuestions(storedQuestions, questionsFromLegacy(customTitles, ownIds));
 
     const updateData: {
       customTitles: CustomTitles;
@@ -73,7 +76,7 @@ export async function POST(req: NextRequest) {
       questions: { set: Question[] };
     } = {
       customTitles: customTitles as CustomTitles,
-      questions: { set: keepFocuses(questionsFromLegacy(customTitles, ownIds), storedQuestions) },
+      questions: { set: keepFocuses(questions, storedQuestions) },
     };
 
     if (additionalFields && Array.isArray(additionalFields)) {

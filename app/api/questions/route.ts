@@ -30,6 +30,8 @@ const focusChangesSchema = z.object({
   ticks: z
     .record(focusId, z.array(focusId).max(MAX_FOCUSES))
     .refine(ticks => Object.keys(ticks).length <= MAX_QUESTIONS),
+  /** Template Questions the user removed (US057). */
+  removedQuestions: z.array(z.string().regex(QUESTION_ID_PATTERN)).max(MAX_QUESTIONS).optional(),
 });
 
 /** Every Default Question exactly once, flagged as default, and no id twice. */
