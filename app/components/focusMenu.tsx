@@ -42,12 +42,25 @@ export default function FocusMenu({ buttonId, label, describedBy, button, button
     // Mouse events too: on a touch screen the keyboard focus moves after `pointerup`, at the later `mousedown`.
     const press = () => (pressingRef.current = true);
     const release = () => (pressingRef.current = false);
+    // Opening can move the page, so the second click of a double-click on the button lands elsewhere: it is
+    // ignored. Quick clicks that started elsewhere count, and the keyboard always does (`detail` 0).
+    let startedOnButton = true;
+    const ignoreDoubleClick = (event: MouseEvent) => {
+      const onButton = event.composedPath().includes(buttonRef.current as EventTarget);
+      if (event.detail <= 1) startedOnButton = onButton;
+      else if (startedOnButton && !onButton) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
     document.addEventListener('click', closeOutside);
+    for (const type of ['mousedown', 'click'] as const) window.addEventListener(type, ignoreDoubleClick, true);
     for (const type of ['pointerdown', 'mousedown']) window.addEventListener(type, press, true);
     for (const type of ['pointerup', 'pointercancel', 'mouseup']) window.addEventListener(type, release, true);
     return () => {
       pressingRef.current = false;
       document.removeEventListener('click', closeOutside);
+      for (const type of ['mousedown', 'click'] as const) window.removeEventListener(type, ignoreDoubleClick, true);
       for (const type of ['pointerdown', 'mousedown']) window.removeEventListener(type, press, true);
       for (const type of ['pointerup', 'pointercancel', 'mouseup']) window.removeEventListener(type, release, true);
     };

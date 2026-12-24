@@ -354,6 +354,73 @@ describe('Focus switch', () => {
     );
   });
 
+  describe('The page can move when a list opens, so the second click of a double-click lands elsewhere', () => {
+    /** A mouse click; `detail` counts the quick clicks, as browsers do. False: our code cancelled it. */
+    const click = (element: Element, detail: number) => {
+      const pressed = fireEvent.mouseDown(element, { detail });
+      fireEvent.mouseUp(element, { detail });
+      return fireEvent.click(element, { detail }) && pressed;
+    };
+
+    it('beside the list, it does not close it or move the keyboard', async () => {
+      setUpFocusPage({ focuses: [CAREER, JOB] });
+      await open();
+      click(focusSwitch('All'), 1);
+      expect(click(answerField('whatWentWell'), 2)).toBe(false); // cancelled, so the browser moves no keyboard
+      expect(focusSwitch('All')).toHaveAttribute('aria-expanded', 'true');
+      click(answerField('whatWentWell'), 1);
+      expect(focusSwitch('All')).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('on the button itself, it closes the list as before', async () => {
+      setUpFocusPage({ focuses: [CAREER, JOB] });
+      await open();
+      click(focusSwitch('All'), 1);
+      click(focusSwitch('All'), 2);
+      expect(focusSwitch('All')).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('it opens no focus, and the next click does', async () => {
+      const user = userEvent.setup();
+      setUpFocusPage({ focuses: [CAREER, JOB], ticks: TICKS });
+      await open();
+      const row = () => screen.getByRole('button', { name: 'Job search' });
+
+      click(focusSwitch('All'), 1);
+      expect(click(row(), 2)).toBe(false);
+      expect(click(row(), 3)).toBe(false);
+      expect(focusSwitch('All')).toHaveAttribute('aria-expanded', 'true');
+      click(row(), 1);
+      expect(focusSwitch('Job search')).toHaveAttribute('aria-expanded', 'false');
+
+      // The keyboard has no double-click.
+      act(() => focusSwitch('Job search').focus());
+      await user.keyboard('{Enter}');
+      await user.tab();
+      await user.keyboard('{Enter}');
+      expect(focusSwitch('All')).toBeInTheDocument();
+    });
+
+    it('it ticks no focus, and quick ticking works', async () => {
+      const user = userEvent.setup();
+      setUpFocusPage({ focuses: [CAREER, JOB] });
+      await open();
+      const box = () => screen.getByRole('checkbox', { name: 'Job search' });
+
+      click(focusIcon('nextStep'), 1);
+      click(box().closest('label')!, 2);
+      expect(box()).not.toBeChecked();
+
+      for (const [detail, ticked] of [[1, true], [2, false], [3, true]] as const) {
+        click(box().closest('label')!, detail);
+        expect(box().matches(':checked')).toBe(ticked);
+      }
+      act(() => box().focus());
+      await user.keyboard(' ');
+      expect(box()).not.toBeChecked();
+    });
+  });
+
   it('Escape, a click outside and Tab close the list', async () => {
     const user = userEvent.setup();
     setUpFocusPage({ focuses: [CAREER] });
