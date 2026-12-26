@@ -1,15 +1,16 @@
 "use client";
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ALL_QUESTIONS, ALL_VIEW, NO_FOCUS, NO_FOCUS_VIEW, viewName, type Focus, type FocusView } from '@/modules/reflection/domain/focus';
 import type { CreateFocusResult } from '@/modules/reflection/ui/useQuestions';
+import FocusListEditor from './focusListEditor';
 import FocusMenu, { FOCUS_ROW_CLASS } from './focusMenu';
 import NewFocusField from './newFocusField';
 
 /** Also the place the keyboard goes when no question is left to go to. */
 export const FOCUS_SWITCH_ID = 'focus-switch';
 
-interface FocusSwitchProps {
+interface FocusListProps {
   focuses: Focus[];
   /** What the page shows now. */
   view: FocusView;
@@ -17,6 +18,10 @@ interface FocusSwitchProps {
   noFocusAvailable: boolean;
   onSwitch: (view: FocusView) => void;
   onCreate: (name: string) => CreateFocusResult;
+  onRename: (focusId: string, name: string) => CreateFocusResult;
+}
+
+interface FocusSwitchProps extends FocusListProps {
   menuOpen: boolean;
   onMenuOpenChange: (open: boolean) => void;
   describedBy?: string;
@@ -26,13 +31,8 @@ interface FocusSwitchProps {
 const viewKey = (view: FocusView) => (view.kind === 'focus' ? view.focusId : `#${view.kind}`);
 
 /** "◐ Career Capital ▾" above the first question: shows the open view and switches between All, the focuses and No focus. */
-export default function FocusSwitch({ focuses, view, noFocusAvailable, onSwitch, onCreate, menuOpen, onMenuOpenChange, describedBy }: FocusSwitchProps) {
+export default function FocusSwitch({ focuses, view, noFocusAvailable, menuOpen, onMenuOpenChange, describedBy, ...actions }: FocusSwitchProps) {
   const name = viewName(view, focuses);
-  const rows: { view: FocusView; name: string }[] = [
-    { view: ALL_VIEW, name: ALL_QUESTIONS },
-    ...focuses.map(focus => ({ view: { kind: 'focus' as const, focusId: focus.id }, name: focus.name })),
-    ...(noFocusAvailable ? [{ view: NO_FOCUS_VIEW, name: NO_FOCUS }] : []),
-  ];
   return (
     <FocusMenu
       buttonId={FOCUS_SWITCH_ID}
@@ -49,40 +49,84 @@ export default function FocusSwitch({ focuses, view, noFocusAvailable, onSwitch,
         </>
       }
     >
-      {close => (
-        <>
-          <ul>
-            {rows.map(row => {
-              const isOpen = viewKey(row.view) === viewKey(view);
-              return (
-                <li key={viewKey(row.view)}>
-                  <button
-                    type="button"
-                    aria-current={isOpen ? 'true' : undefined}
-                    onClick={() => {
-                      onSwitch(row.view);
-                      close();
-                    }}
-                    className={`${FOCUS_ROW_CLASS} ${isOpen ? 'bg-gray-700/60 font-medium' : ''}`}
-                  >
-                    <span className="min-w-0 wrap-anywhere">{row.name}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <NewFocusField
-            onCreate={text => {
-              const result = onCreate(text);
-              if (result.ok) {
-                onSwitch({ kind: 'focus', focusId: result.focus.id });
-                close();
-              }
-              return result;
-            }}
-          />
-        </>
-      )}
+      {close => <SwitchPanel focuses={focuses} view={view} noFocusAvailable={noFocusAvailable} close={close} {...actions} />}
     </FocusMenu>
+  );
+}
+
+/** The list of the switch, or "Edit focus list". Its state lives in the panel, so closing the menu starts over. */
+function SwitchPanel({ focuses, view, noFocusAvailable, onSwitch, onCreate, onRename, close }: FocusListProps & { close: () => void }) {
+  const [isEditing, setIsEditing] = useState(false);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const isDoneRef = useRef(false);
+  useEffect(() => {
+    if (!isEditing && isDoneRef.current) editButtonRef.current?.focus();
+    isDoneRef.current = false;
+  }, [isEditing]);
+
+  // A click here can put another button under the mouse. The second click of a double-click is not meant for it.
+  const firstClickedRef = useRef<Node | null>(null);
+  const ignoreDoubleClick = (event: React.MouseEvent) => {
+    if (event.detail <= 1) firstClickedRef.current = event.target as Node;
+    else if (!firstClickedRef.current?.isConnected) event.stopPropagation();
+  };
+
+  if (isEditing) {
+    return (
+      <div onClickCapture={ignoreDoubleClick}>
+        <FocusListEditor
+          focuses={focuses}
+          onRename={onRename}
+          onDone={() => {
+            isDoneRef.current = true;
+            setIsEditing(false);
+          }}
+        />
+      </div>
+    );
+  }
+  const rows: { view: FocusView; name: string }[] = [
+    { view: ALL_VIEW, name: ALL_QUESTIONS },
+    ...focuses.map(focus => ({ view: { kind: 'focus' as const, focusId: focus.id }, name: focus.name })),
+    ...(noFocusAvailable ? [{ view: NO_FOCUS_VIEW, name: NO_FOCUS }] : []),
+  ];
+  return (
+    <div onClickCapture={ignoreDoubleClick}>
+      <ul>
+        {rows.map(row => {
+          const isOpen = viewKey(row.view) === viewKey(view);
+          return (
+            <li key={viewKey(row.view)}>
+              <button
+                type="button"
+                aria-current={isOpen ? 'true' : undefined}
+                onClick={() => {
+                  onSwitch(row.view);
+                  close();
+                }}
+                className={`${FOCUS_ROW_CLASS} ${isOpen ? 'bg-gray-700/60 font-medium' : ''}`}
+              >
+                <span className="min-w-0 wrap-anywhere">{row.name}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <NewFocusField
+        onCreate={text => {
+          const result = onCreate(text);
+          if (result.ok) {
+            onSwitch({ kind: 'focus', focusId: result.focus.id });
+            close();
+          }
+          return result;
+        }}
+      />
+      {focuses.length > 0 && (
+        <button ref={editButtonRef} type="button" onClick={() => setIsEditing(true)} className={FOCUS_ROW_CLASS}>
+          Edit focus list
+        </button>
+      )}
+    </div>
   );
 }

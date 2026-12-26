@@ -55,7 +55,7 @@ describe('Ready-made focuses', () => {
     const user = userEvent.setup();
     setUpFocusPage({ mode, ...NEW });
     await open();
-    expect(await listed(user)).toEqual(['All', ...NAMES, 'No focus', '+ New focus']);
+    expect(await listed(user)).toEqual(['All', ...NAMES, 'No focus', '+ New focus', 'Edit focus list']);
     let current = 'Career Capital';
     for (const template of TEMPLATES) {
       if (template.name !== current) await switchFocus(user, current, template.name);
@@ -70,7 +70,7 @@ describe('Ready-made focuses', () => {
     setUpFocusPage(NEW);
     localStorage.clear(); // nothing stored at all, not even the general questions
     await open();
-    expect(await listed(user)).toEqual(['All', ...NAMES, 'No focus', '+ New focus']);
+    expect(await listed(user)).toEqual(['All', ...NAMES, 'No focus', '+ New focus', 'Edit focus list']);
     expect(JSON.parse(localStorage.getItem('jourin_questions')!).questions).toHaveLength(61);
     expect((global.fetch as jest.Mock).mock.calls.filter(([url]) => url === '/api/questions')).toEqual([]);
   });
@@ -193,7 +193,7 @@ describe('Ready-made focuses', () => {
       const user = userEvent.setup();
       setUpFocusPage({ mode, ...OLD, ...NEW });
       await open();
-      expect(await listed(user)).toEqual(['All', 'Leadership', ...NAMES, 'No focus', '+ New focus']);
+      expect(await listed(user)).toEqual(['All', 'Leadership', ...NAMES, 'No focus', '+ New focus', 'Edit focus list']);
     });
 
     it.each(modes)("An existing user's questions, order, focuses and typed text do not change (%s)", async mode => {
@@ -222,7 +222,7 @@ describe('Ready-made focuses', () => {
       await open();
       expect(focusSwitch('career.capital')).toBeInTheDocument(); // it opens there
       expect(cardIds()).toEqual(['customField_2', ...CAREER_IDS]);
-      expect(await listed(user)).toEqual(['All', 'career.capital', 'Leadership', ...NAMES.slice(1), 'No focus', '+ New focus']);
+      expect(await listed(user)).toEqual(['All', 'career.capital', 'Leadership', ...NAMES.slice(1), 'No focus', '+ New focus', 'Edit focus list']);
     });
 
     it.each(modes)('Nothing is added when the questions cannot be loaded (%s)', async mode => {

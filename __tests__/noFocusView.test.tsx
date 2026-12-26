@@ -63,7 +63,7 @@ describe('No focus view', () => {
     const user = userEvent.setup();
     setUpFocusPage({ focuses, ticks: TICKS });
     await open();
-    expect(await listOf(user, 'All')).toEqual(['All', 'Career Capital', 'Job search', 'No focus', '+ New focus']);
+    expect(await listOf(user, 'All')).toEqual(['All', 'Career Capital', 'Job search', 'No focus', '+ New focus', 'Edit focus list']);
   });
 
   it.each(['guest', 'signed-in'] as const)('No focus shows only questions without a focus (%s)', async mode => {
@@ -99,7 +99,7 @@ describe('No focus view', () => {
     // Time Journaling has none, and doesn't count.
     setUpFocusPage({ focuses, ticks: { ...ONE_LEFT, nextStep: [JOB.id] } });
     await open();
-    expect(await listOf(user, 'All')).toEqual(['All', 'Career Capital', 'Job search', '+ New focus']);
+    expect(await listOf(user, 'All')).toEqual(['All', 'Career Capital', 'Job search', '+ New focus', 'Edit focus list']);
   });
 
   it('A question added in No focus stays without a focus', async () => {
@@ -272,13 +272,13 @@ describe('No focus view', () => {
     await open();
 
     const rows = await rowsOf(user, 'All');
-    expect(rows.map(row => row.textContent)).toEqual(['All', 'Career Capital', 'No focus', 'No focus', '+ New focus']);
+    expect(rows.map(row => row.textContent)).toEqual(['All', 'Career Capital', 'No focus', 'No focus', '+ New focus', 'Edit focus list']);
     await user.click(rows[2]); // the focus
     expect(cardIds()).toEqual(['whatWentWell']);
     expect(focusSwitch('No focus')).toHaveTextContent('◐No focus▾');
     expect(focusIcon('whatWentWell')).toHaveTextContent('◐');
     const again = await rowsOf(user, 'No focus');
-    expect(again.map(row => row.getAttribute('aria-current'))).toEqual([null, null, 'true', null, null]);
+    expect(again.map(row => row.getAttribute('aria-current'))).toEqual([null, null, 'true', null, null, null]);
     await user.click(again[3]); // the view
     expect(cardIds()).toEqual(['whatILearned', 'whatWouldDoDifferently']);
     expect(focusSwitch('No focus')).toHaveTextContent('○No focus▾');

@@ -101,6 +101,13 @@ export default function PromptInputSection({
     .map(question => question.id);
   const menuQuestion = cards.find(question => question.id === openMenu);
 
+  /** Remembers the view, so a new name never changes what is open: until the user chooses, it depends on the names. */
+  const renameFocus = (focusId: string, name: string) => {
+    const result = questions.renameFocus(focusId, name);
+    if (result.ok) openView(view);
+    return result;
+  };
+
   // --- Data Source: Load on Mount ---
   useEffect(() => {
     if (status === 'loading') {
@@ -366,6 +373,7 @@ export default function PromptInputSection({
             noFocusAvailable={noFocusAvailable}
             onSwitch={openView}
             onCreate={questions.createFocus}
+            onRename={renameFocus}
             menuOpen={openMenu === SWITCH_MENU}
             onMenuOpenChange={open => changeMenu(SWITCH_MENU, open)}
             describedBy={shownIds.length === 0 ? EMPTY_FOCUS_MESSAGE_ID : undefined}
