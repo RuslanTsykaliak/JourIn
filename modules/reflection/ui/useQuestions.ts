@@ -14,6 +14,7 @@ import {
 import {
   checkFocusName,
   focusChanges,
+  withoutFocus,
   withTicks,
   type Focus,
   type FocusNameProblem,
@@ -211,6 +212,30 @@ export function useQuestions(status: SessionStatus, repositories?: { server: Que
     [edit]
   );
 
+  /** Renames a Focus, or returns why the name can't be used. Entries keep the name they were written with. */
+  const renameFocus = useCallback(
+    (focusId: string, text: string): CreateFocusResult => {
+      const known = dataRef.current.focuses;
+      const check = checkFocusName(text, known, focusId);
+      if (!check.ok) return check;
+      const renamed: Focus = { id: focusId, name: check.name };
+      if (known.some(focus => focus.id === focusId && focus.name !== check.name)) {
+        edit(({ questions, focuses }) => ({ questions, focuses: focuses.map(focus => (focus.id === focusId ? renamed : focus)) }));
+      }
+      return { ok: true, focus: renamed };
+    },
+    [edit]
+  );
+
+  /** Deletes a Focus and keeps its questions. Saved at once, so it does not come back after a quick reload. */
+  const deleteFocus = useCallback(
+    (focusId: string) => {
+      flushRef.current = true;
+      edit(current => withoutFocus(current, focusId));
+    },
+    [edit]
+  );
+
   /** The full list of focuses one question is in. */
   const setTicks = useCallback(
     (questionId: string, focusIds: string[]) =>
@@ -241,6 +266,8 @@ export function useQuestions(status: SessionStatus, repositories?: { server: Que
     setTitle,
     setOwnQuestionIds,
     createFocus,
+    renameFocus,
+    deleteFocus,
     setTicks,
     flush,
   };

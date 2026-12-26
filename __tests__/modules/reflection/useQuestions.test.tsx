@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { QUESTION_SAVE_DELAY_MS, useQuestions, type SessionStatus } from '@/modules/reflection/ui/useQuestions';
 import { useOpenFocus } from '@/modules/reflection/ui/useOpenFocus';
 import { localQuestionRepository } from '@/modules/reflection/adapters/localQuestionRepository';
-import { ALL_VIEW, NO_FOCUS_VIEW, type FocusChanges, type FocusView, type QuestionsAndFocuses } from '@/modules/reflection/domain/focus';
+import { ALL_VIEW, NO_FOCUS_VIEW, withTicks, type FocusChanges, type FocusView, type QuestionsAndFocuses } from '@/modules/reflection/domain/focus';
 import { questionsFromLegacy } from '@/modules/reflection/domain/question';
 import { withoutTemplates } from '../../test-utils';
 
@@ -169,6 +169,41 @@ describe('useQuestions', () => {
     expect(created.id).toMatch(/^focus_\d+_[a-z0-9]+$/);
     await debounced();
     expect(saves[0].changes).toEqual({ put: [created], ticks: { nextStep: [created.id] } });
+  });
+
+  describe('renaming and deleting a focus', () => {
+    beforeEach(() =>
+      server.load.mockResolvedValue({ questions: withTicks(questionsFromLegacy(null, null), 'nextStep', [JOB.id]), focuses: [CAREER, JOB] })
+    );
+
+    it('a rename is saved under the same id, and an unchanged name saves nothing', async () => {
+      const { result } = await signedIn();
+      act(() => void expect(result.current.renameFocus(JOB.id, ' Job search ')).toEqual({ ok: true, focus: JOB }));
+      act(() => void expect(result.current.renameFocus(JOB.id, 'career capital')).toEqual({ ok: false, reason: 'duplicate', existing: 'Career Capital' }));
+      await debounced();
+      expect(saves).toEqual([]);
+      act(() => void expect(result.current.renameFocus(JOB.id, 'New job')).toEqual({ ok: true, focus: { id: JOB.id, name: 'New job' } }));
+      await debounced();
+      expect(result.current.focuses).toEqual([CAREER, { id: JOB.id, name: 'New job' }]);
+      expect(saves.map(save => save.changes)).toEqual([{ put: [], ticks: {}, renamedFocuses: [{ id: JOB.id, name: 'New job' }] }]);
+    });
+
+    it('a delete is saved at once, and a failed one goes with the next save', async () => {
+      const { result } = await signedIn();
+      act(() => result.current.deleteFocus(JOB.id));
+      expect(result.current.focuses).toEqual([CAREER]);
+      expect(result.current.questions.find(q => q.id === 'nextStep')?.focuses).toEqual([]);
+      const changes = { put: [], ticks: {}, removedFocuses: [JOB.id] };
+      expect(saves.map(save => save.changes)).toEqual([changes]); // no debounce: a quick reload must not bring it back
+      await saves[0].finish(false);
+      act(() => result.current.setTitle('whatWentWell', 'Wins'));
+      await debounced();
+      expect(saves[1].changes).toEqual(changes);
+      await saves[1].finish();
+      act(() => result.current.setTitle('whatWentWell', 'Wins today'));
+      await debounced();
+      expect(saves[2].changes).toBeNull();
+    });
   });
 
   it('focuses cannot be edited while the questions are not loaded, or when loading failed', async () => {
