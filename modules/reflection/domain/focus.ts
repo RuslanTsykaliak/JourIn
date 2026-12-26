@@ -30,9 +30,10 @@ export type FocusNameProblem =
   | { reason: 'too-many' };
 export type FocusNameCheck = { ok: true; name: string } | ({ ok: false } & FocusNameProblem);
 
-/** The trimmed name, or why it can't be used. `exceptId`: the Focus being renamed, which may keep its own name. */
+/** The trimmed name, or why it can't be used. `exceptId`: the Focus being renamed, which may always keep its name. */
 export function checkFocusName(text: string, focuses: Focus[], exceptId?: string): FocusNameCheck {
   const name = text.trim();
+  if (exceptId !== undefined && focuses.some(focus => focus.id === exceptId && focus.name === name)) return { ok: true, name };
   if (comparable(name) === '') return { ok: false, reason: 'empty' };
   if ([...name].length > MAX_FOCUS_NAME_LENGTH) return { ok: false, reason: 'too-long' };
   if (sameFocusName(name, ALL_QUESTIONS)) return { ok: false, reason: 'all' };

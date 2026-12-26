@@ -70,6 +70,15 @@ describe('Focus names', () => {
     expect(checkFocusName('career capital', [CAREER, JOB], JOB.id).ok).toBe(false);
   });
 
+  it('an unchanged name is always accepted, also one that is reserved now or taken twice', () => {
+    const old = { id: 'focus_3', name: 'No focus' };
+    const twin = { id: 'focus_4', name: 'Job search' };
+    expect(checkFocusName(' No focus ', [CAREER, old], old.id)).toEqual({ ok: true, name: 'No focus' });
+    expect(checkFocusName('Job search', [JOB, twin], twin.id)).toEqual({ ok: true, name: 'Job search' });
+    expect(checkFocusName('no focus', [CAREER, old], CAREER.id)).toEqual({ ok: false, reason: 'no-focus' });
+    expect(checkFocusName('All', [CAREER, old], old.id)).toEqual({ ok: false, reason: 'all' });
+  });
+
   it('checks one name on its own for the server', () => {
     expect(isFocusName('Career Capital')).toBe(true);
     expect(isFocusName('No focus')).toBe(true); // refused on the page only
