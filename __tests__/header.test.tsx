@@ -83,6 +83,17 @@ describe('Header', () => {
     error.mockRestore();
   });
 
+  it('The title, the sentence and the questions share one side space', async () => {
+    render(<Home />);
+
+    // Only a browser can measure it: here, the panel around them all keeps its padding, and no px-0 cancels it.
+    const panel = (await screen.findByRole('heading', { level: 1 })).closest('.shadow-lg')!;
+    expect(panel).toContainElement(screen.getByPlaceholderText(SENTENCE_PLACEHOLDER));
+    expect(panel).toContainElement(screen.getAllByPlaceholderText('Description')[0]);
+    expect(panel).toHaveClass('p-4', 'sm:p-6', 'lg:p-8');
+    expect(panel.className).not.toMatch(/\bpx-0\b/);
+  });
+
   it('Loading state', () => {
     (useSession as jest.Mock).mockReturnValue({ data: null, status: 'loading' });
 
