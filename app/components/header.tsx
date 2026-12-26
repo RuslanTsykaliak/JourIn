@@ -28,19 +28,13 @@ export default function Header() {
   };
 
   return (
-
-    <div className="w-full space-y-8 text-center">
-      <div className="flex justify-between items-center">
+    <div className="w-full">
+      <div className="flex items-center justify-between gap-4">
         <StreakCounter />
-      </div>
-
-      <div className="flex justify-center mb-4">
-
-        {/* New div for left alignment and spacing */}
         {!session ? (
           <button
             onClick={() => router.push('/auth')}
-            className="text-white text-lg xs:text-xl sm:text-2xl md:text-3xl lg:text-4xl p-2 rounded-full hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-600"
+            className="size-11 shrink-0 text-xl text-white rounded-full hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-600"
             aria-label="Login or Register"
           >
             🔑
@@ -48,14 +42,12 @@ export default function Header() {
         ) : (
           <button
             onClick={() => signOut()}
-            className="bg-red-600 hover:bg-red-700 text-white text-base xs:text-lg sm:text-xl md:text-2xl lg:text-3xl py-1 px-2 rounded"
+            className="min-h-11 shrink-0 px-3 text-xl bg-red-600 hover:bg-red-700 text-white rounded"
           >
             Logout
           </button>
         )}
       </div>
-
-
 
       <textarea
         value={headerText}

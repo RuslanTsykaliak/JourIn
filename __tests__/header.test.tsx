@@ -72,6 +72,18 @@ describe('Header', () => {
     expect(screen.queryByPlaceholderText(SENTENCE_PLACEHOLDER)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['The streak and the sign-in button are in one row', null, 'Login or Register'],
+    ['The streak and Logout are in one row', { user: { id: 'u1' } }, 'Logout'],
+  ])('%s', async (_title, data, name) => {
+    (useSession as jest.Mock).mockReturnValue({ data, status: data ? 'authenticated' : 'unauthenticated' });
+    render(<Header />);
+
+    const row = (await screen.findByRole('heading', { level: 1 })).parentElement!;
+    expect(row).toHaveClass('flex');
+    expect([...row.children]).toEqual([screen.getByRole('heading', { level: 1 }), screen.getByRole('button', { name })]);
+  });
+
   it('Signing out', () => {
     (useSession as jest.Mock).mockReturnValue({ data: { user: { id: 'u1' } }, status: 'authenticated' });
     render(<Header />);
