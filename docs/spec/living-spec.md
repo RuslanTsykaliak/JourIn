@@ -373,7 +373,7 @@ Feature: Backup, retry and badge                                                
 
 **QUESTIONS**
 1. A rejected entry cannot be dismissed, so its badge and the quiet line stay. Add "Remove" (story suggestion)?
-2. When the sign-in check itself fails, the page switches to guest and a new entry goes to the guest history (design note, flag 4).
+2. When the sign-in check on page load fails, the page switches to guest and a new entry goes to the guest history (design note, flag 4).
 
 ---
 
@@ -415,6 +415,27 @@ Feature: Account and session
     When they click "Logout"
     Then the session ends and the key button (to "/auth") is shown instead
 
+  Scenario: The post and typed text stay when the user comes back to the tab    # US062
+    Given a signed-in user with a finished post and typed answers
+    When they go to another tab and come back
+    Then the post and the answers are still there
+
+  Scenario: A failed sign-in check changes nothing on the page                  # US062
+    Given a signed-in user with a finished post and typed answers
+    When they come back and the sign-in check gets no connection, an error or no JSON
+    Then the post, the answers and "Logout" are still there, and typing goes on
+
+  Scenario: A post being written goes on after a failed sign-in check           # US062
+    Given jourIn AI is writing a post
+    When the user comes back and the sign-in check fails
+    Then the post still appears
+
+  Scenario: Nothing is saved to the wrong account after a switch in another tab # US062
+    Given questions loaded for account A, and account B signed in from another tab since
+    When the user changes a question in A's tab
+    Then the server answers 403 "wrong-account" and stores nothing
+    And when the user comes back to A's tab, the page starts again for B
+
   Scenario: Forgot password (today)
     When a user submits an email on "Forgot Password"
     Then a registered email gets "Password reset link sent to your email." and a reset token is stored, but no email is sent
@@ -441,6 +462,7 @@ Feature: Account and session
 - Successful sign-in opens the journal: covered by `authForm.test.tsx: calls signIn with credentials on form submission`.
 - Failed sign-in shows one generic message: covered by `authForm.test.tsx: displays an error message on failed login`.
 - Signing out: covered by `header.test.tsx: Signing out` (Logout calls `signOut`) and `Signing out (signed out: the key button opens /auth)`. `logout.test.tsx` and `session.test.tsx` are still empty.
+- US062, all four scenarios: covered by `comingBack.test.tsx`, same names, with the real session provider and a fake server; the last one also by `api/questions.route.test.ts`. Going to another tab and back needs a real browser too.
 - Forgot password: NO TEST.
 - Reset password from a link: NO TEST.
 - Registration is rate-limited: covered by `components/auth/register.test.ts: Registration is rate-limited`.
