@@ -20,7 +20,7 @@ Feature: Reflection questions
     Given a user who never chose a view on this device
     When the home page loads
     Then it shows the focus "Career Capital" with its 4 questions
-    And the focus list has All, the user's own focuses, the 13 ready-made ones, No focus and "+ New focus"
+    And the focus list has All, the user's own focuses, the 13 ready-made ones, No focus, "+ New focus" and "Edit focus list"
     And the view the user chooses next, also All or No focus, is still open after a reload
 
   Scenario: All shows the general questions and every template question        # US057
@@ -29,6 +29,19 @@ Feature: Reflection questions
     Then the user sees "Time Journaling", "What went well today?", "What did I learn today?", "What would I do differently?" and "What’s my next step?"
     And then the 56 questions of the ready-made focuses
     And each question card except "Time Journaling" has its own add button, with none after the last question
+
+  Scenario: Edit focus list shows every focus with Rename and Delete            # US056
+    Given a user who has focuses
+    When the user opens "Edit focus list", the last line of the focus list
+    Then each focus has Rename and Delete, and the list ends with Done
+    And a renamed focus keeps its questions, and old entries keep the name they were written with
+
+  Scenario: Deleting a ready-made focus removes only its unused questions       # US056
+    Given the focus "Fixing a bug" is open with its 5 ready-made questions
+    And the user typed an answer to one of them
+    When the user deletes it and agrees to "Delete focus 'Fixing a bug' and its 4 unused questions? They won't come back. Your own questions stay."
+    Then the page shows All with the typed answer, and the 4 other questions are gone, also after a reload
+    And a question the user renamed or put in another focus would have stayed too
 
   Scenario: every question card has an add button and there is none at the bottom   # US046
     Given the four default questions and an extra question "Exercise?"
@@ -101,6 +114,7 @@ Feature: Reflection questions
 
 **STATUS**
 - US057, both scenarios: covered by `readyMadeFocuses.test.tsx`, same names, for guests and signed-in users; the other US057 scenarios are there and in `modules/reflection/templates.test.ts`. The order of the general questions and one add button per card: `questionsUi.test.tsx: A user without ready-made focuses sees the default questions`.
+- US056, both scenarios: covered by `editFocusList.test.tsx`, for guests and signed-in users, with the other US056 scenarios. The second one here also shows the typed answer of `A ready-made question that was renamed, has text or is in another focus stays`.
 - US046, all six scenarios: covered by `addQuestionButton.test.tsx`, same names; the first four run for guests and signed-in users. They replace the US033 scenario "Add question adds a question at the end and focuses it". What the hint looks like on hover and focus needs a real browser: the test checks its text and CSS classes only.
 - Renaming a question by double-click: covered by `editableTitle.test.tsx: saves new value on Enter key press`, `saves new value on blur` and `reverts to initial value on Escape key press`.
 - US035, all three scenarios: covered by `editableTitle.test.tsx`, same names (`Hint appears inside the card on hover`, `Hint appears on keyboard focus`, `Hint does not cover the remove button`).
