@@ -19,6 +19,7 @@ interface FocusListProps {
   onSwitch: (view: FocusView) => void;
   onCreate: (name: string) => CreateFocusResult;
   onRename: (focusId: string, name: string) => CreateFocusResult;
+  onDelete: (focusId: string) => void;
 }
 
 interface FocusSwitchProps extends FocusListProps {
@@ -55,7 +56,7 @@ export default function FocusSwitch({ focuses, view, noFocusAvailable, menuOpen,
 }
 
 /** The list of the switch, or "Edit focus list". Its state lives in the panel, so closing the menu starts over. */
-function SwitchPanel({ focuses, view, noFocusAvailable, onSwitch, onCreate, onRename, close }: FocusListProps & { close: () => void }) {
+function SwitchPanel({ focuses, view, noFocusAvailable, onSwitch, onCreate, onRename, onDelete, close }: FocusListProps & { close: () => void }) {
   const [isEditing, setIsEditing] = useState(false);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const isDoneRef = useRef(false);
@@ -77,6 +78,8 @@ function SwitchPanel({ focuses, view, noFocusAvailable, onSwitch, onCreate, onRe
         <FocusListEditor
           focuses={focuses}
           onRename={onRename}
+          onDelete={onDelete}
+          onLastDeleted={close}
           onDone={() => {
             isDoneRef.current = true;
             setIsEditing(false);

@@ -147,6 +147,135 @@ describe('Edit focus list', () => {
     });
   });
 
+  describe('Delete', () => {
+    let confirm: jest.SpyInstance;
+    beforeEach(() => (confirm = jest.spyOn(window, 'confirm').mockReturnValue(true)));
+
+    it.each(modes)('Deleting a focus keeps all questions (%s)', async mode => {
+      const user = userEvent.setup();
+      const server = setUpFocusPage({ mode, ...BOTH });
+      await open();
+      await editList(user);
+      await user.click(button('Delete Job search'));
+      expect(confirm.mock.calls).toEqual([["Delete focus 'Job search'? Your questions stay."]]);
+      if (mode === 'signed-in') expect(server.data.focuses).toEqual([CAREER]); // at once, not after the debounce
+      for (const again of [false, true]) {
+        if (again) await reload();
+        else await user.keyboard('{Escape}');
+        expect(cardIds()).toEqual(CARDS);
+        await user.click(focusSwitch('All'));
+        expect(rows()).toEqual(['All', 'Career Capital', 'No focus', '+ New focus', 'Edit focus list']);
+        await user.click(button('Career Capital'));
+        expect(cardIds()).toEqual(['whatWentWell', 'whatILearned']);
+        await switchFocus(user, 'Career Capital', 'No focus');
+        expect(cardIds()).toEqual(['whatWouldDoDifferently', 'nextStep']);
+        await switchFocus(user, 'No focus', 'All');
+      }
+    });
+
+    it.each(modes)('Deleting the open focus switches to All without losing text (%s)', async mode => {
+      const user = userEvent.setup();
+      setUpFocusPage({ mode, ...BOTH, open: JOB.id });
+      await open();
+      await user.type(answerField('nextStep'), 'Call the recruiter');
+      await editList(user);
+      await user.click(button('Delete Job search'));
+      expect(focusSwitch('All')).toBeInTheDocument();
+      expect(cardIds()).toEqual(CARDS);
+      expect(answerField('nextStep')).toHaveValue('Call the recruiter');
+      await reload();
+      expect(focusSwitch('All')).toBeInTheDocument();
+      expect(answerField('nextStep')).toHaveValue('Call the recruiter');
+    });
+
+    it('Deleting the open focus switches to All without losing text (Career Capital, never chosen)', async () => {
+      const user = userEvent.setup();
+      const second = { id: 'focus_3', name: 'career capital' }; // it would open next, by its name
+      setUpFocusPage({ focuses: [CAREER, second], ticks: { whatILearned: [CAREER.id] }, open: null });
+      await open();
+      await user.type(answerField('whatILearned'), 'Indexes');
+      await editList(user);
+      await user.click(button('Delete Career Capital'));
+      expect(focusSwitch('All')).toBeInTheDocument();
+      expect(answerField('whatILearned')).toHaveValue('Indexes');
+      await reload();
+      expect(focusSwitch('All')).toBeInTheDocument();
+    });
+
+    it.each(modes)('Deleting a focus does not change old entries (%s)', async mode => {
+      const user = userEvent.setup();
+      const server = setUpFocusPage({ mode, ...BOTH, open: JOB.id });
+      await open();
+      const entries = await writeEntry(server);
+      const before = entries();
+      await editList(user);
+      await user.click(button('Delete Job search'));
+      await letSavesFire();
+      expect(focusSwitch('All')).toBeInTheDocument();
+      expect(entries()).toEqual(before);
+    });
+
+    it('cancelling deletes nothing, and the keyboard stays there', async () => {
+      confirm.mockReturnValue(false);
+      const user = userEvent.setup();
+      const server = setUpFocusPage({ mode: 'signed-in', ...BOTH, open: JOB.id });
+      await open();
+      await editList(user);
+      await user.click(button('Delete Job search'));
+      await letSavesFire();
+      expect(focusSwitch('Job search')).toBeInTheDocument();
+      expect(button('Delete Job search')).toHaveFocus();
+      expect(server.puts).toEqual([]);
+    });
+
+    it('deletes several in a row with the keyboard, and closes after the last one', async () => {
+      const user = userEvent.setup();
+      const third = { id: 'focus_3', name: 'Leadership' };
+      setUpFocusPage({ ...BOTH, focuses: [CAREER, JOB, third], open: CAREER.id });
+      await open();
+      await editList(user);
+      await user.tab();
+      expect(button('Delete Career Capital')).toHaveFocus();
+      await user.tab();
+      await user.tab();
+      await user.keyboard('{Enter}');
+      expect(button('Delete Leadership')).toHaveFocus(); // the next one
+      expect(focusSwitch('Career Capital')).toBeInTheDocument(); // the view stays
+      await user.keyboard('{Enter}');
+      expect(button('Delete Career Capital')).toHaveFocus(); // the previous one
+      await user.keyboard('{Enter}');
+      expect(focusSwitch('All')).toHaveFocus();
+      expect(focusSwitch('All')).toHaveAttribute('aria-expanded', 'false');
+      await user.click(focusSwitch('All'));
+      expect(rows()).toEqual(['All', '+ New focus']);
+    });
+
+    it('deleting the last focus while No focus is open opens All', async () => {
+      const user = userEvent.setup();
+      setUpFocusPage({ focuses: [JOB], ticks: { nextStep: [JOB.id] }, open: '#no-focus' });
+      await open();
+      await user.type(answerField('whatWentWell'), 'Shipped');
+      await editList(user);
+      await user.click(button('Delete Job search'));
+      expect(focusSwitch('All')).toBeInTheDocument();
+      expect(cardIds()).toEqual(CARDS);
+      expect(answerField('whatWentWell')).toHaveValue('Shipped');
+      expect(localStorage.getItem('jourin_open_focus:guest')).toBe('#all');
+    });
+  });
+
+  it.each(modes)('Edit focus list shows every focus with Rename and Delete (%s)', async mode => {
+    const user = userEvent.setup();
+    setUpFocusPage({ mode, ...BOTH });
+    await open();
+    await editList(user);
+    const list = within(focusSwitch('All').parentElement!);
+    expect(list.getAllByRole('listitem').map(row => row.textContent)).toEqual(['Career CapitalRenameDelete', 'Job searchRenameDelete']);
+    expect(list.getAllByRole('button').slice(1).map(row => row.getAttribute('aria-label') ?? row.textContent)).toEqual([
+      'Rename Career Capital', 'Delete Career Capital', 'Rename Job search', 'Delete Job search', 'Done',
+    ]);
+  });
+
   it('is the last line, and only there when there is a focus', async () => {
     const user = userEvent.setup();
     setUpFocusPage(BOTH);

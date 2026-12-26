@@ -108,6 +108,12 @@ export default function PromptInputSection({
     return result;
   };
 
+  /** Opens All when the open focus is deleted. Text typed in its questions stays. */
+  const deleteFocus = (focusId: string) => {
+    openView(view.kind === 'focus' && view.focusId === focusId ? ALL_VIEW : view);
+    questions.deleteFocus(focusId);
+  };
+
   // --- Data Source: Load on Mount ---
   useEffect(() => {
     if (status === 'loading') {
@@ -374,6 +380,7 @@ export default function PromptInputSection({
             onSwitch={openView}
             onCreate={questions.createFocus}
             onRename={renameFocus}
+            onDelete={deleteFocus}
             menuOpen={openMenu === SWITCH_MENU}
             onMenuOpenChange={open => changeMenu(SWITCH_MENU, open)}
             describedBy={shownIds.length === 0 ? EMPTY_FOCUS_MESSAGE_ID : undefined}

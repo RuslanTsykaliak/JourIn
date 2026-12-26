@@ -12,21 +12,34 @@ const ROW_BUTTON_CLASS =
 interface FocusListEditorProps {
   focuses: Focus[];
   onRename: (focusId: string, name: string) => CreateFocusResult;
+  onDelete: (focusId: string) => void;
   onDone: () => void;
+  /** Closes the menu: there is nothing left to edit. */
+  onLastDeleted: () => void;
 }
 
-/** Every focus with Rename. It stays open after a change, so several can be done in a row. */
-export default function FocusListEditor({ focuses, onRename, onDone }: FocusListEditorProps) {
+/** Every focus with Rename and Delete. It stays open after a change, so several can be done in a row. */
+export default function FocusListEditor({ focuses, onRename, onDelete, onDone, onLastDeleted }: FocusListEditorProps) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   /** The button that gets the keyboard after the next render. */
-  const nextButtonRef = useRef<{ focusId: string; action: 'rename' } | null>({ focusId: focuses[0].id, action: 'rename' });
+  const nextButtonRef = useRef<{ focusId: string; action: 'rename' | 'delete' } | null>({ focusId: focuses[0].id, action: 'rename' });
 
   useEffect(() => {
     const next = nextButtonRef.current;
     nextButtonRef.current = null;
     if (next) listRef.current?.querySelector<HTMLElement>(`[data-${next.action}="${next.focusId}"]`)?.focus();
   }, [focuses, renamingId]);
+
+  const remove = ({ id, name }: Focus) => {
+    if (!window.confirm(`Delete focus '${name}'? Your questions stay.`)) return;
+    const index = focuses.findIndex(focus => focus.id === id);
+    const next = focuses[index + 1] ?? focuses[index - 1];
+    if (next) nextButtonRef.current = { focusId: next.id, action: 'delete' };
+    setRenamingId(null);
+    onDelete(id);
+    if (!next) onLastDeleted();
+  };
 
   return (
     <>
@@ -57,6 +70,15 @@ export default function FocusListEditor({ focuses, onRename, onDone }: FocusList
                   className={ROW_BUTTON_CLASS}
                 >
                   Rename
+                </button>
+                <button
+                  type="button"
+                  data-delete={focus.id}
+                  aria-label={`Delete ${focus.name}`}
+                  onClick={() => remove(focus)}
+                  className={ROW_BUTTON_CLASS}
+                >
+                  Delete
                 </button>
               </div>
             )}
