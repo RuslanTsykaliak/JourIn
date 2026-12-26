@@ -1104,9 +1104,27 @@ Feature: Header
   Scenario: The title shows the streak
     Then the page title reads "JourIn: Journal Your Way to Impact 🔥 <n>"
 
-  Scenario: The header sentence is editable and remembered
+  Scenario: The streak and the sign-in button are in one row                    # US063
+    Given a guest
+    Then the title with the streak is on the left and the key button on the right of the same row
+
+  Scenario: The streak and Logout are in one row                                # US063
+    Given a signed-in user
+    Then the title with the streak is on the left and "Logout" on the right of the same row
+
+  Scenario: The header sentence can still be edited and is remembered           # US063
     When the user edits the text under the title
     Then it is saved in the browser ("headerText") and shown after reload
+    And with a full browser storage the page still opens, and the edit stays until a reload
+
+  Scenario: A long header sentence is shown in full                             # US063
+    Given the user wrote a sentence of 8 lines
+    Then the field is as tall as its text, and nothing is cut off
+
+  Scenario: The first question is visible without scrolling                     # US063
+    Given the standard header sentence, and a focus or No focus is open
+    When the page opens in a window of 1280x680, 1366x650, 1440x780, 1536x730 or 1920x950
+    Then the first question and the start of its answer box are visible
 
   Scenario: Loading state
     While the session is loading, the page shows "Loading..."
@@ -1114,7 +1132,8 @@ Feature: Header
 
 **STATUS**
 - The title shows the streak: covered by `header.test.tsx: The title shows the streak` and `The title shows the streak (no streak yet)` (both also check the tooltip text).
-- The header sentence is editable and remembered: covered by `header.test.tsx: The header sentence is editable and remembered`.
+- US063, the first four scenarios: covered by `header.test.tsx`, same names, and `The page opens with a full browser storage, and the sentence can be edited`.
+- The first question is visible without scrolling: NO TEST, Jest can't measure it. Check it in a browser: the answer box starts at 340 px at all five sizes.
 - Loading state: covered by `header.test.tsx: Loading state`.
 
 **QUESTIONS**
