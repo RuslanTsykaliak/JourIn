@@ -1,7 +1,7 @@
 // app/components/header.tsx
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useSession, signOut } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import StreakCounter from './streakCounter'; // Import StreakCounter
@@ -17,9 +17,15 @@ export default function Header() {
     return 'Transform your personal reflections into powerful, shareable insights for your professional network.\nReflect, refine, and connect with your community.';
   });
 
-  useEffect(() => {
-    localStorage.setItem('headerText', headerText);
-  }, [headerText]);
+  /** Saved only on an edit: with a full browser storage a save fails, and opening the page may not depend on it. */
+  const changeHeaderText = (text: string) => {
+    setHeaderText(text);
+    try {
+      localStorage.setItem('headerText', text);
+    } catch (error) {
+      console.error('Failed to save the header sentence:', error);
+    }
+  };
 
   return (
 
@@ -53,7 +59,7 @@ export default function Header() {
 
       <textarea
         value={headerText}
-        onChange={(e) => setHeaderText(e.target.value)}
+        onChange={(e) => changeHeaderText(e.target.value)}
         className="mt-2 w-full text-lg xs:text-xl sm:text-2xl md:text-3xl lg:text-4xl text-gray-300 bg-transparent border-none resize-none focus:outline-none text-center leading-relaxed"
         rows={6}
         placeholder="Write your most important sentence here"

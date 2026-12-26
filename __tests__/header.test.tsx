@@ -50,6 +50,19 @@ describe('Header', () => {
     expect(screen.getByPlaceholderText(SENTENCE_PLACEHOLDER)).toHaveValue('Ship one thing a day');
   });
 
+  it('The page opens with a full browser storage, and the sentence can be edited', async () => {
+    const setItem = jest.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+    render(<Header />);
+    expect(setItem).not.toHaveBeenCalled(); // opening the page stores nothing
+    fireEvent.change(await screen.findByPlaceholderText(SENTENCE_PLACEHOLDER), { target: { value: 'Ship one thing a day' } });
+    expect(screen.getByPlaceholderText(SENTENCE_PLACEHOLDER)).toHaveValue('Ship one thing a day');
+    setItem.mockRestore();
+    error.mockRestore();
+  });
+
   it('Loading state', () => {
     (useSession as jest.Mock).mockReturnValue({ data: null, status: 'loading' });
 
