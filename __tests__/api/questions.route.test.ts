@@ -130,6 +130,25 @@ describe('/api/questions', () => {
     });
   });
 
+  it('Nothing is saved to the wrong account after a switch in another tab', async () => {
+    // Loaded for user-2, but user-1 is signed in by now. A user without the templates has the save that retries.
+    for (const templatesAdded of [true, null]) {
+      mockFindUnique.mockClear().mockResolvedValue({ questions, focuses: [], templatesAdded });
+      const res = await PUT(put({ questions: withTitle(questions, 'nextStep', 'Next?'), expectedUserId: 'user-2' }));
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: 'Another account is signed in', code: 'wrong-account' });
+      for (const call of [mockFindUnique, mockUpdate, mockUpdateMany]) expect(call).not.toHaveBeenCalled();
+    }
+  });
+
+  it('PUT saves for the account the questions were loaded for, and for a tab that does not say which', async () => {
+    for (const body of [{ questions, expectedUserId: 'user-1' }, { questions }]) {
+      expect((await PUT(put(body))).status).toBe(200);
+      expect(mockUpdate).toHaveBeenLastCalledWith(expect.objectContaining({ where: { id: 'user-1' } }));
+    }
+    expect(mockUpdate).toHaveBeenCalledTimes(2);
+  });
+
   it('PUT stores only the Question fields', async () => {
     const extra = questions.map(q => ({ ...q, secret: 'x' }));
 
@@ -319,6 +338,7 @@ describe('/api/questions', () => {
 
   it.each<[string, unknown]>([
     ['malformed JSON', '{'],
+    ['an expected account that is no text', { questions, expectedUserId: 1 }],
     ['no list', {}],
     ['a Default Question missing', { questions: questions.slice(1) }],
     ['a Default Question twice', { questions: [...questions, questions[0]] }],

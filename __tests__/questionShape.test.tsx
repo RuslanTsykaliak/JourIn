@@ -109,6 +109,7 @@ describe('Questions in their own shape', () => {
     await waitFor(() => expect(puts()).toHaveLength(1), { timeout: 2000 });
     expect(JSON.parse(puts()[0][1]!.body as string)).toEqual({
       questions: withTitle(questionsFromLegacy(titles, ['customField_1']), 'whatILearned', 'What I learned'),
+      expectedUserId: 'user-1',
     });
     // Signed-in questions never go to the browser's question keys.
     expect(stored(QUESTIONS_KEY)).toBeNull();

@@ -47,6 +47,8 @@ const bodySchema = z.object({
     .refine(questions => questions.every(q => q.isDefault === isDefaultKey(q.id)))
     .refine(questions => DEFAULT_QUESTION_KEYS.every(id => questions.some(q => q.id === id))),
   focusChanges: focusChangesSchema.optional(),
+  /** Missing in a tab opened before US062. */
+  expectedUserId: z.string().min(1).max(64).optional(),
 });
 
 async function sessionUserId(): Promise<string | null> {
@@ -80,8 +82,14 @@ export async function PUT(req: NextRequest) {
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Invalid questions' }, { status: 400 });
 
+  const { questions, focusChanges, expectedUserId } = parsed.data;
+  // Compared only, never used to choose the owner: another tab may have switched accounts.
+  if (expectedUserId !== undefined && expectedUserId !== userId) {
+    return NextResponse.json({ error: 'Another account is signed in', code: 'wrong-account' }, { status: 403 });
+  }
+
   try {
-    return NextResponse.json(await store.save(userId, parsed.data.questions, parsed.data.focusChanges));
+    return NextResponse.json(await store.save(userId, questions, focusChanges));
   } catch (error) {
     console.error('Error saving questions:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

@@ -441,6 +441,12 @@ describe('httpQuestionRepository', () => {
     expect(JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body)).toEqual({ questions, focusChanges: changes });
   });
 
+  it('says for which account the questions were loaded', async () => {
+    global.fetch = jest.fn(() => reply(200, {})) as unknown as typeof fetch;
+    await httpQuestionRepository.save({ questions, focuses: [] }, null, 'user-1');
+    expect(JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body)).toEqual({ questions, expectedUserId: 'user-1' });
+  });
+
   it('gives up on a save that never answers, so the next one can start', async () => {
     jest.useFakeTimers();
     try {

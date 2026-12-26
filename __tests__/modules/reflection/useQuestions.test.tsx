@@ -10,15 +10,16 @@ import { withoutTemplates } from '../../test-utils';
 const CAREER = { id: 'focus_1', name: 'Career Capital' };
 const JOB = { id: 'focus_2', name: 'Job search' };
 
-type Save = { data: QuestionsAndFocuses; changes: FocusChanges | null; finish: (ok?: boolean) => Promise<void> };
+type Save = { data: QuestionsAndFocuses; changes: FocusChanges | null; userId?: string; finish: (ok?: boolean) => Promise<void> };
 let saves: Save[];
 const server = {
   load: jest.fn(),
-  save: (data: QuestionsAndFocuses, changes: FocusChanges | null) =>
+  save: (data: QuestionsAndFocuses, changes: FocusChanges | null, userId?: string) =>
     new Promise<void>((resolve, reject) => {
       saves.push({
         data,
         changes,
+        userId,
         finish: (ok = true) => act(async () => (ok ? resolve() : reject(new Error('offline')))),
       });
     }),
@@ -26,7 +27,9 @@ const server = {
 const repositories = { server, browser: localQuestionRepository };
 
 const render = (status: SessionStatus) =>
-  renderHook(({ status }: { status: SessionStatus }) => useQuestions(status, repositories), { initialProps: { status } });
+  renderHook(({ status, userId }: { status: SessionStatus; userId?: string }) => useQuestions(status, userId, repositories), {
+    initialProps: { status, userId: 'a' } as { status: SessionStatus; userId?: string },
+  });
 const debounced = () => act(async () => jest.advanceTimersByTime(QUESTION_SAVE_DELAY_MS));
 async function signedIn() {
   const hook = render('authenticated');
@@ -95,6 +98,22 @@ describe('useQuestions', () => {
     await act(async () => finishLoad({ questions: questionsFromLegacy(null, null), focuses: [] }));
     await debounced();
     expect(saves).toEqual([]);
+  });
+
+  it('each save says for which account the questions were loaded', async () => {
+    const { result, rerender } = await signedIn();
+    act(() => result.current.setTitle('nextStep', 'Next?'));
+    await debounced();
+    // Account B now, before its questions are loaded: A's edit is not sent as B's.
+    act(() => result.current.setTitle('nextStep', 'Then?'));
+    rerender({ status: 'authenticated', userId: 'b' });
+    await saves[0].finish();
+    await debounced();
+    await saves[1].finish(false); // refused
+    await act(async () => void (await result.current.load()));
+    act(() => result.current.setTitle('nextStep', 'Now?'));
+    await debounced();
+    expect(saves.map(save => save.userId)).toEqual(['a', 'a', 'b']);
   });
 
   it('a waiting save of an earlier load is never sent to the next account', async () => {

@@ -78,7 +78,7 @@ export default function PromptInputSection({
   const clearedAnswersRef = useRef<JournalEntries | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   // The Reflection Questions: loading, saving and the "never save before a good load" rule live in useQuestions.
-  const questions = useQuestions(status);
+  const questions = useQuestions(status, session?.user?.id);
   const { customTitles, ownIds: additionalFields, loadFailed: questionsLoadFailed, load: loadQuestions } = questions;
   // At most one focus menu is open: the switch, or the icon of one question.
   const [openMenu, setOpenMenu] = useState<string | null>(null);

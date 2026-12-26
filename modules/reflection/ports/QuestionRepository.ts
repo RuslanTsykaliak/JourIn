@@ -7,6 +7,7 @@ export interface QuestionRepository {
   /**
    * Replaces the stored questions (and mirrors them to the old fields until the removal story). Stored focuses
    * and ticks change only by `changes`, so a page that was open for a while never undoes newer ones.
+   * `expectedUserId`: the account the questions were loaded for. The save is refused when another one is signed in.
    */
-  save(data: QuestionsAndFocuses, changes: FocusChanges | null): Promise<void>;
+  save(data: QuestionsAndFocuses, changes: FocusChanges | null, expectedUserId?: string): Promise<void>;
 }

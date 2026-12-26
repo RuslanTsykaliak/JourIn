@@ -19,14 +19,14 @@ export const httpQuestionRepository: QuestionRepository = {
     });
   },
 
-  async save({ questions }, changes) {
+  async save({ questions }, changes, expectedUserId) {
     const response = await withTimeout(
       QUESTION_SAVE_TIMEOUT_MS,
       signal =>
         fetch('/api/questions', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ questions, ...(changes && { focusChanges: changes }) }),
+          body: JSON.stringify({ questions, ...(changes && { focusChanges: changes }), ...(expectedUserId && { expectedUserId }) }),
           signal,
         }),
       () => new Error('The server did not answer in time')

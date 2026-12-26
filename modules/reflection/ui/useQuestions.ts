@@ -43,8 +43,9 @@ export type CreateFocusResult = { ok: true; focus: Focus } | ({ ok: false } & Fo
  *   immediate (remove). Guest: every edit is written to this browser right away.
  * - A save carries only the focus changes made here since the last confirmed one, so a failed save's changes go
  *   with the next save and another device's focuses stay (US055).
+ * - A save also says for which account the questions were loaded, so it is never stored in another one (US062).
  */
-export function useQuestions(status: SessionStatus, repositories?: { server: QuestionRepository; browser: BrowserQuestionRepository }) {
+export function useQuestions(status: SessionStatus, userId?: string, repositories?: { server: QuestionRepository; browser: BrowserQuestionRepository }) {
   const server = repositories?.server ?? httpQuestionRepository;
   const browser = repositories?.browser ?? localQuestionRepository;
   // The ref is the latest list, also between two edits in one event; the state mirrors it for rendering.
@@ -68,6 +69,7 @@ export function useQuestions(status: SessionStatus, repositories?: { server: Que
   const confirmedRef = useRef<QuestionsAndFocuses>(data);
   // Counts the loads. A save that belongs to an earlier one (maybe another account) is never sent or confirmed.
   const loadCountRef = useRef(0);
+  const loadedForRef = useRef<string | undefined>(undefined);
 
   const show = useCallback((next: QuestionsAndFocuses) => {
     dataRef.current = next;
@@ -93,6 +95,7 @@ export function useQuestions(status: SessionStatus, repositories?: { server: Que
     loadCountRef.current += 1;
     const thisLoad = loadCountRef.current;
     if (status === 'authenticated') {
+      loadedForRef.current = userId;
       return loadFromServer();
     }
     const { complete, ...loaded } = browser.loadNow();
@@ -124,7 +127,7 @@ export function useQuestions(status: SessionStatus, repositories?: { server: Que
         return null;
       }
     }
-  }, [status, server, browser, show]);
+  }, [status, userId, server, browser, show]);
 
   const savingRef = useRef(false);
   const nextSaveRef = useRef<{ data: QuestionsAndFocuses; load: number } | null>(null);
@@ -137,7 +140,7 @@ export function useQuestions(status: SessionStatus, repositories?: { server: Que
       nextSaveRef.current = null;
       if (statusRef.current !== 'authenticated' || !readyRef.current || savedLoad !== loadCountRef.current) continue;
       try {
-        await server.save(latest, focusChanges(confirmedRef.current, latest));
+        await server.save(latest, focusChanges(confirmedRef.current, latest), loadedForRef.current);
         if (savedLoad === loadCountRef.current) confirmedRef.current = latest;
       } catch (error) {
         console.error('Error saving questions to the server:', error);
