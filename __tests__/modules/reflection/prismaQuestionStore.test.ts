@@ -181,21 +181,26 @@ describe("an account's Templates", () => {
     expect(user.questions).toHaveLength(own.length + 56);
   });
 
-  it('templates replaced by a save in the same moment are added again on the next load', async () => {
+  it.each(['finds the templates there', 'is refused'])('a save that overlaps the first load keeps the templates and the edit (its write %s)', async how => {
     const { prisma, store, user } = fakeDatabase(moved());
     const read = prisma.user.findUnique.getMockImplementation()!;
     // An old tab's save reads, then the first load runs, then the save writes.
     prisma.user.findUnique.mockImplementationOnce(async args => {
       const before = await read(args);
       await store.load('u1');
+      if (how === 'is refused') prisma.user.updateMany.mockRejectedValueOnce(new Error('write conflict'));
       return before;
     });
     const edited = withTitle(own, 'whatWentWell', 'Wins');
     await store.save('u1', edited);
-    expect(user.questions).toEqual(edited.map((q, i) => ({ ...q, focuses: own[i].focuses })));
+    expect(user).toMatchObject({ ...addTemplates({ questions: edited, focuses: [MINE] }), templatesAdded: true });
+  });
 
+  it('a save by an account without the templates yet leaves them to the next load', async () => {
+    const { store, user } = fakeDatabase(moved());
+    const edited = withTitle(own, 'whatWentWell', 'Wins');
+    expect(await store.save('u1', edited)).toEqual({ questions: edited, focuses: [MINE] });
+    expect(user.templatesAdded).toBeUndefined();
     expect(await store.load('u1')).toEqual(addTemplates({ questions: edited, focuses: [MINE] }));
-    await store.save('u1', (await store.load('u1'))!.questions);
-    expect(user.templatesAdded).toBe(true); // an ordinary save leaves it alone
   });
 });

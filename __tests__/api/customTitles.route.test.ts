@@ -7,10 +7,11 @@ import { questionsFromLegacy } from '@/modules/reflection/domain/question';
 
 jest.mock('@/app/auth/lib/auth', () => ({ authOptions: {} }));
 jest.mock('next-auth/next', () => ({ getServerSession: jest.fn() }));
-jest.mock('@/app/lib/prisma', () => ({ user: { findUnique: jest.fn(), update: jest.fn() } }));
+jest.mock('@/app/lib/prisma', () => ({ user: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() } }));
 
 const mockFindUnique = prisma.user.findUnique as jest.Mock;
 const mockUpdate = prisma.user.update as jest.Mock;
+const mockUpdateMany = prisma.user.updateMany as jest.Mock;
 
 function post(body: unknown) {
   return new NextRequest('http://localhost/api/custom-titles', {
@@ -25,6 +26,7 @@ describe('/api/custom-titles', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     (getServerSession as jest.Mock).mockResolvedValue({ user: { id: 'user-1', email: 'ann@example.com' } });
     mockFindUnique.mockReset().mockResolvedValue({ templatesAdded: true });
+    mockUpdateMany.mockReset().mockResolvedValue({ count: 1 });
     mockUpdate.mockReset().mockImplementation(({ data }) => Promise.resolve({ id: 'user-1', ...data }));
   });
 
@@ -66,7 +68,7 @@ describe('/api/custom-titles', () => {
     expect(mockUpdate).toHaveBeenCalledWith({
       where: { id: 'user-1' },
       data: { customTitles, additionalFields: ['customField_1'], questions: { set: expect.any(Array) } },
-      select: { id: true, customTitles: true, additionalFields: true },
+      select: { id: true },
     });
     expect(await res.json()).toEqual({
       message: 'Custom titles saved successfully',
@@ -114,8 +116,8 @@ describe('/api/custom-titles', () => {
   });
 
   it.each([
-    ['moved', { questions: questionsFromLegacy({}, ['customField_1']), additionalFields: [] }],
-    ['not moved', { questions: [], additionalFields: ['customField_1'] }],
+    ['moved', { questions: questionsFromLegacy({}, ['customField_1']), additionalFields: [], templatesAdded: true }],
+    ['not moved', { questions: [], additionalFields: ['customField_1'], templatesAdded: true }],
   ])('POST without a question list keeps the stored Own Questions (%s)', async (_case, stored) => {
     mockFindUnique.mockResolvedValue(stored);
 
@@ -134,7 +136,7 @@ describe('/api/custom-titles', () => {
     const stored = questionsFromLegacy({ customField_1_title: 'Exercise?' }, ['customField_1']).map(q =>
       q.id === 'whatWentWell' ? { ...q, focuses: ['focus_1', 'focus_2'] } : q.id === 'customField_1' ? { ...q, focuses: ['focus_2'] } : q
     );
-    mockFindUnique.mockResolvedValue({ questions: stored, additionalFields: ['customField_1'] });
+    mockFindUnique.mockResolvedValue({ questions: stored, additionalFields: ['customField_1'], templatesAdded: true });
     const customTitles = { whatWentWell: 'Wins today', customField_1_title: 'Exercise?', customField_2_title: 'New one' };
 
     // With and without a question list in the request.
@@ -157,7 +159,7 @@ describe('/api/custom-titles', () => {
       focuses: ['focus_template_careerCapital'],
     };
     const own = questionsFromLegacy({ customField_1_title: 'Exercise?' }, ['customField_1']);
-    mockFindUnique.mockResolvedValue({ questions: [...own, template], additionalFields: ['customField_1'] });
+    mockFindUnique.mockResolvedValue({ questions: [...own, template], additionalFields: ['customField_1'], templatesAdded: true });
 
     // With and without a question list in the request; neither knows the template question.
     await POST(post({ customTitles: { whatWentWell: 'Wins', customField_1_title: 'Exercise?' }, additionalFields: ['customField_1'] }));
@@ -168,14 +170,25 @@ describe('/api/custom-titles', () => {
     }
   });
 
-  it('says the templates are missing when they were when it read the list', async () => {
-    // They may have been added since that read, and this save replaces the list: the next load adds them again.
-    mockFindUnique.mockResolvedValue({ questions: [], additionalFields: [] });
-    await POST(post({ customTitles: {}, additionalFields: [] }));
-    expect(mockUpdate.mock.calls[0][0].data.templatesAdded).toBeNull();
-    mockFindUnique.mockResolvedValue({ questions: [], additionalFields: [], templatesAdded: true });
-    await POST(post({ customTitles: {}, additionalFields: [] }));
-    expect(mockUpdate.mock.calls[1][0].data).not.toHaveProperty('templatesAdded');
+  it('keeps templates that are added while it saves', async () => {
+    const template = { id: 'customField_template_careerCapital_1', title: 'Skill?', isDefault: false, order: 5, focuses: ['focus_template_careerCapital'] };
+    const own = questionsFromLegacy(null, null);
+    mockFindUnique
+      .mockResolvedValueOnce({ questions: own, additionalFields: [] })
+      .mockResolvedValueOnce({ questions: [...own, template], additionalFields: [], templatesAdded: true });
+    mockUpdateMany.mockResolvedValue({ count: 0 }); // they are there by now
+    expect((await POST(post({ customTitles: { whatWentWell: 'Wins' }, additionalFields: [] }))).status).toBe(200);
+    expect(mockUpdateMany.mock.calls[0][0].where).toEqual({ id: 'user-1', OR: [{ templatesAdded: { isSet: false } }, { templatesAdded: null }] });
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockUpdate.mock.calls[0][0].data.questions.set.at(-1)).toEqual(template);
+  });
+
+  it('answers the same for an account without the templates yet', async () => {
+    mockFindUnique.mockResolvedValue({ questions: [], additionalFields: ['customField_1'] });
+    const res = await POST(post({ customTitles: { customField_1_title: 'Exercise?' } }));
+    expect(await res.json()).toMatchObject({ customTitles: { customField_1_title: 'Exercise?' }, additionalFields: ['customField_1'] });
+    expect(mockUpdateMany.mock.calls[0][0].data.questions.set.at(-1)).toMatchObject({ id: 'customField_1' });
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
   it('A database error returns a generic message', async () => {

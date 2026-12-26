@@ -140,7 +140,7 @@ describe('/api/questions', () => {
 
   it('An old tab saving questions keeps their focuses', async () => {
     const stored = questions.map(q => (q.id === 'whatWentWell' || q.id === 'customField_1' ? { ...q, focuses: ['focus_1'] } : q));
-    mockFindUnique.mockResolvedValue({ questions: stored, focuses: [{ id: 'focus_1', name: 'Career Capital' }] });
+    mockFindUnique.mockResolvedValue({ questions: stored, focuses: [{ id: 'focus_1', name: 'Career Capital' }], templatesAdded: true });
 
     // The US054 build sends the focuses it loaded: none, or old ones.
     await PUT(put({ questions: withTitle(questions, 'nextStep', 'Next?') }));
@@ -160,7 +160,7 @@ describe('/api/questions', () => {
       ...[T1, T2].map((id, i) => ({ id, title: `Template ${i + 1}`, isDefault: false, order: questions.length + i, focuses: [TEMPLATE_FOCUS.id] })),
     ];
     const saved = () => mockUpdate.mock.calls.at(-1)![0].data;
-    beforeEach(() => mockFindUnique.mockResolvedValue({ questions: withTemplates, focuses: [TEMPLATE_FOCUS] }));
+    beforeEach(() => mockFindUnique.mockResolvedValue({ questions: withTemplates, focuses: [TEMPLATE_FOCUS], templatesAdded: true }));
 
     it('An old tab saving questions keeps the ready-made focuses', async () => {
       // Its list is from before the templates; the user renames one question and adds another.
@@ -185,7 +185,7 @@ describe('/api/questions', () => {
       expect(saved().questions.set).toEqual(without);
 
       // Another new tab still shows it and saves its whole list.
-      mockFindUnique.mockResolvedValue({ questions: without, focuses: [TEMPLATE_FOCUS] });
+      mockFindUnique.mockResolvedValue({ questions: without, focuses: [TEMPLATE_FOCUS], templatesAdded: true });
       await PUT(put({ questions: withTitle(withTemplates, 'nextStep', 'Next?') }));
       expect(saved().questions.set).toEqual(withTitle(without, 'nextStep', 'Next?'));
     });
@@ -222,7 +222,7 @@ describe('/api/questions', () => {
   });
 
   it('PUT stores a new focus and its ticks with the questions in one update', async () => {
-    mockFindUnique.mockResolvedValue({ questions: ticked('whatWentWell', ['focus_1']), focuses: [CAREER] });
+    mockFindUnique.mockResolvedValue({ questions: ticked('whatWentWell', ['focus_1']), focuses: [CAREER], templatesAdded: true });
 
     const res = await PUT(put({ questions, focusChanges: { put: [{ ...JOB, name: ' Job search ' }], ticks: { nextStep: ['focus_2'] } } }));
 
@@ -233,7 +233,7 @@ describe('/api/questions', () => {
   });
 
   it('A deliberate untick is saved', async () => {
-    mockFindUnique.mockResolvedValue({ questions: ticked('whatWentWell', ['focus_1']), focuses: [CAREER] });
+    mockFindUnique.mockResolvedValue({ questions: ticked('whatWentWell', ['focus_1']), focuses: [CAREER], templatesAdded: true });
 
     await PUT(put({ questions, focusChanges: { put: [], ticks: { whatWentWell: [] } } }));
 
@@ -243,7 +243,7 @@ describe('/api/questions', () => {
   });
 
   it('PUT accepts a focus called No focus, which an old tab can still create', async () => {
-    mockFindUnique.mockResolvedValue({ questions, focuses: [CAREER] });
+    mockFindUnique.mockResolvedValue({ questions, focuses: [CAREER], templatesAdded: true });
     const focus = { id: 'focus_2', name: 'No focus' };
 
     const res = await PUT(put({ questions, focusChanges: { put: [focus], ticks: { nextStep: ['focus_2'] } } }));
@@ -253,7 +253,7 @@ describe('/api/questions', () => {
   });
 
   it("A stale new tab's title edit keeps another device's focus", async () => {
-    mockFindUnique.mockResolvedValue({ questions: ticked('whatWentWell', ['focus_2']), focuses: [CAREER, JOB] });
+    mockFindUnique.mockResolvedValue({ questions: ticked('whatWentWell', ['focus_2']), focuses: [CAREER, JOB], templatesAdded: true });
 
     await PUT(put({ questions: withTitle(questions, 'nextStep', 'Next?') }));
 
