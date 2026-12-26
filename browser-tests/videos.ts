@@ -1,11 +1,15 @@
 // Each script is a browser test and a video. All names and events are made up.
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { questionsFromLegacy } from '../modules/reflection/domain/question';
+import { addTemplates } from '../modules/reflection/domain/templates';
 import {
   clickSlowly,
   expect,
   expectNoSurprises,
   focusSwitch,
+  json,
+  LINKEDIN,
   question,
   scrollTo,
   switchFocus,
@@ -116,5 +120,51 @@ test('Sort questions in No focus', async ({ page, start, caption }) => {
   await switchFocus(page, 'No focus', 'Job search');
   await scrollTo(question(page, NEXT_STEP));
   await expect(question(page, NEXT_STEP)).toBeInViewport();
+  await page.waitForTimeout(1500);
+});
+
+test('Take a post to LinkedIn', async ({ page, context, answers, start, caption }) => {
+  const POST = [
+    'Today I explained a slow report without one technical word.',
+    'I said: "It looks for one name in a phone book, page by page."',
+    'The team understood at once. Simple words are a skill too.',
+  ].join('\n\n');
+  Object.assign(answers, {
+    'GET /api/auth/session': json({ user: { id: 'pretend-user', name: 'Alex' }, expires: '2099-01-01T00:00:00.000Z' }),
+    'GET /api/questions': json(addTemplates({ questions: questionsFromLegacy(null, null), focuses: [] })),
+    'GET /api/streak': json({ streak: 3 }),
+    'POST /api/streak': json({ streak: 4 }),
+    'GET /api/journal': json([]),
+    'POST /api/journal': async route => {
+      const entry = route.request().postDataJSON();
+      await json({ ...entry, createdAt: new Date(entry.timestamp).toISOString() }, 201)(route);
+    },
+    'POST /api/generate/db': async route => {
+      await page.waitForTimeout(1500); // so "Writing your post..." is seen
+      await json({ post: POST })(route);
+    },
+  } satisfies typeof answers);
+
+  await start();
+  await caption('Signed in, jourIn writes the post for you.');
+  await writeAnswer(page, SKILL, REPORT);
+
+  await caption('Click Generate Post.');
+  await clickSlowly(page.getByRole('button', { name: 'Generate Post' }));
+  const copyAndOpen = page.getByRole('link', { name: 'Copy post and open LinkedIn' });
+  await expect(copyAndOpen).toBeVisible();
+
+  await scrollTo(copyAndOpen);
+  await caption('Read your post first.');
+  await expect(page.getByText(POST)).toBeInViewport({ ratio: 1 });
+  await page.waitForTimeout(3000);
+
+  await caption('One click copies it and opens LinkedIn.');
+  const [tab] = await Promise.all([context.waitForEvent('page'), copyAndOpen.click()]);
+  await expect(tab).toHaveURL(LINKEDIN);
+  expect(await page.evaluate(() => window.copiedText)).toBe(POST);
+  await tab.close();
+
+  await caption('LinkedIn opens in a new tab. Paste your post there.');
   await page.waitForTimeout(1500);
 });
