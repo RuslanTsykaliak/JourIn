@@ -1,7 +1,17 @@
 // Each script is a browser test and a video. All names and events are made up.
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { expect, expectNoSurprises, test } from './recording';
+import {
+  clickSlowly,
+  expect,
+  expectNoSurprises,
+  focusSwitch,
+  question,
+  scrollTo,
+  switchFocus,
+  test,
+  writeAnswer,
+} from './recording';
 
 test('A request without a pretend answer fails the run', async ({ page, surprises, browser }) => {
   await page.goto('/');
@@ -34,4 +44,77 @@ test('A request without a pretend answer fails the run', async ({ page, surprise
     await unguarded.close();
     server.close();
   }
+});
+
+const SKILL = 'What skill did I practise today?';
+const REPORT = 'I explained a slow report to Sam without technical words.';
+
+test('Write an entry and look back', async ({ page, start, caption }) => {
+  await start();
+  await caption('Pick a question and write your answer.');
+  await writeAnswer(page, SKILL, REPORT);
+
+  await caption('Click Generate Post. Your entry is saved too.');
+  await clickSlowly(page.getByRole('button', { name: 'Generate Post' }));
+  await expect(page.getByText('✓ Reflection saved')).toBeVisible();
+  await page.waitForTimeout(2000);
+
+  await caption('Look back any time in Your Journey.');
+  await scrollTo(page.getByRole('heading', { name: 'Your Journey' }));
+  await expect(page.getByText(REPORT)).toBeInViewport();
+  await page.waitForTimeout(3000);
+});
+
+test('Switch focus', async ({ page, start, caption }) => {
+  const text = 'Today I said no politely.';
+  await start();
+  await caption('Your questions are grouped by focus.');
+  await writeAnswer(page, SKILL, text);
+
+  await caption('Open the list and pick another focus.');
+  await switchFocus(page, 'Career Capital', 'Job search');
+  await expect(question(page, 'What did I do today to get closer to a job?')).toBeVisible();
+  await expect(question(page, SKILL)).toBeHidden();
+  await page.waitForTimeout(500);
+
+  await caption('Go back. Your text is still there.');
+  await switchFocus(page, 'Job search', 'Career Capital');
+  await expect(question(page, SKILL)).toHaveValue(text);
+  await page.waitForTimeout(1000);
+
+  await caption('You can make your own focus too.');
+  await clickSlowly(focusSwitch(page, 'Career Capital'));
+  await page.waitForTimeout(800);
+  await clickSlowly(page.getByRole('button', { name: '+ New focus' }));
+  await page.keyboard.type('Public speaking', { delay: 60 });
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(focusSwitch(page, 'Public speaking')).toBeVisible();
+  await page.waitForTimeout(1500);
+});
+
+test('Sort questions in No focus', async ({ page, start, caption }) => {
+  const NEXT_STEP = 'What’s my next step?';
+  await start();
+  await caption('Some questions have no focus yet.');
+  await switchFocus(page, 'Career Capital', 'No focus');
+  await page.waitForTimeout(1000);
+
+  const circle = page.locator('#focus-of-nextStep');
+  await scrollTo(circle);
+  await expect(question(page, NEXT_STEP)).toBeVisible();
+  await caption('Click the circle next to a question.');
+  await circle.click();
+
+  await caption('Choose a focus for it.');
+  await page.getByRole('checkbox', { name: 'Job search', exact: true }).click();
+  await page.waitForTimeout(1200);
+  await page.keyboard.press('Escape');
+  await expect(question(page, NEXT_STEP)).toBeHidden();
+  await page.waitForTimeout(1000);
+
+  await caption('Now it is in Job search.');
+  await switchFocus(page, 'No focus', 'Job search');
+  await scrollTo(question(page, NEXT_STEP));
+  await expect(question(page, NEXT_STEP)).toBeInViewport();
+  await page.waitForTimeout(1500);
 });
