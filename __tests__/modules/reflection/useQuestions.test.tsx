@@ -104,9 +104,9 @@ describe('useQuestions', () => {
     const { result, rerender } = await signedIn();
     act(() => result.current.setTitle('nextStep', 'Next?'));
     await debounced();
-    // Account B now, before its questions are loaded: A's edit is not sent as B's.
-    act(() => result.current.setTitle('nextStep', 'Then?'));
+    // Account B now, but A's questions are still on the page: they are never sent as B's.
     rerender({ status: 'authenticated', userId: 'b' });
+    act(() => result.current.setTitle('nextStep', 'Then?'));
     await saves[0].finish();
     await debounced();
     await saves[1].finish(false); // refused

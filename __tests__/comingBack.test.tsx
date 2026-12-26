@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import ClientProviders from '../app/components/ClientProviders';
 import Home from '../app/page';
 import { SessionCheck } from '@/modules/identity/ui/SessionCheck';
-import { questionsFromLegacy, withTitle, type Question } from '@/modules/reflection/domain/question';
+import { questionsFromLegacy, type Question } from '@/modules/reflection/domain/question';
 import { answerField } from './test-utils';
 
 jest.mock('next/navigation', () => ({ useRouter: jest.fn(() => ({ push: jest.fn() })) }));
@@ -27,7 +27,7 @@ const puts = () => fetchMock.mock.calls.filter(([url, options]) => url === '/api
 async function answer(url: string, options?: RequestInit) {
   if (url === '/api/auth/session') {
     if (sessionReply === 'network error') throw new TypeError('Failed to fetch');
-    if (sessionReply === '500') return reply({ message: 'error' }, 500);
+    if (sessionReply === '500') return reply({}, 500); // {} means signed out only with a good status
     if (sessionReply === 'HTML') return { ok: true, status: 200, json: async () => JSON.parse('<html>') };
     if (sessionReply === 'null') return reply(null);
     if (sessionReply === 'something else') return reply({ message: 'Try again later' });
