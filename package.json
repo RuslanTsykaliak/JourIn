@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test": "jest",
+    "videos": "playwright test -c browser-tests",
     "postinstall": "prisma generate"
   },
   "dependencies": {

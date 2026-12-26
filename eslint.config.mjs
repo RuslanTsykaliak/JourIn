@@ -21,6 +21,7 @@ const eslintConfig = [
       "coverage/**",
       "public/**", // next-pwa service worker and workbox bundles
       "next-env.d.ts",
+      "videos/**", // written by `pnpm videos`
     ],
   },
   // Tests and tool configs use require() for jest mocks and CommonJS configs.
