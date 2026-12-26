@@ -8,7 +8,7 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   timeout: 90_000,
-  reporter: [['list']],
+  reporter: [['list'], ['./results.ts']],
   use: {
     channel: 'chrome',
     baseURL: ORIGIN,
