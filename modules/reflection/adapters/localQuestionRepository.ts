@@ -10,6 +10,7 @@ import {
 } from '../domain/question';
 import {
   applyFocusChanges,
+  changesFocusList,
   focusChanges,
   withoutUnknownFocuses,
   type Focus,
@@ -225,7 +226,7 @@ export const localQuestionRepository: BrowserQuestionRepository = {
     localStorage.setItem(LEGACY_FIELDS_KEY, JSON.stringify(ownQuestionIds(ordered)));
     if (added) writeTemplateQuestions(ordered);
     // Last: when storage is full, only a label is lost.
-    if (changes && (changes.put.length > 0 || Object.keys(changes.ticks).length > 0)) writeFocusChanges(ordered, changes);
+    if (changes && (changesFocusList(changes) || Object.keys(changes.ticks).length > 0)) writeFocusChanges(ordered, changes);
   },
 
   async load() {

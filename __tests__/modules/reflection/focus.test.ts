@@ -11,6 +11,7 @@ import {
   MAX_FOCUSES,
   NO_FOCUS_VIEW,
   viewName,
+  withoutFocus,
   withoutUnknownFocuses,
   withTicks,
   type Focus,
@@ -161,6 +162,49 @@ describe('Focus changes', () => {
     });
     expect(result.focuses).toEqual([{ id: CAREER.id, name: 'Career' }]);
     expect(ticksOf(result.questions, 'nextStep')).toEqual([]);
+  });
+
+  describe('renames and deletes', () => {
+    const both: QuestionsAndFocuses = {
+      questions: withTicks(withTicks(questions, 'whatWentWell', [CAREER.id, JOB.id]), 'nextStep', [JOB.id]),
+      focuses: [CAREER, JOB],
+    };
+
+    it('Renaming a focus keeps its questions', () => {
+      const renamed = { ...both, focuses: [CAREER, { ...JOB, name: 'New job' }] };
+      const changes = focusChanges(both, renamed);
+      expect(changes).toEqual({ put: [], ticks: {}, renamedFocuses: [{ id: JOB.id, name: 'New job' }] });
+      expect(applyFocusChanges(both, both.questions, changes)).toEqual(renamed);
+    });
+
+    it('Deleting a focus keeps all questions', () => {
+      const without = withoutFocus(both, JOB.id);
+      expect(without.focuses).toEqual([CAREER]);
+      expect(without.questions.map(q => q.id)).toEqual(questions.map(q => q.id));
+      expect(ticksOf(without.questions, 'whatWentWell')).toEqual([CAREER.id]);
+      expect(ticksOf(without.questions, 'nextStep')).toEqual([]);
+      expect(applyFocusChanges(both, both.questions, focusChanges(both, without))).toEqual(without);
+    });
+
+    it("a delete sends no tick lists, so another device's new tick stays", () => {
+      const changes = focusChanges(both, withoutFocus(both, JOB.id));
+      expect(changes).toEqual({ put: [], ticks: {}, removedFocuses: [JOB.id] });
+      const elsewhere = { ...both, questions: withTicks(both.questions, 'nextStep', [JOB.id, CAREER.id]) };
+      expect(ticksOf(applyFocusChanges(elsewhere, both.questions, changes).questions, 'nextStep')).toEqual([CAREER.id]);
+    });
+
+    it('a rename, a tick or a whole old list never brings a deleted focus back', () => {
+      const stored = withoutFocus(both, JOB.id);
+      const old = { questions: withTicks(both.questions, 'whatILearned', [JOB.id]), focuses: [CAREER, { ...JOB, name: 'New job' }] };
+      expect(applyFocusChanges(stored, old.questions, focusChanges(both, old))).toEqual(stored);
+    });
+
+    it('makes room for a new focus in the same save', () => {
+      const many = Array.from({ length: MAX_FOCUSES }, (_, i) => ({ id: `focus_x${i}`, name: `Focus ${i}` }));
+      const full = { questions, focuses: many };
+      const next = { questions, focuses: [...many.slice(1), JOB] };
+      expect(applyFocusChanges(full, questions, focusChanges(full, next))).toEqual(next);
+    });
   });
 
   it('never stores more than 100 focuses', () => {

@@ -2,7 +2,7 @@
 // Prisma client as an argument and has relative `.ts` runtime imports only (Node runs the script natively).
 import type { Prisma, PrismaClient } from '@/app/generated/prisma/client';
 import { inOrder, isMoved, ownQuestionIds, questionsFromLegacy, toCustomTitles, type Question } from '../domain/question.ts';
-import { applyFocusChanges, withoutUnknownFocuses, type Focus, type QuestionsAndFocuses } from '../domain/focus.ts';
+import { applyFocusChanges, changesFocusList, withoutUnknownFocuses, type Focus, type QuestionsAndFocuses } from '../domain/focus.ts';
 import { addTemplates } from '../domain/templates.ts';
 import type { QuestionStore } from '../ports/QuestionStore.ts';
 
@@ -100,7 +100,7 @@ export function prismaQuestionStore(prisma: UserClient): QuestionStore {
         const stored = toStored(next.questions);
         const data = {
           questions: { set: stored },
-          ...(changes && changes.put.length > 0 && { focuses: { set: next.focuses } }),
+          ...(changes && changesFocusList(changes) && { focuses: { set: next.focuses } }),
           // Mirror until the removal story, so a rollback to the old code still sees every edit.
           customTitles: toCustomTitles(stored),
           additionalFields: ownQuestionIds(stored),

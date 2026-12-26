@@ -25,13 +25,16 @@ const questionSchema = z.object({
 
 /** Focuses and ticks change only through this part of a save. Without it, the stored ones stay (US055). */
 const focusId = z.string().regex(QUESTION_ID_PATTERN);
+const focusList = z.array(z.object({ id: focusId, name: z.string().trim().refine(isFocusName) })).max(MAX_FOCUSES);
 const focusChangesSchema = z.object({
-  put: z.array(z.object({ id: focusId, name: z.string().trim().refine(isFocusName) })).max(MAX_FOCUSES),
+  put: focusList,
   ticks: z
     .record(focusId, z.array(focusId).max(MAX_FOCUSES))
     .refine(ticks => Object.keys(ticks).length <= MAX_QUESTIONS),
   /** Template Questions the user removed (US057). */
   removedQuestions: z.array(z.string().regex(QUESTION_ID_PATTERN)).max(MAX_QUESTIONS).optional(),
+  renamedFocuses: focusList.optional(),
+  removedFocuses: z.array(focusId).max(MAX_FOCUSES).optional(),
 });
 
 /** Every Default Question exactly once, flagged as default, and no id twice. */

@@ -252,6 +252,23 @@ describe('/api/questions', () => {
     expect((await res.json()).focuses).toEqual([CAREER, focus]);
   });
 
+  it('PUT renames and deletes focuses, and stores an empty list after the last one', async () => {
+    mockFindUnique.mockResolvedValue({ questions: ticked('whatWentWell', ['focus_1']), focuses: [CAREER, JOB], templatesAdded: true });
+    const renamedFocuses = [{ id: 'focus_2', name: ' New job ' }, { id: 'focus_gone', name: 'Gone' }];
+    const res = await PUT(put({ questions, focusChanges: { put: [], ticks: {}, renamedFocuses, removedFocuses: ['focus_1'] } }));
+    expect(await res.json()).toEqual({ questions, focuses: [{ id: 'focus_2', name: 'New job' }] });
+    expect(mockUpdate.mock.calls[0][0].data).toMatchObject({ questions: { set: questions }, focuses: { set: [{ id: 'focus_2', name: 'New job' }] } });
+
+    mockFindUnique.mockResolvedValue({ questions, focuses: [JOB], templatesAdded: true });
+    await PUT(put({ questions, focusChanges: { put: [], ticks: {}, removedFocuses: ['focus_2'] } }));
+    expect(mockUpdate.mock.calls[1][0].data.focuses).toEqual({ set: [] });
+
+    // Another tab still shows it.
+    mockFindUnique.mockResolvedValue({ questions, focuses: [], templatesAdded: true });
+    await PUT(put({ questions: ticked('nextStep', ['focus_2']), focusChanges: { put: [], ticks: { nextStep: ['focus_2'] }, renamedFocuses: [JOB] } }));
+    expect(mockUpdate.mock.calls[2][0].data).toMatchObject({ questions: { set: questions }, focuses: { set: [] } });
+  });
+
   it("A stale new tab's title edit keeps another device's focus", async () => {
     mockFindUnique.mockResolvedValue({ questions: ticked('whatWentWell', ['focus_2']), focuses: [CAREER, JOB], templatesAdded: true });
 
@@ -267,6 +284,11 @@ describe('/api/questions', () => {
     ['the name All', { put: [{ id: 'focus_1', name: 'all' }], ticks: {} }],
     ['a focus id with other characters', { put: [{ id: 'focus 1', name: 'Career Capital' }], ticks: {} }],
     ['ticks that are not a list', { put: [], ticks: { nextStep: 'focus_1' } }],
+    ['a new name over 30 characters', { put: [], ticks: {}, renamedFocuses: [{ id: 'focus_1', name: 'x'.repeat(31) }] }],
+    ['the new name All', { put: [], ticks: {}, renamedFocuses: [{ id: 'focus_1', name: 'all' }] }],
+    ['a renamed id with other characters', { put: [], ticks: {}, renamedFocuses: [{ id: 'focus 1', name: 'Career' }] }],
+    ['a deleted id with other characters', { put: [], ticks: {}, removedFocuses: ['focus 1'] }],
+    ['more than 100 deleted focuses', { put: [], ticks: {}, removedFocuses: Array.from({ length: 101 }, (_, i) => `focus_${i}`) }],
     ['more than 100 focuses', { put: Array.from({ length: 101 }, (_, i) => ({ id: `focus_${i}`, name: `Focus ${i}` })), ticks: {} }],
   ])('PUT refuses focus changes with %s', async (_case, focusChanges) => {
     expect((await PUT(put({ questions, focusChanges }))).status).toBe(400);

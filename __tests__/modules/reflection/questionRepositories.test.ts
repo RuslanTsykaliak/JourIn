@@ -8,7 +8,7 @@ import {
   TEMPLATES_KEY,
 } from '@/modules/reflection/adapters/localQuestionRepository';
 import { httpQuestionRepository, QUESTION_SAVE_TIMEOUT_MS } from '@/modules/reflection/adapters/httpQuestionRepository';
-import { focusChanges, withTicks, type QuestionsAndFocuses } from '@/modules/reflection/domain/focus';
+import { focusChanges, withoutFocus, withTicks, type QuestionsAndFocuses } from '@/modules/reflection/domain/focus';
 import { addTemplates } from '@/modules/reflection/domain/templates';
 import {
   DEFAULT_QUESTION_TITLES,
@@ -344,6 +344,39 @@ describe("a guest's Templates", () => {
     setItem.mockRestore();
     await saveFrom(loaded, without);
     expect(await load()).toEqual(without);
+  });
+});
+
+describe('a guest renames and deletes focuses', () => {
+  const CAREER = { id: 'focus_1', name: 'Career Capital' };
+  const JOB = { id: 'focus_2', name: 'Job search' };
+  const data: QuestionsAndFocuses = {
+    questions: withTicks(withTicks(questionsFromLegacy(null, null), 'whatWentWell', [CAREER.id, JOB.id]), 'nextStep', [JOB.id]),
+    focuses: [CAREER, JOB],
+  };
+  const save = (base: QuestionsAndFocuses, next: QuestionsAndFocuses) => localQuestionRepository.save(next, focusChanges(base, next));
+  beforeEach(async () => {
+    localStorage.clear();
+    withoutTemplates();
+    await save({ ...data, questions: questionsFromLegacy(null, null), focuses: [] }, data);
+  });
+
+  it('A renamed and a deleted focus stay that way after a reload', async () => {
+    const renamed = { ...data, focuses: [CAREER, { ...JOB, name: 'New job' }] };
+    await save(data, renamed);
+    expect(await localQuestionRepository.load()).toEqual(renamed);
+    const without = withoutFocus(renamed, JOB.id);
+    await save(renamed, without);
+    expect(await localQuestionRepository.load()).toEqual(without);
+    await save(without, withoutFocus(without, CAREER.id));
+    expect(await localQuestionRepository.load()).toEqual({ questions: questionsFromLegacy(null, null), focuses: [] });
+  });
+
+  it('another tab that still shows a deleted focus does not bring it back', async () => {
+    const without = withoutFocus(data, JOB.id);
+    await save(data, without);
+    await save(data, { questions: withTicks(data.questions, 'whatILearned', [JOB.id]), focuses: [CAREER, { ...JOB, name: 'New job' }] });
+    expect(await localQuestionRepository.load()).toEqual(without);
   });
 });
 

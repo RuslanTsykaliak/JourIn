@@ -97,6 +97,11 @@ export function withoutUnknownFocuses({ questions, focuses }: QuestionsAndFocuse
   };
 }
 
+/** Deletes a Focus. Its questions stay, without its tick. */
+export function withoutFocus({ questions, focuses }: QuestionsAndFocuses, focusId: string): QuestionsAndFocuses {
+  return withoutUnknownFocuses({ questions, focuses: focuses.filter(focus => focus.id !== focusId) });
+}
+
 /**
  * The questions with the focuses that are stored for them. The focuses that came with a save are ignored: a
  * tab opened earlier may hold old ones. A question that is not stored yet has no focus.
@@ -108,28 +113,47 @@ export function keepFocuses(questions: Question[], stored: Question[]): Question
 
 /** What a save changes about focuses. A save without it changes none, so an old tab can't undo newer ticks. */
 export type FocusChanges = {
-  /** New focuses, and renamed ones under the same id. */
+  /** New focuses. */
   put: Focus[];
   /** Question id → its full tick list, only for questions the user changed. */
   ticks: Record<string, string[]>;
   /** Template Questions the user removed. They are never dropped just because the list lacks them. */
   removedQuestions?: string[];
+  /** Apart from `put`, so a rename in an old tab never brings back a Focus that was deleted elsewhere. */
+  renamedFocuses?: Focus[];
+  /** The ids of deleted focuses. */
+  removedFocuses?: string[];
 };
+
+/** The Focus list itself changes, not only which questions are in it. */
+export const changesFocusList = ({ put, renamedFocuses = [], removedFocuses = [] }: FocusChanges) =>
+  put.length + renamedFocuses.length + removedFocuses.length > 0;
 
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every(id => b.includes(id));
 
 /** What the user changed since `base`, the last list the storage confirmed. Null when it is only the question list. */
 export function focusChanges(base: QuestionsAndFocuses, current: QuestionsAndFocuses): FocusChanges | null {
   const names = new Map(base.focuses.map(focus => [focus.id, focus.name]));
-  const put = current.focuses.filter(focus => names.get(focus.id) !== focus.name);
-  const before = new Map(base.questions.map(question => [question.id, question.focuses]));
+  const put = current.focuses.filter(focus => !names.has(focus.id));
+  const renamed = current.focuses.filter(focus => names.has(focus.id) && names.get(focus.id) !== focus.name);
+  const left = new Set(current.focuses.map(focus => focus.id));
+  const deleted = base.focuses.map(focus => focus.id).filter(id => !left.has(id));
+  // Without the deleted focuses, so a delete sends no tick list that could undo another device's ticks.
+  const kept = deleted.length > 0 ? deleted.reduce(withoutFocus, base) : base;
+  const before = new Map(kept.questions.map(question => [question.id, question.focuses]));
   const ticks = current.questions
     .filter(question => !sameIds(before.get(question.id) ?? [], question.focuses))
     .map(question => [question.id, question.focuses] as const);
   const now = new Set(current.questions.map(question => question.id));
   const removed = base.questions.map(question => question.id).filter(id => isTemplateQuestionId(id) && !now.has(id));
-  if (put.length === 0 && ticks.length === 0 && removed.length === 0) return null;
-  return { put, ticks: Object.fromEntries(ticks), ...(removed.length > 0 && { removedQuestions: removed }) };
+  const changes: FocusChanges = {
+    put,
+    ticks: Object.fromEntries(ticks),
+    ...(removed.length > 0 && { removedQuestions: removed }),
+    ...(renamed.length > 0 && { renamedFocuses: renamed }),
+    ...(deleted.length > 0 && { removedFocuses: deleted }),
+  };
+  return changesFocusList(changes) || ticks.length > 0 || removed.length > 0 ? changes : null;
 }
 
 /** The new question list with the stored focuses and Template Questions, plus only the changes the save asks for. */
@@ -138,7 +162,10 @@ export function applyFocusChanges(
   questions: Question[],
   changes?: FocusChanges | null
 ): QuestionsAndFocuses {
-  const focuses = [...stored.focuses];
+  const newNames = new Map(changes?.renamedFocuses?.map(focus => [focus.id, focus.name]));
+  const focuses = stored.focuses
+    .filter(focus => !changes?.removedFocuses?.includes(focus.id))
+    .map(focus => ({ ...focus, name: newNames.get(focus.id) ?? focus.name }));
   for (const { id, name } of changes?.put ?? []) {
     const index = focuses.findIndex(focus => focus.id === id);
     if (index !== -1) focuses[index] = { id, name };
