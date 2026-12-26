@@ -6,6 +6,10 @@ import { useSession, signOut } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import StreakCounter from './streakCounter'; // Import StreakCounter
 
+/** Shared by the field and its copy: with other sizes the text would be cut off. */
+const SENTENCE_CLASS =
+  'col-start-1 row-start-1 w-full min-w-0 text-left text-lg md:text-xl text-gray-300 whitespace-pre-wrap wrap-anywhere';
+
 export default function Header() {
   const { data: session } = useSession();
   const router = useRouter();
@@ -49,13 +53,17 @@ export default function Header() {
         )}
       </div>
 
-      <textarea
-        value={headerText}
-        onChange={(e) => changeHeaderText(e.target.value)}
-        className="mt-2 w-full text-lg xs:text-xl sm:text-2xl md:text-3xl lg:text-4xl text-gray-300 bg-transparent border-none resize-none focus:outline-none text-center leading-relaxed"
-        rows={6}
-        placeholder="Write your most important sentence here"
-      />
+      {/* The invisible copy makes the field as tall as its text. The space keeps a new empty line at the end. */}
+      <div className="mt-2 grid grid-cols-1">
+        <div aria-hidden="true" className={`${SENTENCE_CLASS} invisible`}>{`${headerText} `}</div>
+        <textarea
+          value={headerText}
+          onChange={(e) => changeHeaderText(e.target.value)}
+          className={`${SENTENCE_CLASS} h-full bg-transparent border-none resize-none overflow-hidden focus:outline-none`}
+          rows={1}
+          placeholder="Write your most important sentence here"
+        />
+      </div>
     </div>
   );
 }

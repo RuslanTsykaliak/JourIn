@@ -39,7 +39,7 @@ describe('Header', () => {
     expect(title).toHaveTextContent('Start your streak today!');
   });
 
-  it('The header sentence is editable and remembered', () => {
+  it('The header sentence can still be edited and is remembered', () => {
     const { unmount } = render(<Header />);
 
     fireEvent.change(screen.getByPlaceholderText(SENTENCE_PLACEHOLDER), { target: { value: 'Ship one thing a day' } });
@@ -48,6 +48,26 @@ describe('Header', () => {
     render(<Header />);
 
     expect(screen.getByPlaceholderText(SENTENCE_PLACEHOLDER)).toHaveValue('Ship one thing a day');
+  });
+
+  it('A long header sentence is shown in full', () => {
+    const long = Array.from({ length: 8 }, (_, i) => `Goal ${i + 1}: help one colleague`).join('\n');
+    localStorage.setItem('headerText', long);
+    render(<Header />);
+
+    // Only a browser can measure it: here, the invisible copy that gives the field its height holds the whole text.
+    const field = screen.getByPlaceholderText(SENTENCE_PLACEHOLDER);
+    const copy = field.previousElementSibling!;
+    expect(field).toHaveValue(long);
+    expect(copy).toHaveAttribute('aria-hidden', 'true');
+    expect(copy.textContent).toBe(`${long} `);
+    fireEvent.change(field, { target: { value: `${long}\n` } });
+    expect(copy.textContent).toBe(`${long}\n `);
+    // Both wrap at the same places only with the same text classes.
+    for (const name of ['text-lg', 'md:text-xl', 'whitespace-pre-wrap', 'wrap-anywhere', 'col-start-1', 'row-start-1']) {
+      expect(field).toHaveClass(name);
+      expect(copy).toHaveClass(name);
+    }
   });
 
   it('The page opens with a full browser storage, and the sentence can be edited', async () => {
