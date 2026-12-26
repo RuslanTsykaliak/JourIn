@@ -9,17 +9,26 @@ import FocusNameField from './focusNameField';
 const ROW_BUTTON_CLASS =
   'min-h-11 shrink-0 rounded-md px-3 text-base xs:text-lg text-gray-300 hover:bg-gray-700 hover:text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400';
 
+function deleteMessage(name: string, unused: number): string {
+  if (unused === 0) return `Delete focus '${name}'? Your questions stay.`;
+  const questions = unused === 1 ? "1 unused question? It won't" : `${unused} unused questions? They won't`;
+  return `Delete focus '${name}' and its ${questions} come back. Your own questions stay.`;
+}
+
 interface FocusListEditorProps {
   focuses: Focus[];
   onRename: (focusId: string, name: string) => CreateFocusResult;
-  onDelete: (focusId: string) => void;
+  /** The ids of the ready-made questions that go with this focus. */
+  unusedQuestions: (focusId: string) => string[];
+  /** `unusedIds`: the questions the user agreed to delete with it. */
+  onDelete: (focusId: string, unusedIds: string[]) => void;
   onDone: () => void;
   /** Closes the menu: there is nothing left to edit. */
   onLastDeleted: () => void;
 }
 
 /** Every focus with Rename and Delete. It stays open after a change, so several can be done in a row. */
-export default function FocusListEditor({ focuses, onRename, onDelete, onDone, onLastDeleted }: FocusListEditorProps) {
+export default function FocusListEditor({ focuses, onRename, unusedQuestions, onDelete, onDone, onLastDeleted }: FocusListEditorProps) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   /** The button that gets the keyboard after the next render. */
@@ -32,12 +41,13 @@ export default function FocusListEditor({ focuses, onRename, onDelete, onDone, o
   }, [focuses, renamingId]);
 
   const remove = ({ id, name }: Focus) => {
-    if (!window.confirm(`Delete focus '${name}'? Your questions stay.`)) return;
+    const unusedIds = unusedQuestions(id);
+    if (!window.confirm(deleteMessage(name, unusedIds.length))) return;
     const index = focuses.findIndex(focus => focus.id === id);
     const next = focuses[index + 1] ?? focuses[index - 1];
     if (next) nextButtonRef.current = { focusId: next.id, action: 'delete' };
     setRenamingId(null);
-    onDelete(id);
+    onDelete(id, unusedIds);
     if (!next) onLastDeleted();
   };
 

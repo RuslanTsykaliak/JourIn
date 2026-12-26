@@ -9,7 +9,7 @@ import {
 } from '@/modules/reflection/adapters/localQuestionRepository';
 import { httpQuestionRepository, QUESTION_SAVE_TIMEOUT_MS } from '@/modules/reflection/adapters/httpQuestionRepository';
 import { focusChanges, withoutFocus, withTicks, type QuestionsAndFocuses } from '@/modules/reflection/domain/focus';
-import { addTemplates } from '@/modules/reflection/domain/templates';
+import { addTemplates, unusedTemplateQuestions } from '@/modules/reflection/domain/templates';
 import {
   DEFAULT_QUESTION_TITLES,
   questionsFromLegacy,
@@ -334,6 +334,24 @@ describe("a guest's Templates", () => {
     // An edit in that page keeps working too.
     await saveFrom(mine, { ...mine, questions: withTitle(mine.questions, 'whatWentWell', 'Wins') });
     expect(await load()).toEqual({ ...all, questions: withTitle(all.questions, 'whatWentWell', 'Wins') });
+  });
+
+  it("a deleted focus takes its unused questions along, except one another tab changed", async () => {
+    storeMine();
+    const loaded = await load();
+    const [focusId, T2, T3] = ['focus_template_careerCapital', T1.replace(/1$/, '2'), T1.replace(/1$/, '3')];
+    const ids = unusedTemplateQuestions(loaded.questions, focusId);
+    expect(ids).toEqual(expect.arrayContaining([T1, T2, T3]));
+    // Another tab renames one and puts one in another focus; this one still has the old list.
+    await saveFrom(loaded, { ...loaded, questions: withTitle(withTicks(loaded.questions, T2, [focusId, MINE.id]), `${T1}_title`, 'My skill?') });
+    const without = withoutFocus(loaded, focusId);
+    await saveFrom(loaded, { ...without, questions: without.questions.filter(q => !ids.includes(q.id)) });
+
+    const { questions, focuses } = await load();
+    expect(focuses).toEqual(without.focuses);
+    expect(questions.find(q => q.id === T1)).toMatchObject({ title: 'My skill?', focuses: [] });
+    expect(questions.find(q => q.id === T2)?.focuses).toEqual([MINE.id]);
+    expect(questions.some(q => q.id === T3)).toBe(false);
   });
 
   it('a removal that could not be stored goes with the next save', async () => {

@@ -208,6 +208,29 @@ describe('Focus changes', () => {
       expect(applyFocusChanges(stored, old.questions, focusChanges(both, old))).toEqual(stored);
     });
 
+    describe('with unused template questions', () => {
+      const T1 = 'customField_template_careerCapital_1';
+      const template = (focuses: string[], title = 'T'): Question => ({ id: T1, title, isDefault: false, order: 9, focuses });
+      const loaded = { questions: [...both.questions, template([JOB.id])], focuses: [CAREER, JOB] };
+      const without = withoutFocus(both, JOB.id);
+      const changes = focusChanges(loaded, without);
+
+      it('names them apart, with the title they had', () => {
+        expect(changes).toEqual({ put: [], ticks: {}, removedFocuses: [JOB.id], unusedQuestions: [{ id: T1, title: 'T' }] });
+        expect(applyFocusChanges(loaded, without.questions, changes)).toEqual(without);
+      });
+
+      it.each([
+        ['renamed', template([JOB.id], 'Mine?'), []],
+        ['put in another focus', template([JOB.id, CAREER.id]), [CAREER.id]],
+      ])('A ready-made question that was renamed, has text or is in another focus stays (%s on another device)', (_case, elsewhere, ticks) => {
+        const stored = { ...loaded, questions: [...both.questions, elsewhere] };
+        const result = applyFocusChanges(stored, without.questions, changes);
+        expect(result.focuses).toEqual([CAREER]);
+        expect(result.questions.find(q => q.id === T1)).toMatchObject({ title: elsewhere.title, focuses: ticks });
+      });
+    });
+
     it('makes room for a new focus in the same save', () => {
       const many = Array.from({ length: MAX_FOCUSES }, (_, i) => ({ id: `focus_x${i}`, name: `Focus ${i}` }));
       const full = { questions, focuses: many };

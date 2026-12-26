@@ -35,6 +35,7 @@ const focusChangesSchema = z.object({
   removedQuestions: z.array(z.string().regex(QUESTION_ID_PATTERN)).max(MAX_QUESTIONS).optional(),
   renamedFocuses: focusList.optional(),
   removedFocuses: z.array(focusId).max(MAX_FOCUSES).optional(),
+  unusedQuestions: z.array(questionSchema.pick({ id: true, title: true })).max(MAX_QUESTIONS).optional(),
 });
 
 /** Every Default Question exactly once, flagged as default, and no id twice. */

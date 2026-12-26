@@ -188,6 +188,17 @@ describe('useQuestions', () => {
       expect(saves.map(save => save.changes)).toEqual([{ put: [], ticks: {}, renamedFocuses: [{ id: JOB.id, name: 'New job' }] }]);
     });
 
+    it('a delete can take unused template questions along, in the same save', async () => {
+      const unused = { id: 'customField_template_jobSearch_1', title: 'T', isDefault: false, order: 5, focuses: [JOB.id] };
+      server.load.mockResolvedValue({ questions: [...questionsFromLegacy(null, null), unused], focuses: [CAREER, JOB] });
+      const { result } = await signedIn();
+      act(() => result.current.deleteFocus(JOB.id, [unused.id]));
+      expect(result.current.questions).toEqual(questionsFromLegacy(null, null));
+      expect(saves.map(save => save.changes)).toEqual([
+        { put: [], ticks: {}, removedFocuses: [JOB.id], unusedQuestions: [{ id: unused.id, title: 'T' }] },
+      ]);
+    });
+
     it('a delete is saved at once, and a failed one goes with the next save', async () => {
       const { result } = await signedIn();
       act(() => result.current.deleteFocus(JOB.id));

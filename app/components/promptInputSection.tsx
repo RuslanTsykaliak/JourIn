@@ -20,6 +20,7 @@ import {
   emptyAnswers,
   entryTitles,
   findTooLongAnswer,
+  hasAnswer,
   hiddenAnswerCount,
   MAX_ANSWER_LENGTH,
   normalizeDraft,
@@ -31,6 +32,7 @@ import { usePostResult } from '@/modules/posts/ui/usePostResult';
 import { useOpenFocus } from '@/modules/reflection/ui/useOpenFocus';
 import { useQuestions } from '@/modules/reflection/ui/useQuestions';
 import { ALL_VIEW, hasQuestionWithoutFocus, isShownIn, viewName } from '@/modules/reflection/domain/focus';
+import { unusedTemplateQuestions } from '@/modules/reflection/domain/templates';
 import { hasCard, ownQuestionIds, toCustomTitles } from '@/modules/reflection/domain/question';
 
 interface PromptInputSectionProps {
@@ -108,10 +110,18 @@ export default function PromptInputSection({
     return result;
   };
 
+  /** The ready-made questions that go with a deleted focus. One with text stays, also text another tab stored. */
+  const unusedQuestions = (focusId: string): string[] => {
+    const draft = readStoredDraft();
+    if (!draft) return []; // unreadable: nothing is sure to be unused
+    return unusedTemplateQuestions(questions.questions, focusId).filter(id => !hasAnswer(journalEntries, id) && !hasAnswer(draft, id));
+  };
+
   /** Opens All when the open focus is deleted. Text typed in its questions stays. */
-  const deleteFocus = (focusId: string) => {
+  const deleteFocus = (focusId: string, unusedIds: string[]) => {
+    const stillUnused = unusedQuestions(focusId); // another tab may have stored text while the user was asked
     openView(view.kind === 'focus' && view.focusId === focusId ? ALL_VIEW : view);
-    questions.deleteFocus(focusId);
+    questions.deleteFocus(focusId, unusedIds.filter(id => stillUnused.includes(id)));
   };
 
   // --- Data Source: Load on Mount ---
@@ -380,6 +390,7 @@ export default function PromptInputSection({
             onSwitch={openView}
             onCreate={questions.createFocus}
             onRename={renameFocus}
+            unusedQuestions={unusedQuestions}
             onDelete={deleteFocus}
             menuOpen={openMenu === SWITCH_MENU}
             onMenuOpenChange={open => changeMenu(SWITCH_MENU, open)}
@@ -475,6 +486,16 @@ export default function PromptInputSection({
       )}
     </>
   );
+}
+
+/** The answers stored in this browser: empty when there are none, null when they can't be read. */
+function readStoredDraft(): JournalEntries | null {
+  try {
+    const draft: unknown = JSON.parse(localStorage.getItem('jourin_current_draft') ?? '{}');
+    return typeof draft === 'object' ? (draft as JournalEntries | null) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Keep only string answers (plus the goal), which is what the post generator accepts. */

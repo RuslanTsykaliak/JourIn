@@ -227,11 +227,17 @@ export function useQuestions(status: SessionStatus, repositories?: { server: Que
     [edit]
   );
 
-  /** Deletes a Focus and keeps its questions. Saved at once, so it does not come back after a quick reload. */
+  /**
+   * Deletes a Focus and keeps its questions, except these unused Template Questions. Saved at once, so nothing
+   * comes back after a quick reload.
+   */
   const deleteFocus = useCallback(
-    (focusId: string) => {
+    (focusId: string, unusedIds: string[] = []) => {
       flushRef.current = true;
-      edit(current => withoutFocus(current, focusId));
+      edit(current => {
+        const { questions, focuses } = withoutFocus(current, focusId);
+        return { questions: questions.filter(question => !unusedIds.includes(question.id)), focuses };
+      });
     },
     [edit]
   );

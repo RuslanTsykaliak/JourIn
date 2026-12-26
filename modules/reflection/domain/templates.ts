@@ -178,6 +178,18 @@ export function addTemplates(data: QuestionsAndFocuses): QuestionsAndFocuses {
   return { questions, focuses };
 }
 
+/**
+ * The ids of the questions that go with this Focus when it is deleted: only a ready-made one has them. Each still
+ * has exactly the Template's text and is in no other Focus. The caller keeps the ones with typed text.
+ */
+export function unusedTemplateQuestions(questions: Question[], focusId: string): string[] {
+  const template = TEMPLATES.find(template => templateFocusId(template) === focusId);
+  const texts = new Map(template?.questions.map((title, index) => [templateQuestionId(template, index), title]));
+  return questions
+    .filter(({ id, title, focuses }) => texts.get(id) === title && focuses.length === 1 && focuses[0] === focusId)
+    .map(question => question.id);
+}
+
 /** The Focus jourIn opens in until the user chooses a view: Career Capital, also when it is the user's own. */
 export function startFocus(focuses: Focus[]): Focus | undefined {
   const [careerCapital] = TEMPLATES;

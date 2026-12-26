@@ -1,8 +1,8 @@
 /** @jest-environment node */
 import { prismaQuestionStore } from '@/modules/reflection/adapters/prismaQuestionStore';
 import { questionsFromLegacy, toCustomTitles, withTitle, type Question } from '@/modules/reflection/domain/question';
-import { withTicks, type Focus } from '@/modules/reflection/domain/focus';
-import { addTemplates } from '@/modules/reflection/domain/templates';
+import { focusChanges, withoutFocus, withTicks, type Focus, type QuestionsAndFocuses } from '@/modules/reflection/domain/focus';
+import { addTemplates, unusedTemplateQuestions } from '@/modules/reflection/domain/templates';
 
 function fakePrisma() {
   return {
@@ -194,6 +194,68 @@ describe("an account's Templates", () => {
     const edited = withTitle(own, 'whatWentWell', 'Wins');
     await store.save('u1', edited);
     expect(user).toMatchObject({ ...addTemplates({ questions: edited, focuses: [MINE] }), templatesAdded: true });
+  });
+
+  it.each(Array.from({ length: 60 }, (_, seed) => seed))('A deleted focus and its unused questions never come back (random tabs, %i)', async seed => {
+    let state = seed + 1;
+    const random = (n: number) => (state = (state * 48271) % 2147483647) % n;
+    const pick = <T,>(list: T[]) => list[random(list.length)];
+    const { prisma, store, user } = fakeDatabase(moved());
+    const read = prisma.user.findUnique.getMockImplementation()!;
+    const deleted = new Set<string>();
+    const templateTitles = new Map(addTemplates({ questions: own, focuses: [] }).questions.filter(q => !own.some(({ id }) => id === q.id)).map(q => [q.id, q.title]));
+    const tabs: { base: QuestionsAndFocuses; now: QuestionsAndFocuses }[] = [];
+    const openTab = async () => {
+      const loaded = (await store.load('u1'))!;
+      tabs.push({ base: loaded, now: loaded });
+    };
+    const overlapWithALoad = () => {
+      prisma.user.findUnique.mockImplementationOnce(async args => {
+        const before = await read(args);
+        await store.load('u1');
+        return before;
+      });
+    };
+    // A tab from before the templates.
+    tabs.push({ base: { questions: own, focuses: [MINE] }, now: { questions: own, focuses: [MINE] } });
+    for (let step = 0; step < 40; step += 1) {
+      if (random(5) === 0) await openTab();
+      const tab = pick(tabs);
+      const { questions, focuses } = tab.now;
+      const action = random(5);
+      if (action === 0 && focuses.length > 0) {
+        const { id } = pick(focuses);
+        const unused = unusedTemplateQuestions(questions, id);
+        tab.now = { ...withoutFocus(tab.now, id), questions: withoutFocus(tab.now, id).questions.filter(q => !unused.includes(q.id)) };
+      } else if (action === 1 && focuses.length > 0) {
+        const { id } = pick(focuses);
+        tab.now = { questions, focuses: focuses.map(focus => (focus.id === id ? { id, name: `Name ${step}` } : focus)) };
+      } else if (action === 2 && focuses.length > 0) {
+        tab.now = { questions: withTicks(questions, pick(questions).id, [pick(focuses).id]), focuses };
+      } else if (action === 3) {
+        const question = pick(questions);
+        tab.now = { questions: withTitle(questions, question.isDefault ? question.id : `${question.id}_title`, `Title ${step}`), focuses };
+      }
+      if (random(3) === 0) continue; // it goes with a later save
+      if (random(4) === 0) overlapWithALoad();
+      const changes = focusChanges(tab.base, tab.now) ?? undefined;
+      const before = structuredClone(user.questions!);
+      await store.save('u1', tab.now.questions, changes);
+      tab.base = tab.now;
+      for (const id of changes?.removedFocuses ?? []) deleted.add(id);
+      const left = new Set(user.questions!.map(q => q.id));
+      for (const gone of before.filter(q => !left.has(q.id))) {
+        // Nobody renamed it or put it in another focus, as far as the server knew.
+        expect(templateTitles.get(gone.id)).toBe(gone.title);
+        expect(gone.focuses.filter(id => user.focuses!.some(focus => focus.id === id))).toEqual([]);
+        deleted.add(gone.id);
+      }
+      expect([...user.focuses!.map(focus => focus.id), ...left].filter(id => deleted.has(id))).toEqual([]);
+      expect(left.size).toBe(user.questions!.length); // no doubles
+      const known = new Set(user.focuses!.map(focus => focus.id));
+      expect(user.questions!.flatMap(q => q.focuses).filter(id => !known.has(id))).toEqual([]);
+      for (const { id } of own) expect(left.has(id)).toBe(true);
+    }
   });
 
   it('a save by an account without the templates yet leaves them to the next load', async () => {

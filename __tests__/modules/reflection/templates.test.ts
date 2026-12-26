@@ -1,5 +1,5 @@
 // US057: the 13 Templates and how they are added, without a page or a database.
-import { addTemplates, startFocus, templateFocusId, TEMPLATES } from '@/modules/reflection/domain/templates';
+import { addTemplates, startFocus, templateFocusId, TEMPLATES, unusedTemplateQuestions } from '@/modules/reflection/domain/templates';
 import { isFocusName, MAX_FOCUSES, withTicks, type QuestionsAndFocuses } from '@/modules/reflection/domain/focus';
 import {
   isTemplateQuestionId,
@@ -147,5 +147,29 @@ describe('startFocus', () => {
     expect(startFocus([mine, template])).toBe(template);
     expect(startFocus([{ id: 'focus_1', name: 'Job search' }, mine])).toBe(mine);
     expect(startFocus([{ id: 'focus_1', name: 'Job search' }])).toBeUndefined();
+  });
+});
+
+describe('The questions that go with a deleted ready-made focus', () => {
+  const added = addTemplates({ questions: questionsFromLegacy(null, ['customField_1']), focuses: [] });
+  const [template] = TEMPLATES;
+  const focusId = templateFocusId(template);
+  const ids = template.questions.map((_, i) => `customField_template_${template.id}_${i + 1}`);
+  const unused = (questions: Question[]) => unusedTemplateQuestions(questions, focusId);
+
+  it('are its own questions that still have their text and no other focus', () => {
+    expect(unused(added.questions)).toEqual(ids);
+    expect(unused(withTitle(added.questions, `${ids[0]}_title`, 'My question?'))).toEqual(ids.slice(1));
+    expect(unused(withTitle(added.questions, `${ids[0]}_title`, `${template.questions[0]} `))).toEqual(ids.slice(1));
+    expect(unused(withTicks(added.questions, ids[0], [focusId, 'focus_1']))).toEqual(ids.slice(1));
+    expect(unused(withTicks(added.questions, ids[0], []))).toEqual(ids.slice(1)); // the user took it out before
+    expect(unused(withTicks(added.questions, 'customField_1', [focusId]))).toEqual(ids);
+  });
+
+  it("are none for the user's own focus", () => {
+    const own = addTemplates({ questions: questionsFromLegacy(null, null), focuses: [{ id: 'focus_1', name: template.name }] });
+    expect(own.questions.find(q => q.id === ids[0])?.focuses).toEqual(['focus_1']);
+    expect(unusedTemplateQuestions(own.questions, 'focus_1')).toEqual([]);
+    expect(unusedTemplateQuestions(own.questions, focusId)).toEqual([]);
   });
 });

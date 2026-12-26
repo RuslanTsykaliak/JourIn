@@ -201,6 +201,24 @@ describe('/api/questions', () => {
       expect(saved().questions.set.map((q: Question) => q.id)).not.toContain('customField_1');
     });
 
+    it('PUT drops the unused questions of a deleted focus, but not one that changed elsewhere', async () => {
+      const focusChanges = {
+        put: [], ticks: {}, removedFocuses: [TEMPLATE_FOCUS.id], unusedQuestions: [{ id: T1, title: 'Template 1' }, { id: T2, title: 'Older text' }],
+      };
+      await PUT(put({ questions, focusChanges }));
+      expect(saved().focuses).toEqual({ set: [] });
+      expect(saved().questions.set.map((q: Question) => q.id)).toEqual([...questions.map(q => q.id), T2]);
+    });
+
+    it.each([
+      ['not a list', 'x'],
+      ['without a title', [{ id: T1 }]],
+      ['an id with other characters', [{ id: 'a b', title: 'x' }]],
+    ])('PUT refuses unused questions that are %s', async (_case, unusedQuestions) => {
+      expect((await PUT(put({ questions, focusChanges: { put: [], ticks: {}, unusedQuestions } }))).status).toBe(400);
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
     it.each([
       ['not a list', T1],
       ['an id with other characters', ['a b']],

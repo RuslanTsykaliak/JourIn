@@ -124,6 +124,8 @@ export type FocusChanges = {
   renamedFocuses?: Focus[];
   /** The ids of deleted focuses. */
   removedFocuses?: string[];
+  /** Template Questions that went with a deleted Focus, with the title they had. One that changed elsewhere stays. */
+  unusedQuestions?: { id: string; title: string }[];
 };
 
 /** The Focus list itself changes, not only which questions are in it. */
@@ -145,16 +147,29 @@ export function focusChanges(base: QuestionsAndFocuses, current: QuestionsAndFoc
   const ticks = current.questions
     .filter(question => !sameIds(before.get(question.id) ?? [], question.focuses))
     .map(question => [question.id, question.focuses] as const);
+  const deletedIds = new Set(deleted);
   const now = new Set(current.questions.map(question => question.id));
-  const removed = base.questions.map(question => question.id).filter(id => isTemplateQuestionId(id) && !now.has(id));
+  const gone = base.questions.filter(({ id }) => isTemplateQuestionId(id) && !now.has(id));
+  const isUnused = ({ focuses }: Question) => focuses.length > 0 && focuses.every(id => deletedIds.has(id));
+  const unused = gone.filter(isUnused).map(({ id, title }) => ({ id, title }));
+  const removed = gone.filter(question => !isUnused(question)).map(question => question.id);
   const changes: FocusChanges = {
     put,
     ticks: Object.fromEntries(ticks),
     ...(removed.length > 0 && { removedQuestions: removed }),
     ...(renamed.length > 0 && { renamedFocuses: renamed }),
     ...(deleted.length > 0 && { removedFocuses: deleted }),
+    ...(unused.length > 0 && { unusedQuestions: unused }),
   };
   return changesFocusList(changes) || ticks.length > 0 || removed.length > 0 ? changes : null;
+}
+
+/** The Template Questions this save drops: an unused one only while nobody renamed it or gave it another Focus. */
+export function droppedQuestions(stored: QuestionsAndFocuses, changes?: FocusChanges | null): string[] {
+  const titles = new Map(changes?.unusedQuestions?.map(({ id, title }) => [id, title]));
+  const left = new Set(stored.focuses.map(focus => focus.id).filter(id => !changes?.removedFocuses?.includes(id)));
+  const unused = stored.questions.filter(({ id, title, focuses }) => titles.get(id) === title && !focuses.some(id => left.has(id)));
+  return [...(changes?.removedQuestions ?? []), ...unused.map(question => question.id)];
 }
 
 /** The new question list with the stored focuses and Template Questions, plus only the changes the save asks for. */
@@ -174,7 +189,7 @@ export function applyFocusChanges(
   }
   // A Map, so a question id such as "constructor" never finds something built in.
   const ticks = new Map(Object.entries(changes?.ticks ?? {}));
-  const list = keepTemplateQuestions(stored.questions, questions, changes?.removedQuestions);
+  const list = keepTemplateQuestions(stored.questions, questions, droppedQuestions(stored, changes));
   const kept = keepFocuses(list, stored.questions).map(question => {
     const ids = ticks.get(question.id);
     return ids ? { ...question, focuses: [...new Set(ids)] } : question;

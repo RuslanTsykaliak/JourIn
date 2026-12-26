@@ -3,7 +3,8 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Home from '../app/page';
-import { answerField, cardIds, CAREER, focusSwitch, JOB, setUpFocusPage, switchFocus } from './test-utils';
+import { TEMPLATES } from '@/modules/reflection/domain/templates';
+import { answerField, cardIds, CAREER, focusIcon, focusSwitch, JOB, setUpFocusPage, switchFocus } from './test-utils';
 
 jest.mock('next-auth/react', () => ({ ...jest.requireActual('next-auth/react'), useSession: jest.fn() }));
 jest.mock('next/navigation', () => ({ useRouter: jest.fn(() => ({ push: jest.fn() })) }));
@@ -261,6 +262,101 @@ describe('Edit focus list', () => {
       expect(cardIds()).toEqual(CARDS);
       expect(answerField('whatWentWell')).toHaveValue('Shipped');
       expect(localStorage.getItem('jourin_open_focus:guest')).toBe('#all');
+    });
+  });
+
+  describe('Delete a ready-made focus', () => {
+    const BUG = TEMPLATES.find(template => template.id === 'fixingABug')!;
+    const IDS = BUG.questions.map((_, i) => `customField_template_fixingABug_${i + 1}`);
+    const TEMPLATE_COUNT = TEMPLATES.flatMap(template => template.questions).length;
+    const READY_MADE = { templates: 'not-yet', open: 'focus_template_fixingABug' } as const;
+    let confirm: jest.SpyInstance;
+    beforeEach(() => (confirm = jest.spyOn(window, 'confirm').mockReturnValue(true)));
+
+    it.each(modes)('Deleting a ready-made focus removes only its unused questions (%s)', async mode => {
+      const user = userEvent.setup();
+      setUpFocusPage({ mode, own: ['customField_1'], ...READY_MADE });
+      await open();
+      expect(cardIds()).toEqual(IDS);
+      await user.click(button(`Add question below "${BUG.questions[0]}"`));
+      const mine = cardIds()[1];
+      await editList(user);
+      await user.click(button('Delete Fixing a bug'));
+      expect(confirm.mock.calls).toEqual([
+        ["Delete focus 'Fixing a bug' and its 5 unused questions? They won't come back. Your own questions stay."],
+      ]);
+      expect(button('Delete Working with AI')).toHaveFocus();
+      for (const again of [false, true]) {
+        if (again) await reload();
+        expect(focusSwitch('All')).toBeInTheDocument();
+        expect(cardIds()).toEqual(expect.arrayContaining([...CARDS, 'customField_1', mine]));
+        expect(cardIds().filter(id => IDS.includes(id))).toEqual([]);
+        expect(cardIds()).toHaveLength(CARDS.length + 2 + TEMPLATE_COUNT - IDS.length);
+      }
+      await user.click(focusSwitch('All'));
+      expect(rows()).not.toContain('Fixing a bug');
+    });
+
+    it.each(modes)('A ready-made question that was renamed, has text or is in another focus stays (%s)', async mode => {
+      const user = userEvent.setup();
+      setUpFocusPage({ mode, ...READY_MADE });
+      await open();
+      const [renamed, typed, shared, unused] = IDS;
+      await user.dblClick(screen.getByText(BUG.questions[0]));
+      const title = screen.getByDisplayValue(BUG.questions[0]);
+      await user.clear(title);
+      await user.type(title, 'What broke?{Enter}');
+      await user.type(answerField(typed), 'A null');
+      await user.click(focusIcon(shared));
+      await user.click(screen.getByRole('checkbox', { name: 'Job search' }));
+      await user.keyboard('{Escape}');
+      await editList(user);
+      await user.click(button('Delete Fixing a bug'));
+      expect(confirm).toHaveBeenCalledWith(
+        "Delete focus 'Fixing a bug' and its 2 unused questions? They won't come back. Your own questions stay."
+      );
+      for (const again of [false, true]) {
+        if (again) await reload();
+        expect(cardIds().filter(id => IDS.includes(id))).toEqual([renamed, typed, shared]);
+        expect(screen.getByText('What broke?')).toBeInTheDocument();
+        expect(answerField(typed)).toHaveValue('A null');
+        expect(focusIcon(shared)).toHaveAccessibleName(/\(Focus: Job search\)$/);
+        expect(focusIcon(typed)).toHaveAccessibleName(/\(No focus\)$/);
+      }
+      expect(document.getElementById(unused)).toBeNull();
+    });
+
+    it('says it for one question, and says the questions stay when none goes', async () => {
+      confirm.mockReturnValue(false);
+      const user = userEvent.setup();
+      setUpFocusPage(READY_MADE);
+      await open();
+      for (const id of IDS.slice(1)) fireEvent.change(answerField(id), { target: { value: 'Text' } });
+      await editList(user);
+      await user.click(button('Delete Fixing a bug'));
+      expect(confirm).toHaveBeenLastCalledWith("Delete focus 'Fixing a bug' and its 1 unused question? It won't come back. Your own questions stay.");
+      await user.keyboard('{Escape}');
+      expect(cardIds()).toEqual(IDS); // cancelled
+      fireEvent.change(answerField(IDS[0]), { target: { value: 'Text' } });
+      await editList(user);
+      await user.click(button('Delete Fixing a bug'));
+      expect(confirm).toHaveBeenLastCalledWith("Delete focus 'Fixing a bug'? Your questions stay.");
+    });
+
+    it.each([
+      ['another tab stored text for it', { [IDS[0]]: 'From another tab' }, IDS.slice(0, 1)],
+      ['the stored text cannot be read', 'not json', IDS],
+      ['another tab stored text while the question was asked', { [IDS[4]]: 'Just now' }, IDS.slice(4)],
+    ])('a question stays when %s', async (when, draft, kept) => {
+      const user = userEvent.setup();
+      setUpFocusPage(READY_MADE);
+      await open();
+      const store = () => localStorage.setItem('jourin_current_draft', typeof draft === 'string' ? draft : JSON.stringify(draft));
+      if (when.includes('while')) confirm.mockImplementation(() => (store(), true));
+      else store();
+      await editList(user);
+      await user.click(button('Delete Fixing a bug'));
+      expect(cardIds().filter(id => IDS.includes(id))).toEqual(kept);
     });
   });
 

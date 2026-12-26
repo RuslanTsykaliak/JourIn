@@ -11,6 +11,7 @@ import {
 import {
   applyFocusChanges,
   changesFocusList,
+  droppedQuestions,
   focusChanges,
   withoutUnknownFocuses,
   type Focus,
@@ -220,7 +221,8 @@ export const localQuestionRepository: BrowserQuestionRepository = {
   saveNow({ questions }, changes) {
     const templates = readTemplateQuestions();
     const added = Array.isArray(templates);
-    const ordered = inOrder(added ? keepTemplateQuestions(templates, questions, changes?.removedQuestions) : questions);
+    const dropped = () => droppedQuestions(withStoredTicks(added ? templates : [], readFocuses()), changes);
+    const ordered = inOrder(added ? keepTemplateQuestions(templates, questions, dropped()) : questions);
     writeQuestions(ordered);
     localStorage.setItem(LEGACY_TITLES_KEY, JSON.stringify(toCustomTitles(ordered)));
     localStorage.setItem(LEGACY_FIELDS_KEY, JSON.stringify(ownQuestionIds(ordered)));
