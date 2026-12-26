@@ -182,6 +182,7 @@ describe('Edit focus list', () => {
       await editList(user);
       await user.click(button('Delete Job search'));
       expect(focusSwitch('All')).toBeInTheDocument();
+      expect(localStorage.getItem(`jourin_open_focus:${mode === 'guest' ? 'guest' : 'user:user-1'}`)).toBe('#all'); // not the deleted id
       expect(cardIds()).toEqual(CARDS);
       expect(answerField('nextStep')).toHaveValue('Call the recruiter');
       await reload();
@@ -400,6 +401,18 @@ describe('Edit focus list', () => {
     expect(focusSwitch('All')).toHaveFocus();
     await user.click(focusSwitch('All'));
     expect(button('Edit focus list')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
+  });
+
+  it('Escape still closes the list after a click on a name in it', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage(BOTH);
+    await open();
+    await editList(user);
+    await user.click(within(focusSwitch('All').parentElement!).getByText('Job search'));
+    expect(button('Done')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(focusSwitch('All')).toHaveFocus();
     expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
   });
 

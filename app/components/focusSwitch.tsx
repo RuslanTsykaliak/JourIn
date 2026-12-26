@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ALL_QUESTIONS, ALL_VIEW, NO_FOCUS, NO_FOCUS_VIEW, viewName, type Focus, type FocusView } from '@/modules/reflection/domain/focus';
 import type { CreateFocusResult } from '@/modules/reflection/ui/useQuestions';
+import { scrollIntoWindow } from '../hooks/useKeepClickInView';
 import FocusListEditor from './focusListEditor';
 import FocusMenu, { FOCUS_ROW_CLASS } from './focusMenu';
 import NewFocusField from './newFocusField';
@@ -63,7 +64,11 @@ function SwitchPanel({ focuses, view, noFocusAvailable, onSwitch, onCreate, onRe
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const isDoneRef = useRef(false);
   useEffect(() => {
-    if (!isEditing && isDoneRef.current) editButtonRef.current?.focus();
+    if (!isEditing && isDoneRef.current) {
+      editButtonRef.current?.focus();
+      // The line is at the end of a long list, and moving the keyboard there can push the switch out of the window.
+      scrollIntoWindow(document.getElementById(FOCUS_SWITCH_ID)!);
+    }
     isDoneRef.current = false;
   }, [isEditing]);
 
@@ -75,8 +80,9 @@ function SwitchPanel({ focuses, view, noFocusAvailable, onSwitch, onCreate, onRe
   };
 
   if (isEditing) {
+    // The names are plain text: a click on one keeps the keyboard in the menu, so Escape still closes it.
     return (
-      <div onClickCapture={ignoreDoubleClick}>
+      <div tabIndex={-1} onClickCapture={ignoreDoubleClick} className="focus:outline-none">
         <FocusListEditor
           focuses={focuses}
           onRename={onRename}
