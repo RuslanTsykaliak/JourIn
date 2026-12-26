@@ -21,7 +21,7 @@ interface FocusListEditorProps {
   /** The ids of the ready-made questions that go with this focus. */
   unusedQuestions: (focusId: string) => string[];
   /** `unusedIds`: the questions the user agreed to delete with it. */
-  onDelete: (focusId: string, unusedIds: string[]) => void;
+  onDelete: (focusId: string, unusedIds: string[]) => Promise<void>;
   onDone: () => void;
   /** Closes the menu: there is nothing left to edit. */
   onLastDeleted: () => void;
@@ -40,15 +40,20 @@ export default function FocusListEditor({ focuses, onRename, unusedQuestions, on
     if (next) listRef.current?.querySelector<HTMLElement>(`[data-${next.action}="${next.focusId}"]`)?.focus();
   }, [focuses, renamingId]);
 
-  const remove = ({ id, name }: Focus) => {
+  // A delete takes a moment: a second Enter on the same button must not ask again.
+  const isDeletingRef = useRef(false);
+  const remove = async ({ id, name }: Focus) => {
+    if (isDeletingRef.current) return;
     const unusedIds = unusedQuestions(id);
     if (!window.confirm(deleteMessage(name, unusedIds.length))) return;
     const index = focuses.findIndex(focus => focus.id === id);
     const next = focuses[index + 1] ?? focuses[index - 1];
     if (next) nextButtonRef.current = { focusId: next.id, action: 'delete' };
     setRenamingId(null);
-    onDelete(id, unusedIds);
     if (!next) onLastDeleted();
+    isDeletingRef.current = true;
+    await onDelete(id, unusedIds);
+    isDeletingRef.current = false;
   };
 
   return (

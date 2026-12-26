@@ -54,6 +54,8 @@ interface PromptInputSectionProps {
 
 /** `openMenu` while the focus switch is open. Never a question id: those have no `#`. */
 const SWITCH_MENU = '#switch';
+/** Long enough to see what other tabs stored while a browser question was open, too short to notice. */
+const OTHER_TABS_DELAY_MS = 100;
 
 export default function PromptInputSection({
   onPromptGenerated,
@@ -118,10 +120,22 @@ export default function PromptInputSection({
   };
 
   /** Opens All when the open focus is deleted. Text typed in its questions stays. */
-  const deleteFocus = (focusId: string, unusedIds: string[]) => {
+  const deleteNow = (focusId: string, unusedIds: string[]) => {
     const stillUnused = unusedQuestions(focusId); // another tab may have stored text while the user was asked
     openView(view.kind === 'focus' && view.focusId === focusId ? ALL_VIEW : view);
     questions.deleteFocus(focusId, unusedIds.filter(id => stillUnused.includes(id)));
+  };
+  const deleteNowRef = useRef(deleteNow);
+  useEffect(() => {
+    deleteNowRef.current = deleteNow;
+  });
+  /**
+   * Waits a moment first: right after the question closes, this tab still reads the old browser storage, without
+   * what another tab stored meanwhile. The check and the save must both see that.
+   */
+  const deleteFocus = async (focusId: string, unusedIds: string[]) => {
+    await new Promise(resolve => setTimeout(resolve, OTHER_TABS_DELAY_MS));
+    deleteNowRef.current(focusId, unusedIds);
   };
 
   // --- Data Source: Load on Mount ---

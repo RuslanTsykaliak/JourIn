@@ -35,6 +35,12 @@ async function editList(user: User) {
   await user.click(focusSwitch(switchName()));
   await user.click(button('Edit focus list'));
 }
+/** The delete waits a moment after the question, to see what other tabs stored. */
+const deleted = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 150)); });
+async function deleteFocus(user: User, name: string) {
+  await user.click(button(`Delete ${name}`));
+  await deleted();
+}
 async function rename(user: User, from: string, to: string) {
   await user.click(button(`Rename ${from}`));
   await user.clear(nameField());
@@ -157,7 +163,7 @@ describe('Edit focus list', () => {
       const server = setUpFocusPage({ mode, ...BOTH });
       await open();
       await editList(user);
-      await user.click(button('Delete Job search'));
+      await deleteFocus(user, 'Job search');
       expect(confirm.mock.calls).toEqual([["Delete focus 'Job search'? Your questions stay."]]);
       if (mode === 'signed-in') expect(server.data.focuses).toEqual([CAREER]); // at once, not after the debounce
       for (const again of [false, true]) {
@@ -180,7 +186,7 @@ describe('Edit focus list', () => {
       await open();
       await user.type(answerField('nextStep'), 'Call the recruiter');
       await editList(user);
-      await user.click(button('Delete Job search'));
+      await deleteFocus(user, 'Job search');
       expect(focusSwitch('All')).toBeInTheDocument();
       expect(localStorage.getItem(`jourin_open_focus:${mode === 'guest' ? 'guest' : 'user:user-1'}`)).toBe('#all'); // not the deleted id
       expect(cardIds()).toEqual(CARDS);
@@ -197,7 +203,7 @@ describe('Edit focus list', () => {
       await open();
       await user.type(answerField('whatILearned'), 'Indexes');
       await editList(user);
-      await user.click(button('Delete Career Capital'));
+      await deleteFocus(user, 'Career Capital');
       expect(focusSwitch('All')).toBeInTheDocument();
       expect(answerField('whatILearned')).toHaveValue('Indexes');
       await reload();
@@ -211,7 +217,7 @@ describe('Edit focus list', () => {
       const entries = await writeEntry(server);
       const before = entries();
       await editList(user);
-      await user.click(button('Delete Job search'));
+      await deleteFocus(user, 'Job search');
       await letSavesFire();
       expect(focusSwitch('All')).toBeInTheDocument();
       expect(entries()).toEqual(before);
@@ -223,7 +229,7 @@ describe('Edit focus list', () => {
       const server = setUpFocusPage({ mode: 'signed-in', ...BOTH, open: JOB.id });
       await open();
       await editList(user);
-      await user.click(button('Delete Job search'));
+      await deleteFocus(user, 'Job search');
       await letSavesFire();
       expect(focusSwitch('Job search')).toBeInTheDocument();
       expect(button('Delete Job search')).toHaveFocus();
@@ -240,12 +246,16 @@ describe('Edit focus list', () => {
       expect(button('Delete Career Capital')).toHaveFocus();
       await user.tab();
       await user.tab();
-      await user.keyboard('{Enter}');
+      await user.keyboard('{Enter}{Enter}'); // the second one is too soon
+      await deleted();
+      expect(confirm).toHaveBeenCalledTimes(1);
       expect(button('Delete Leadership')).toHaveFocus(); // the next one
       expect(focusSwitch('Career Capital')).toBeInTheDocument(); // the view stays
       await user.keyboard('{Enter}');
+      await deleted();
       expect(button('Delete Career Capital')).toHaveFocus(); // the previous one
       await user.keyboard('{Enter}');
+      await deleted();
       expect(focusSwitch('All')).toHaveFocus();
       expect(focusSwitch('All')).toHaveAttribute('aria-expanded', 'false');
       await user.click(focusSwitch('All'));
@@ -258,7 +268,7 @@ describe('Edit focus list', () => {
       await open();
       await user.type(answerField('whatWentWell'), 'Shipped');
       await editList(user);
-      await user.click(button('Delete Job search'));
+      await deleteFocus(user, 'Job search');
       expect(focusSwitch('All')).toBeInTheDocument();
       expect(cardIds()).toEqual(CARDS);
       expect(answerField('whatWentWell')).toHaveValue('Shipped');
@@ -282,7 +292,7 @@ describe('Edit focus list', () => {
       await user.click(button(`Add question below "${BUG.questions[0]}"`));
       const mine = cardIds()[1];
       await editList(user);
-      await user.click(button('Delete Fixing a bug'));
+      await deleteFocus(user, 'Fixing a bug');
       expect(confirm.mock.calls).toEqual([
         ["Delete focus 'Fixing a bug' and its 5 unused questions? They won't come back. Your own questions stay."],
       ]);
@@ -312,7 +322,7 @@ describe('Edit focus list', () => {
       await user.click(screen.getByRole('checkbox', { name: 'Job search' }));
       await user.keyboard('{Escape}');
       await editList(user);
-      await user.click(button('Delete Fixing a bug'));
+      await deleteFocus(user, 'Fixing a bug');
       expect(confirm).toHaveBeenCalledWith(
         "Delete focus 'Fixing a bug' and its 2 unused questions? They won't come back. Your own questions stay."
       );
@@ -334,13 +344,13 @@ describe('Edit focus list', () => {
       await open();
       for (const id of IDS.slice(1)) fireEvent.change(answerField(id), { target: { value: 'Text' } });
       await editList(user);
-      await user.click(button('Delete Fixing a bug'));
+      await deleteFocus(user, 'Fixing a bug');
       expect(confirm).toHaveBeenLastCalledWith("Delete focus 'Fixing a bug' and its 1 unused question? It won't come back. Your own questions stay.");
       await user.keyboard('{Escape}');
       expect(cardIds()).toEqual(IDS); // cancelled
       fireEvent.change(answerField(IDS[0]), { target: { value: 'Text' } });
       await editList(user);
-      await user.click(button('Delete Fixing a bug'));
+      await deleteFocus(user, 'Fixing a bug');
       expect(confirm).toHaveBeenLastCalledWith("Delete focus 'Fixing a bug'? Your questions stay.");
     });
 
@@ -353,12 +363,33 @@ describe('Edit focus list', () => {
       setUpFocusPage(READY_MADE);
       await open();
       const store = () => localStorage.setItem('jourin_current_draft', typeof draft === 'string' ? draft : JSON.stringify(draft));
-      if (when.includes('while')) confirm.mockImplementation(() => (store(), true));
+      // Like Chrome: what another tab stores while the question is open is seen only a moment after the answer.
+      if (when.includes('while')) confirm.mockImplementation(() => (setTimeout(store, 0), true));
       else store();
       await editList(user);
-      await user.click(button('Delete Fixing a bug'));
+      await deleteFocus(user, 'Fixing a bug');
       expect(cardIds().filter(id => IDS.includes(id))).toEqual(kept);
     });
+  });
+
+  it('a ready-made question that another tab renamed while the question was asked stays (guest)', async () => {
+    const user = userEvent.setup();
+    setUpFocusPage({ templates: 'not-yet', open: 'focus_template_fixingABug' });
+    await open();
+    const id = 'customField_template_fixingABug_3';
+    const rename = () => {
+      for (const key of ['jourin_templates', 'jourin_questions']) {
+        const stored = JSON.parse(localStorage.getItem(key)!);
+        for (const question of stored.questions) if (question.id === id) question.title = 'Renamed elsewhere?';
+        localStorage.setItem(key, JSON.stringify(stored));
+      }
+    };
+    jest.spyOn(window, 'confirm').mockImplementation(() => (setTimeout(rename, 0), true));
+    await editList(user);
+    await deleteFocus(user, 'Fixing a bug');
+    await reload();
+    expect(cardIds().filter(id => id.includes('fixingABug'))).toEqual([id]);
+    expect(screen.getByText('Renamed elsewhere?')).toBeInTheDocument();
   });
 
   it.each(modes)('Edit focus list shows every focus with Rename and Delete (%s)', async mode => {

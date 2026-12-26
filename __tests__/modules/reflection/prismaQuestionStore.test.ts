@@ -258,6 +258,14 @@ describe("an account's Templates", () => {
     }
   });
 
+  it('a save stops trying when the user changes again and again', async () => {
+    const { prisma, store, user } = fakeDatabase(moved());
+    prisma.user.updateMany.mockResolvedValue({ count: 0 });
+    await expect(store.save('u1', withTitle(own, 'whatWentWell', 'Wins'))).rejects.toThrow('The user changes all the time');
+    expect(prisma.user.updateMany).toHaveBeenCalledTimes(4);
+    expect(user.questions).toEqual(own); // nothing stored
+  });
+
   it('a save by an account without the templates yet leaves them to the next load', async () => {
     const { store, user } = fakeDatabase(moved());
     const edited = withTitle(own, 'whatWentWell', 'Wins');

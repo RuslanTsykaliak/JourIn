@@ -22,7 +22,7 @@ interface FocusListProps {
   onRename: (focusId: string, name: string) => CreateFocusResult;
   /** The ids of the ready-made questions that go with a deleted focus. */
   unusedQuestions: (focusId: string) => string[];
-  onDelete: (focusId: string, unusedIds: string[]) => void;
+  onDelete: (focusId: string, unusedIds: string[]) => Promise<void>;
 }
 
 interface FocusSwitchProps extends FocusListProps {
