@@ -1,6 +1,6 @@
 // Builds the home page as plain files, without its server: nothing here can reach a database, AI or email.
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.join(__dirname, '..');
@@ -29,12 +29,11 @@ function copyPage() {
   );
 }
 
-/** Checks the copy itself, so a mistake in the list above stops the run before anything is built. */
+/** What must never be built. Its own list, so a mistake in LEFT_OUT stops the run. */
+const FORBIDDEN = /^app\/(api|auth|coach|habits|generated)$|(^|\/)(route\.[jt]sx?|\.env[^/]*)$/;
+
 function checkCopy() {
-  const unsafe = [
-    ...LEFT_OUT.filter(folder => existsSync(path.join(SITE, folder))),
-    ...readdirSync(SITE, { recursive: true, encoding: 'utf8' }).filter(isEnvFile),
-  ];
+  const unsafe = readdirSync(SITE, { recursive: true, encoding: 'utf8' }).filter(file => FORBIDDEN.test(file));
   if (unsafe.length > 0) throw new Error(`Not building: the copy contains ${unsafe.join(', ')}`);
 }
 

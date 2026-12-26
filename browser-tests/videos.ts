@@ -19,6 +19,7 @@ import {
 
 test('A request without a pretend answer fails the run', async ({ page, surprises, browser }) => {
   await page.goto('/');
+  expect(await page.evaluate(() => typeof RTCPeerConnection)).toBe('undefined');
   const reached = await page.evaluate(async () => {
     const answered = (url: string, method: string) => fetch(url, { method }).then(() => true, () => false);
     return [await answered('/api/real', 'POST'), await answered('https://example.com/', 'GET')];
@@ -112,11 +113,12 @@ test('Sort questions in No focus', async ({ page, start, caption }) => {
   await caption('Choose a focus for it.');
   await page.getByRole('checkbox', { name: 'Job search', exact: true }).click();
   await page.waitForTimeout(1200);
-  await page.keyboard.press('Escape');
+  // A click on an empty place beside the title closes the list.
+  await page.getByTestId('sortable-item-nextStep').click({ position: { x: 1000, y: 22 } });
   await expect(question(page, NEXT_STEP)).toBeHidden();
   await page.waitForTimeout(1000);
 
-  await caption('Now it is in Job search.');
+  await caption('Open Job search. Your question is there now.');
   await switchFocus(page, 'No focus', 'Job search');
   await scrollTo(question(page, NEXT_STEP));
   await expect(question(page, NEXT_STEP)).toBeInViewport();
@@ -124,10 +126,12 @@ test('Sort questions in No focus', async ({ page, start, caption }) => {
 });
 
 test('Take a post to LinkedIn', async ({ page, context, answers, start, caption }) => {
+  // Like the real AI, the pretend one uses only what the entry says.
+  const ENTRY = 'I explained a slow report to Sam without technical words. I compared it to a phone book. Sam understood at once.';
   const POST = [
-    'Today I explained a slow report without one technical word.',
-    'I said: "It looks for one name in a phone book, page by page."',
-    'The team understood at once. Simple words are a skill too.',
+    'Today I explained a slow report to Sam without technical words.',
+    'I compared it to a phone book.',
+    'Sam understood at once.',
   ].join('\n\n');
   Object.assign(answers, {
     'GET /api/auth/session': json({ user: { id: 'pretend-user', name: 'Alex' }, expires: '2099-01-01T00:00:00.000Z' }),
@@ -147,7 +151,7 @@ test('Take a post to LinkedIn', async ({ page, context, answers, start, caption 
 
   await start();
   await caption('Signed in, jourIn writes the post for you.');
-  await writeAnswer(page, SKILL, REPORT);
+  await writeAnswer(page, SKILL, ENTRY);
 
   await caption('Click Generate Post.');
   await clickSlowly(page.getByRole('button', { name: 'Generate Post' }));
@@ -166,5 +170,4 @@ test('Take a post to LinkedIn', async ({ page, context, answers, start, caption 
   await tab.close();
 
   await caption('LinkedIn opens in a new tab. Paste your post there.');
-  await page.waitForTimeout(1500);
 });

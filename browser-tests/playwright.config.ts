@@ -15,7 +15,8 @@ export default defineConfig({
     viewport: { width: 1280, height: 720 },
     actionTimeout: 5_000,
     serviceWorkers: 'block',
-    // The last guard: Chrome can't look up any address, not even one on this computer.
+    // The last guard for requests: Chrome can't find any address, not even one on this computer.
+    // WebRTC ignores this, so recording.ts takes it away from the page.
     launchOptions: { args: ['--host-resolver-rules=MAP * ~NOTFOUND'] },
   },
 });

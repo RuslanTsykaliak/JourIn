@@ -69,8 +69,11 @@ export const test = base.extend<Fixtures>({
       void socket.close();
     });
     context.on('weberror', error => surprises.push(`Error in the page: ${error.error().message}`));
-    // Remembers the copied text, and leaves the real clipboard alone.
     await context.addInitScript(() => {
+      // WebRTC doesn't pass the route above, and can reach a number address. The page doesn't use it.
+      Reflect.deleteProperty(window, 'RTCPeerConnection');
+      Reflect.deleteProperty(window, 'webkitRTCPeerConnection');
+      // Remembers the copied text, and leaves the real clipboard alone.
       Object.defineProperty(navigator, 'clipboard', {
         configurable: true, // it runs twice in a new tab
         value: { writeText: async (text: string) => void (window.copiedText = text) },
