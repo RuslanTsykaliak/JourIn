@@ -43,6 +43,7 @@ __tests__/               # Jest suites
 ## Known state (2026-12-04 review)
 - Since Sprint 1 the baseline is green: `pnpm test`, `pnpm lint` and `pnpm exec tsc --noEmit` must stay green on every branch. Route handler tests use `/** @jest-environment node */` and real `Request` objects.
 - `modules/reflection/` is the first DDD module: domain rules (`domain/entry.ts`), the `JournalRepository` port with local and HTTP adapters, the `submitEntry` use case and the `useJournal` hook. New journal logic goes there, not into components.
+- **Ubiquitous language:** use the terms in `docs/domain/ubiquitous-language.md` in stories, code and UI. A new term is added there first.
 - "Prompt" means two different things in the code: the reflection question the user answers, and the text sent to the LLM. In new code, say **Reflection Question** for the first and **Post Prompt** for the second.
 - Full findings and the planned DDD migration path are in `reviews/` in the founder's notes.
 
@@ -75,6 +76,7 @@ Do not run `prisma db push` or anything that touches the PROD database without t
 - One story = one branch = one PR. Commit messages start with the story id: `US0xx: <what changed>`.
 - Definition of Done: all ACs met, `pnpm lint && pnpm test && pnpm exec tsc --noEmit` green, QA review passed, and the founder approves. **Never merge.** The founder merges.
 - Remove debug `console.log` before opening a PR.
+- **New models:** when a newer Claude model is released, ask the founder whether to upgrade before switching the session or the agents in `.claude/agents/`. Agents use the `opus` alias, which always picks the newest Opus; pin a version only if the founder asks. (2026-12-21: upgraded to Opus 5.6.)
 
 ## Product principles
 Simplicity first: a new user must understand what to do in the first 30 seconds. Defaults must work with zero setup. Never lose the user's writing.

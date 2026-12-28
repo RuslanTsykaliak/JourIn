@@ -11,8 +11,8 @@ const ROW_BUTTON_CLASS =
 
 function deleteMessage(name: string, unused: number): string {
   if (unused === 0) return `Delete focus '${name}'? Your questions stay.`;
-  const questions = unused === 1 ? "1 unused question? It won't" : `${unused} unused questions? They won't`;
-  return `Delete focus '${name}' and its ${questions} come back. Your own questions stay.`;
+  const questions = unused === 1 ? "1 ready-made question? It won't" : `${unused} ready-made questions? They won't`;
+  return `Delete focus '${name}' and its ${questions} come back. Your own questions and old entries stay.`;
 }
 
 interface FocusListEditorProps {

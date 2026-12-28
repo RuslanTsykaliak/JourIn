@@ -69,7 +69,7 @@ export default function StreakCounter() {
       : "Start your streak today!";
 
   return (
-    <h1 className="relative group min-w-0 text-left text-2xl md:text-3xl lg:text-4xl font-extrabold text-gray-100">
+    <h1 className="relative group col-start-2 min-w-0 text-center text-2xl md:text-3xl lg:text-4xl font-extrabold text-gray-100">
       JourIn: Journal Your Way to Impact 🔥 {streak}
       {/* Tooltip */}
       <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-1 bg-gray-700 text-gray-100 text-base font-normal rounded-md opacity-0 group-hover:opacity-100 transition-opacity duration-300 whitespace-nowrap pointer-events-none">

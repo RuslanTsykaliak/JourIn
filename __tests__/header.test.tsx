@@ -64,7 +64,7 @@ describe('Header', () => {
     fireEvent.change(field, { target: { value: `${long}\n` } });
     expect(copy.textContent).toBe(`${long}\n `);
     // Both wrap at the same places only with the same text classes.
-    for (const name of ['text-lg', 'md:text-xl', 'whitespace-pre-wrap', 'wrap-anywhere', 'col-start-1', 'row-start-1']) {
+    for (const name of ['text-lg', 'md:text-xl', 'whitespace-pre-wrap', 'wrap-anywhere', 'col-start-1', 'row-start-1', 'text-center']) {
       expect(field).toHaveClass(name);
       expect(copy).toHaveClass(name);
     }
@@ -83,15 +83,33 @@ describe('Header', () => {
     error.mockRestore();
   });
 
-  it('The title, the sentence and the questions share one side space', async () => {
+  it('The questions use the full window width', async () => {
     render(<Home />);
 
-    // Only a browser can measure it: here, the panel around them all keeps its padding, and no px-0 cancels it.
+    // The founder's choice: no side space, so there is more room for text. Only a browser can measure it: here,
+    // nothing around an answer box may add side space.
+    let around = screen.getAllByPlaceholderText('Description')[0].closest('[data-testid^="sortable-item-"]')!.parentElement;
     const panel = (await screen.findByRole('heading', { level: 1 })).closest('.shadow-lg')!;
-    expect(panel).toContainElement(screen.getByPlaceholderText(SENTENCE_PLACEHOLDER));
-    expect(panel).toContainElement(screen.getAllByPlaceholderText('Description')[0]);
-    expect(panel).toHaveClass('p-4', 'sm:p-6', 'lg:p-8');
-    expect(panel.className).not.toMatch(/\bpx-0\b/);
+    expect(panel).toContainElement(around);
+    expect(panel).toHaveClass('px-0', 'sm:px-0', 'md:px-0', 'lg:px-0'); // they win over its p-4 ... lg:p-8
+    for (; around && around !== panel; around = around.parentElement) {
+      expect(around.className).not.toMatch(/(^|[\s:])(p|px|pl|pr|mx|ml|mr)-[1-9[]/);
+    }
+  });
+
+  it.each([
+    ['guest', null, 'Login or Register'],
+    ['account', { user: { id: 'u1' } }, 'Logout'],
+  ])('The title and the sentence are centred, with the button on the right (%s)', async (_who, data, name) => {
+    (useSession as jest.Mock).mockReturnValue({ data, status: data ? 'authenticated' : 'unauthenticated' });
+    render(<Header />);
+
+    // Only a browser can measure it: here, equal columns on both sides keep the button from pushing the title.
+    const title = await screen.findByRole('heading', { level: 1 });
+    expect(title.parentElement).toHaveClass('grid', 'grid-cols-[1fr_minmax(0,auto)_1fr]');
+    expect(title).toHaveClass('col-start-2', 'text-center');
+    expect(screen.getByRole('button', { name })).toHaveClass('col-start-3', 'justify-self-end');
+    expect(screen.getByPlaceholderText(SENTENCE_PLACEHOLDER)).toHaveClass('text-center');
   });
 
   it('Loading state', () => {
@@ -111,7 +129,7 @@ describe('Header', () => {
     render(<Header />);
 
     const row = (await screen.findByRole('heading', { level: 1 })).parentElement!;
-    expect(row).toHaveClass('flex');
+    expect(row).toHaveClass('grid');
     expect([...row.children]).toEqual([screen.getByRole('heading', { level: 1 }), screen.getByRole('button', { name })]);
   });
 

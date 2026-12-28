@@ -294,7 +294,7 @@ describe('Edit focus list', () => {
       await editList(user);
       await deleteFocus(user, 'Fixing a bug');
       expect(confirm.mock.calls).toEqual([
-        ["Delete focus 'Fixing a bug' and its 5 unused questions? They won't come back. Your own questions stay."],
+        ["Delete focus 'Fixing a bug' and its 5 ready-made questions? They won't come back. Your own questions and old entries stay."],
       ]);
       expect(button('Delete Working with AI')).toHaveFocus();
       for (const again of [false, true]) {
@@ -324,7 +324,7 @@ describe('Edit focus list', () => {
       await editList(user);
       await deleteFocus(user, 'Fixing a bug');
       expect(confirm).toHaveBeenCalledWith(
-        "Delete focus 'Fixing a bug' and its 2 unused questions? They won't come back. Your own questions stay."
+        "Delete focus 'Fixing a bug' and its 2 ready-made questions? They won't come back. Your own questions and old entries stay."
       );
       for (const again of [false, true]) {
         if (again) await reload();
@@ -345,7 +345,7 @@ describe('Edit focus list', () => {
       for (const id of IDS.slice(1)) fireEvent.change(answerField(id), { target: { value: 'Text' } });
       await editList(user);
       await deleteFocus(user, 'Fixing a bug');
-      expect(confirm).toHaveBeenLastCalledWith("Delete focus 'Fixing a bug' and its 1 unused question? It won't come back. Your own questions stay.");
+      expect(confirm).toHaveBeenLastCalledWith("Delete focus 'Fixing a bug' and its 1 ready-made question? It won't come back. Your own questions and old entries stay.");
       await user.keyboard('{Escape}');
       expect(cardIds()).toEqual(IDS); // cancelled
       fireEvent.change(answerField(IDS[0]), { target: { value: 'Text' } });

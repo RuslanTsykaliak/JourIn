@@ -8,7 +8,7 @@ import StreakCounter from './streakCounter'; // Import StreakCounter
 
 /** Shared by the field and its copy: with other sizes the text would be cut off. */
 const SENTENCE_CLASS =
-  'col-start-1 row-start-1 w-full min-w-0 text-left text-lg md:text-xl text-gray-300 whitespace-pre-wrap wrap-anywhere';
+  'col-start-1 row-start-1 w-full min-w-0 text-center text-lg md:text-xl text-gray-300 whitespace-pre-wrap wrap-anywhere';
 
 export default function Header() {
   const { data: session } = useSession();
@@ -33,12 +33,13 @@ export default function Header() {
 
   return (
     <div className="w-full">
-      <div className="flex items-center justify-between gap-4">
+      {/* Equal columns on both sides keep the title in the centre, however wide the button is. */}
+      <div className="grid grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-4">
         <StreakCounter />
         {!session ? (
           <button
             onClick={() => router.push('/auth')}
-            className="size-11 shrink-0 text-xl text-white rounded-full hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-600"
+            className="col-start-3 justify-self-end size-11 text-xl text-white rounded-full hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-600"
             aria-label="Login or Register"
           >
             🔑
@@ -46,7 +47,7 @@ export default function Header() {
         ) : (
           <button
             onClick={() => signOut()}
-            className="min-h-11 shrink-0 px-3 text-xl bg-red-600 hover:bg-red-700 text-white rounded"
+            className="col-start-3 justify-self-end min-h-11 px-3 text-xl bg-red-600 hover:bg-red-700 text-white rounded"
           >
             Logout
           </button>

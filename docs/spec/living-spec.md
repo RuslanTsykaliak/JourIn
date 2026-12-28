@@ -39,7 +39,7 @@ Feature: Reflection questions
   Scenario: Deleting a ready-made focus removes only its unused questions       # US056
     Given the focus "Fixing a bug" is open with its 5 ready-made questions
     And the user typed an answer to one of them
-    When the user deletes it and agrees to "Delete focus 'Fixing a bug' and its 4 unused questions? They won't come back. Your own questions stay."
+    When the user deletes it and agrees to "Delete focus 'Fixing a bug' and its 4 ready-made questions? They won't come back. Your own questions and old entries stay."
     Then the page shows All with the typed answer, and the 4 other questions are gone, also after a reload
     And a question the user renamed or put in another focus would have stayed too
 
@@ -1106,11 +1106,16 @@ Feature: Header
 
   Scenario: The streak and the sign-in button are in one row                    # US063
     Given a guest
-    Then the title with the streak is on the left and the key button on the right of the same row
+    Then the title with the streak is in the centre of the window and the key button on the right of the same row
 
   Scenario: The streak and Logout are in one row                                # US063
     Given a signed-in user
-    Then the title with the streak is on the left and "Logout" on the right of the same row
+    Then the title with the streak is in the centre of the window and "Logout" on the right of the same row
+    And the sentence under the title is centred too
+
+  Scenario: The questions use the full window width                             # US063
+    Then the question cards and answer boxes have no space at their left and right
+    # The founder's choice, for more text space. Only the header keeps a small distance from the window edge.
 
   Scenario: The header sentence can still be edited and is remembered           # US063
     When the user edits the text under the title
@@ -1132,7 +1137,7 @@ Feature: Header
 
 **STATUS**
 - The title shows the streak: covered by `header.test.tsx: The title shows the streak` and `The title shows the streak (no streak yet)` (both also check the tooltip text).
-- US063, the first four scenarios: covered by `header.test.tsx`, same names, and `The page opens with a full browser storage, and the sentence can be edited`.
+- US063, the first five scenarios: covered by `header.test.tsx`, same names, `The title and the sentence are centred, with the button on the right` and `The page opens with a full browser storage, and the sentence can be edited`. The tests check CSS classes; the real positions need a browser.
 - The first question is visible without scrolling: NO TEST, Jest can't measure it. Check it in a browser: the answer box starts at 340 px at all five sizes.
 - Loading state: covered by `header.test.tsx: Loading state`.
 
